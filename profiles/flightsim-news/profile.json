@@ -3,7 +3,8 @@
   "name": "Flight Simulation News",
   "display_names": {
     "fr": "Actualité simulation de vol",
-    "zh": "飞行模拟新闻"
+    "zh": "飞行模拟新闻",
+    "ru": "Новости авиасимуляторов"
   },
   "match": "match.md",
   "analysis": "analysis.md",

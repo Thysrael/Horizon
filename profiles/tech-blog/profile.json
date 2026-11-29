@@ -2,7 +2,8 @@
   "id": "tech-blog",
   "name": "Technology Blog",
   "display_names": {
-    "zh": "科技博客"
+    "zh": "科技博客",
+    "ru": "Блоги о технологиях"
   },
   "match": "match.md",
   "analysis": "analysis.md",

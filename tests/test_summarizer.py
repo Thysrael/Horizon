@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import datetime, timezone
+from pathlib import Path
 
 from src.ai.summarizer import DailySummarizer
 from src.models import (
@@ -14,6 +15,7 @@ from src.models import (
     ProcessingResult,
     SourceType,
 )
+from src.processing import ProfileRegistry
 
 
 def _run_async(coro):
@@ -155,6 +157,57 @@ def test_generate_summary_zh_uses_localized_selection_header_and_numeric_date():
     assert "rss · tester · 4月25日 08:00" in result
     assert "From 10 items" not in result
     assert "Apr 25, 08:00" not in result
+
+
+def test_russian_summary_uses_localized_labels_and_artifact():
+    profiles = ProfileRegistry.load(Path(__file__).resolve().parents[1] / "profiles", "tech-news")
+    summarizer = DailySummarizer(profile_names=profiles.names)
+    item = _make_item(1)
+    item.processing.artifacts["ru"] = ContentArtifact(
+        language="ru",
+        title="Новости технологий",
+        blocks=[
+            ContentBlock(
+                id="summary", title="Кратко", content="Описание новости.", primary=True
+            )
+        ],
+        sources=[
+            ArtifactSource(id="source-1", title="Первоисточник", url="https://example.com/source")
+        ],
+    )
+    item.metadata["discussion_url"] = "https://example.com/discussion"
+
+    result = _run_async(summarizer.generate_summary([item], "2026-04-25", 10, language="ru"))
+
+    assert result.startswith("# Ежедневный дайджест Horizon - 2026-04-25")
+    assert "> Отобрано 1 из 10 материалов." in result
+    assert "## Новости технологий\n" in result
+    assert "[Новости технологий](https://example.com/items/1)" in result
+    assert "Описание новости." in result
+    assert "25.04.2026 08:00 · [Обсуждение](https://example.com/discussion)" in result
+    assert "<summary>Ссылки</summary>" in result
+    assert "**Теги**: `#AI`, `#News`" in result
+
+
+def test_russian_empty_summary_is_localized():
+    summarizer = DailySummarizer()
+
+    result = _run_async(summarizer.generate_summary([], "2026-04-25", 10, language="ru"))
+
+    assert "Среди проанализированных материалов (10) ни один не достиг порога значимости." in result
+    assert "Сегодня нет важных новостей." in result
+
+
+def test_russian_webhook_overview_and_item_are_localized():
+    summarizer = DailySummarizer()
+    item = _make_item(1)
+
+    overview = summarizer.generate_webhook_overview([item], "2026-04-25", 10, language="ru")
+    detail = summarizer.generate_webhook_item(item, language="ru", index=1, total=1)
+
+    assert "> Отобрано 1 из 10 материалов." in overview
+    assert "Подробности будут отправлены отдельными сообщениями." in overview
+    assert detail.startswith("Материал 1/1\n\n")
 
 
 def test_generate_summary_groups_items_by_profile_with_heading_hierarchy():

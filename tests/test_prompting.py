@@ -40,6 +40,18 @@ def test_tool_planning_excludes_profile_writing_policy():
     assert "Request at most one history search per item" in planning
 
 
+def test_enrichment_prompts_name_russian_as_the_target_language():
+    profile = PROFILES.get("tech-news")
+    blocks = profile.definition.enrichment.blocks
+
+    assert "Write the complete artifact in Russian (language tag `ru`)." in artifact_prompt(
+        profile, "ru", blocks
+    )
+    assert "Write the complete artifact in Russian (language tag `ru`)." in block_prompt(
+        profile, "ru", blocks[0], include_header=True
+    )
+
+
 def test_enrichment_context_uses_profile_content_budget():
     profile = PROFILES.get("tech-blog")
     item = ContentItem(
