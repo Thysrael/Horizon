@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Questions and ideas
+    url: https://github.com/Thysrael/Horizon/discussions
+    about: Ask setup or usage questions, or float an idea before writing code.
+  - name: 🔐 Report a security vulnerability
+    url: https://github.com/Thysrael/Horizon/security/policy
+    about: Do not open a public issue. Report privately, as described in SECURITY.md.
+  - name: 📖 Documentation
+    url: https://github.com/Thysrael/Horizon/tree/main/docs
+    about: Install, configuration, scrapers, scoring, and profiles.
