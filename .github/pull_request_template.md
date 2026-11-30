@@ -1,24 +1,38 @@
+<!--
+One PR = one focused change. Reviewers cannot see your session history, so state what you ran and what it returned.
+AI agents: keep these headings, and write "not run" for anything you did not verify.
+Never paste API keys, webhook URLs, or chat IDs.
+-->
+
 ## Summary
 
-Describe clearly what this PR changes and why.
-
-## Scope
-
-- [ ] This PR contains **one feature / one fix / one focused change**
-- [ ] This PR does **not** combine multiple unrelated features
+<!-- What changes and why. Use "Fixes #123" when this closes an issue. Put breaking changes or migration steps here. -->
 
 ## Changes
 
-- 
-- 
-- 
+<!-- Bullets. Call out user-visible behavior, config keys, and changed defaults. -->
 
-## Notes for Reviewers
+## Testing
 
-Anything reviewers should pay attention to?
+<!-- Commands you ran and the result line. If something could not be run, say so. -->
+```sh
+uv sync --extra dev
+uv run pytest -q
+```
+
+- Result: <!-- e.g. 1067 passed, 1 failed (pre-existing) -->
+- Manual check: <!-- digest, email, or provider call you actually exercised -->
+- Not covered:
+
+## Notes for reviewers
+
+<!-- Optional: tradeoffs, risky parts, follow-ups, before/after digest snippets. -->
 
 ## Checklist
 
-- [ ] I explained the change clearly
-- [ ] I kept the PR focused and easy to review
-- [ ] I tested the change locally when applicable
+- [ ] One focused change; unrelated edits are split out or called out
+- [ ] Tests cover the new behavior, or the gap is explained above
+- [ ] Docs and config examples updated if behavior or defaults changed
+
+<!-- AI-assisted? Name the tool; write "none" otherwise. -->
+AI assistance:
