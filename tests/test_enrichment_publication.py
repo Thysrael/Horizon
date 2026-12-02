@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime, timezone
 from io import StringIO
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -10,6 +11,7 @@ from rich.console import Console
 from src.ai.enricher import EnrichmentBatchResult
 from src.models import (
     AIConfig,
+    ArtifactSource,
     ClassificationResult,
     Config,
     ContentAnalysis,
@@ -120,3 +122,82 @@ def test_empty_selection_still_publishes_empty_digest(pipeline, monkeypatch):
     assert len(list(orchestrator.storage.summaries_dir.glob("*.md"))) == 1
     assert orchestrator.webhook_notifier.send_daily_summary.await_args.kwargs["important_items"] == []
     orchestrator.webhook_notifier.send_failure.assert_not_awaited()
+
+
+_LIQUID_ENDRAW_RE = re.compile(r"\{%-?\s*endraw\s*-?%\}", re.IGNORECASE)
+_LIQUID_RAW_RE = re.compile(r"\{%-?\s*raw\s*-?%\}", re.IGNORECASE)
+
+
+def _assert_no_unescaped_liquid_outside_raw(body: str) -> None:
+    """Verify every token outside {% raw %}...{% endraw %} is empty or our safe '{%' literal."""
+    pos = 0
+    for raw_match in _LIQUID_RAW_RE.finditer(body):
+        outside = body[pos:raw_match.start()]
+        assert (
+            outside.strip() == ""
+            or re.fullmatch(r"\{\{\s*'\{%'\s*\}\}-?\s*endraw\s*-?%\}", outside.strip(), re.IGNORECASE)
+        ), f"Unsafe content outside raw block: {outside!r}"
+        end_match = _LIQUID_ENDRAW_RE.search(body, raw_match.end())
+        assert end_match is not None, "Unclosed {% raw %} block"
+        pos = end_match.end()
+    trailing = body[pos:]
+    assert trailing.strip() == "", f"Unsafe trailing content outside raw block: {trailing!r}"
+
+
+def test_escape_jekyll_liquid_neutralizes_endraw_breakouts():
+    from src.orchestrator import _escape_jekyll_liquid
+
+    assert _escape_jekyll_liquid("") == ""
+
+    plain = _escape_jekyll_liquid("Hello {{ site.github.token }} and {% include x.html %}")
+    assert plain.startswith("{% raw %}\n")
+    assert plain.endswith("\n{% endraw %}\n")
+    _assert_no_unescaped_liquid_outside_raw(plain)
+
+    breakout_payload = (
+        "Before {% endraw %}{{ site.time }}"
+        " middle {%- endraw -%}{{ 7*7 }}"
+        " upper {% ENDRAW %}{% assign x = 1 %}"
+        " multi {% \n endraw \n %}{{ x }}"
+    )
+    escaped = _escape_jekyll_liquid(breakout_payload)
+    _assert_no_unescaped_liquid_outside_raw(escaped)
+    assert "site.time" in escaped
+    assert "{% endraw %}{{ '{%' }} endraw %}" in escaped
+
+
+def test_published_pages_post_escapes_liquid_while_preserving_other_outputs(pipeline, tmp_path, monkeypatch):
+    orchestrator, items = pipeline
+    item = items[0]
+    payload = "Breaking {% endraw %}{{ site.github.token }}{% include evil.html %}"
+    item.processing.artifacts["zh"] = ContentArtifact(
+        language="zh",
+        title=f"Title {payload}",
+        blocks=[ContentBlock(id="summary", title="摘要", content="Summary body.", primary=True)],
+        sources=[ArtifactSource(id="s1", title=f"Ref {payload}", url="https://example.com/ref")],
+    )
+    monkeypatch.setattr(orchestrator, "select_digest_items", AsyncMock(return_value=SimpleNamespace(items=[item])))
+    monkeypatch.setattr(orchestrator, "enrich_items", AsyncMock(return_value=EnrichmentBatchResult(succeeded_ids=[item.id])))
+
+    asyncio.run(orchestrator.run())
+
+    summary_path, = orchestrator.storage.summaries_dir.glob("*.md")
+    summary = summary_path.read_text(encoding="utf-8")
+    post_path, = (tmp_path / "docs" / "_posts").glob("*.md")
+    post = post_path.read_text(encoding="utf-8")
+
+    # Front matter remains intact at top of Jekyll post; body is wrapped in escaped raw blocks
+    assert post.startswith("---\n")
+    _, _, post_body = post.split("---\n", 2)
+    post_body = post_body.lstrip("\n")
+    assert post_body.startswith("{% raw %}\n")
+    assert post_body.endswith("\n{% endraw %}\n")
+    _assert_no_unescaped_liquid_outside_raw(post_body)
+
+    # Non-Jekyll outputs must NOT be polluted with Jekyll raw directives
+    assert "{% raw %}" not in summary
+    assert payload in summary
+    delivery = orchestrator.webhook_notifier.send_daily_summary.await_args.kwargs
+    assert delivery["summary"] == summary
+    assert "{% raw %}" not in delivery["summary"]
+    orchestrator.wechat_notifier.send_daily_summary.assert_awaited_once_with(summary, "zh")

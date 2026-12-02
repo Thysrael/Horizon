@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from pathlib import Path
+import re
 from typing import Dict, List, Literal, Optional
 from urllib.parse import unquote_plus, urlsplit
 import httpx
@@ -37,6 +38,25 @@ from .ai.tokens import get_usage_snapshot
 from .processing import ProfileRegistry
 from .processing.content import COMMENTS_MARKER, split_content
 from .processing.tools import ToolRegistry
+
+
+_JEKYLL_ENDRAW_RE = re.compile(r"\{%-?\s*endraw\s*-?%\}", re.IGNORECASE)
+
+
+def _escape_jekyll_liquid(content: str) -> str:
+    """Wrap Markdown body in Liquid raw tags for GitHub Pages (Jekyll 3.x/4.x).
+
+    Neutralizes embedded ``{% endraw %}`` (including whitespace-control and
+    multiline variants) so untrusted titles or snippets cannot break out of
+    the raw block and execute Liquid tags.
+    """
+    if not content:
+        return content
+    escaped = _JEKYLL_ENDRAW_RE.sub(
+        lambda match: "{% endraw %}{{ '{%' }}" + match.group(0)[2:] + "{% raw %}",
+        content,
+    )
+    return "{% raw %}\n" + escaped + "\n{% endraw %}\n"
 
 
 _TRACKING_QUERY_PARAMETERS = {
@@ -365,7 +385,7 @@ class HorizonOrchestrator:
                             summary_content = parts[1].strip()
 
                     with open(dest_path, "w", encoding="utf-8") as f:
-                        f.write(front_matter + summary_content)
+                        f.write(front_matter + _escape_jekyll_liquid(summary_content))
 
                     self.console.print(
                         f"{self.icons['document']} Copied {lang.upper()} summary "
