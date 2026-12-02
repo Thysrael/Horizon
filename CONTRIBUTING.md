@@ -69,4 +69,4 @@ Please make sure your contribution is:
 
 ## Questions
 
-If you are unsure whether something fits, feel free to open an issue first.
+If you are unsure whether something fits, feel free to start a thread in [GitHub Discussions](https://github.com/Thysrael/Horizon/discussions) or open an issue first.

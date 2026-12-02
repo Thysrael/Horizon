@@ -8,7 +8,7 @@ assignees: ''
 
 <!--
 One request per issue. State the problem before the solution.
-Write "N/A" for sections that do not apply.
+Keep these headings, and write "N/A" for sections that do not apply.
 -->
 
 ## Problem
@@ -17,7 +17,7 @@ Write "N/A" for sections that do not apply.
 
 ## Proposed solution
 
-<!-- The behavior you want, and the config keys it would add or change. -->
+<!-- Desired behavior, plus any config keys, CLI flags, or profile changes involved. -->
 
 ## Acceptance criteria
 

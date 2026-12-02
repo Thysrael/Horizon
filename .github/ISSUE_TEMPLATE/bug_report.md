@@ -8,13 +8,13 @@ assignees: ''
 
 <!--
 Short and factual. Paste the real command and log output instead of paraphrasing.
-Write "N/A" for sections that do not apply, and "unknown" instead of guessing a value.
-Redact API keys, webhook URLs, and chat IDs.
+Keep these headings. Write "N/A" for sections that do not apply, and "unknown" instead of guessing a value.
+Redact API keys, tokens, cookies, passwords, webhook URLs, and chat IDs.
 -->
 
 ## What happened
 
-<!-- Actual behavior first, then expected behavior. One short paragraph. -->
+<!-- Actual behavior first, then expected behavior. One short paragraph. --
 
 ## Steps to reproduce
 
@@ -27,9 +27,9 @@ Redact API keys, webhook URLs, and chat IDs.
 ## Environment
 
 - Horizon commit or image tag: <!-- `git rev-parse --short HEAD` for source installs -->
-- Install method / Python: <!-- uv | Docker | source; e.g. uv, 3.12 -->
+- Install method / Python: <!-- uv | Docker | pip; e.g. uv, Python 3.12 -->
 - OS:
-- Affected source: <!-- RSS | GitHub | Hacker News | Reddit | Telegram | Twitter | all -->
+- Affected area: <!-- e.g. scraper (rss, github, telegram, openbb...), extractor (trafilatura...), profile, delivery (email, wechat, webhook), mcp, wizard -->
 - AI provider / model:
 - Output language(s):
 - Relevant `config.json` block (redacted):

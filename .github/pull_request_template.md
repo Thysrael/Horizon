@@ -1,7 +1,7 @@
 <!--
 One PR = one focused change. Reviewers cannot see your session history, so state what you ran and what it returned.
 AI agents: keep these headings, and write "not run" for anything you did not verify.
-Never paste API keys, webhook URLs, or chat IDs.
+Never paste API keys, tokens, cookies, passwords, webhook URLs, or chat IDs.
 -->
 
 ## Summary
@@ -10,7 +10,7 @@ Never paste API keys, webhook URLs, or chat IDs.
 
 ## Changes
 
-<!-- Bullets. Call out user-visible behavior, config keys, and changed defaults. -->
+<!-- Bullets. Call out user-visible behavior, config keys, profile routing/rubric impact, and changed defaults. -->
 
 ## Testing
 
@@ -28,11 +28,12 @@ uv run pytest -q
 
 <!-- Optional: tradeoffs, risky parts, follow-ups, before/after digest snippets. -->
 
+## AI assistance
+
+<!-- Tool/model used and what a human verified (e.g. "Cursor — reviewed diff and ran pytest locally"), or "none". AI agents: name your tool/model and list only checks actually run in this session. -->
+
 ## Checklist
 
 - [ ] One focused change; unrelated edits are split out or called out
 - [ ] Tests cover the new behavior, or the gap is explained above
 - [ ] Docs and config examples updated if behavior or defaults changed
-
-<!-- AI-assisted? Name the tool; write "none" otherwise. -->
-AI assistance:
