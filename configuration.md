@@ -114,7 +114,12 @@ Configure which AI model analyzes and enriches your content.
 
 Set `ai.languages` to `["ru"]` for Russian Markdown digests or `["en", "ru"]`
 to produce both English and Russian digests. The same language setting applies
-to the overview and individual articles in multipart Markdown webhooks.
+to the overview and individual articles in multipart Markdown webhooks, webhook
+message titles, Feishu/Lark collapsible cards, and WeChat delivery notes.
+
+Fixed interface text (headings, labels, dates, message titles) is built in for
+`en`, `zh`, and `ru`. Other language tags still get AI-generated content in that
+language, but the fixed interface text falls back to English.
 
 For eligible ChatGPT subscribers, [Sign in with ChatGPT](chatgpt.md) provides an
 optional `openai-chatgpt` provider using the official ChatGPT plan-usage flow.
