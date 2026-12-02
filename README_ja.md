@@ -368,6 +368,7 @@ Horizonのユーザー・開発者向けQQグループで、情報源やプロ�
 Horizon のユーザーが Horizon を中心に作ったプロジェクトです。各作者がメンテナンスしています。
 
 - [MastHead](https://github.com/ianewsfr-a11y/masthead)：Horizon のローカル Web コンソール。ドメインの作成と編集、パイプラインの段階的な実行、各記事が残された・統合された・除外された理由の確認ができます。
+- [Hovq](https://github.com/DEGSOL/HorizonManager)：セルフホスト版 Horizon 向けの Android クライアント。SSH で VPS に接続し、Ubuntu Server 24.04 LTS または Debian 12 への Horizon のインストール、情報源とスケジュールの管理、日報の閲覧ができ、新しい日報の準備ができると通知します。
 
 ## コントリビューション
 

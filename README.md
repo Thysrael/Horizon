@@ -373,6 +373,7 @@ Join the Horizon user and developer QQ group to share sources, profiles, and dep
 Projects built around Horizon by its users, maintained by their own authors.
 
 - [MastHead](https://github.com/ianewsfr-a11y/masthead): a local web console for Horizon. Create and edit domains, run the pipeline stage by stage, and see why each story was kept, merged or dropped.
+- [Hovq](https://github.com/DEGSOL/HorizonManager): an Android companion for self-hosted Horizon. Connects to your VPS over SSH, installs Horizon on Ubuntu Server 24.04 LTS or Debian 12, manages sources and schedules, and notifies you when a new digest is ready.
 
 ## Contributing
 
