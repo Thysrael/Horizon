@@ -1655,18 +1655,20 @@ class TestHTTPStatusHandling:
 
         mock_console = MagicMock()
 
-        with patch("httpx.AsyncClient") as mock_client_cls:
-            mock_client = AsyncMock()
-            mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-            mock_client.__aexit__ = AsyncMock(return_value=False)
-            mock_client_cls.return_value = mock_client
-
+        # safe_request follows redirects and validates every hop, so it never
+        # returns a 3xx that still carries a Location header. Patch it to feed
+        # the response straight into the status handler under test.
+        with patch(
+            "src.services.webhook.safe_request",
+            AsyncMock(return_value=mock_response),
+        ):
             notifier.console = mock_console
-            _run_async(notifier.notify({"date": "2026-04-24"}))
+            result = _run_async(notifier.notify({"date": "2026-04-24"}))
 
             printed = " ".join(str(c) for c in mock_console.print.call_args_list)
             assert "redirect" in printed.lower()
+            assert result.status == WebhookDeliveryStatus.HTTP_FAILURE
+            assert result.status_code == 301
         self._cleanup()
 
     def test_4xx_client_error_prints_warning(self):
