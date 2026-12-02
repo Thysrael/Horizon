@@ -1139,6 +1139,34 @@ class HorizonOrchestrator:
         self.console.print("")
         return result
 
+    def _cap_items_for_analysis(
+        self, items: List[ContentItem], limit: int
+    ) -> List[ContentItem]:
+        """Select up to ``limit`` items fairly round-robin across sub-sources."""
+        if len(items) <= limit:
+            return items
+
+        buckets: Dict[tuple[str, str], List[int]] = defaultdict(list)
+        for idx, item in enumerate(items):
+            buckets[(item.source_type.value, self._sub_source_label(item))].append(idx)
+
+        selected_indices: List[int] = []
+        depth = 0
+        while len(selected_indices) < limit:
+            progressed = False
+            for group_indices in buckets.values():
+                if depth < len(group_indices):
+                    selected_indices.append(group_indices[depth])
+                    progressed = True
+                    if len(selected_indices) == limit:
+                        break
+            if not progressed:
+                break
+            depth += 1
+
+        selected_set = set(selected_indices)
+        return [item for idx, item in enumerate(items) if idx in selected_set]
+
     async def analyze_items(self, items: List[ContentItem]) -> List[ContentItem]:
         """Analyze content items with AI.
 
@@ -1148,6 +1176,15 @@ class HorizonOrchestrator:
         Returns:
             List[ContentItem]: Analyzed items
         """
+        limit = self.config.processing.max_items_to_analyze
+        if limit is not None and len(items) > limit:
+            total = len(items)
+            items = self._cap_items_for_analysis(items, limit)
+            self.console.print(
+                f"[yellow]{self.icons['warning']} Capping AI analysis to "
+                f"{len(items)}/{total} items (processing.max_items_to_analyze={limit})[/yellow]"
+            )
+
         self.console.print(f"{self.icons['ai']} Analyzing content with AI...")
 
         ai_client = self.ai_client

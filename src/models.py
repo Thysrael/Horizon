@@ -331,6 +331,14 @@ class RSSSourceConfig(BaseModel):
     category: Optional[str] = None
     content_extractor: Optional[str] = None
     profile: ProfileRoute = None
+    fetch_limit: int = Field(default=50, gt=0)
+
+    @field_validator("fetch_limit", mode="before")
+    @classmethod
+    def reject_boolean_fetch_limit(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("fetch_limit must be an integer, not a boolean")
+        return value
 
 
 class RedditSubredditConfig(BaseModel):
@@ -596,6 +604,14 @@ class ProcessingConfig(BaseModel):
     profiles_dir: str = "profiles"
     default_profile: str = "tech-news"
     profile_settings: Dict[str, ProfileSettingsConfig] = Field(default_factory=dict)
+    max_items_to_analyze: Optional[int] = Field(default=500, gt=0)
+
+    @field_validator("max_items_to_analyze", mode="before")
+    @classmethod
+    def reject_boolean_max_items_to_analyze(cls, value: Any) -> Any:
+        if isinstance(value, bool):
+            raise ValueError("max_items_to_analyze must be an integer, not a boolean")
+        return value
 
 
 class DisplayConfig(BaseModel):

@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 
 import feedparser
 import httpx
+from pydantic import ValidationError
 import pytest
 
 from src.models import RSSSourceConfig
@@ -459,3 +460,69 @@ def test_extractor_still_overrides_longest_feed_content(extracted) -> None:
     assert result.status == "success"
     assert result.items[0].content == (extracted if extracted is not None else _FULL_CONTENT)
     extractor.extract.assert_awaited_once_with("https://example.com/item-1", client)
+
+
+def _many_entries_feed(count: int, *, old_prefix: int = 0) -> str:
+    items = []
+    for idx in range(old_prefix):
+        items.append(
+            f"""<item>
+    <guid>old-{idx}</guid><title>Old {idx}</title>
+    <link>https://example.com/old/{idx}</link>
+    <pubDate>Thu, 23 Apr 2026 12:00:00 GMT</pubDate>
+    <description>Old item</description>
+  </item>"""
+        )
+    for idx in range(count):
+        items.append(
+            f"""<item>
+    <guid>new-{idx}</guid><title>New {idx}</title>
+    <link>https://example.com/new/{idx}</link>
+    <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
+    <description>New item {idx}</description>
+  </item>"""
+        )
+    return f'<rss version="2.0"><channel><title>Big</title>{"".join(items)}</channel></rss>'
+
+
+def test_rss_fetch_limit_caps_items_and_extractor_calls(caplog) -> None:
+    client = _make_feed_client(_many_entries_feed(10))
+    extractor = AsyncMock()
+    extractor.extract.return_value = "Full article"
+    source = RSSSourceConfig(
+        name="Flood",
+        url="https://example.com/feed.xml",
+        content_extractor="my-ext",
+        fetch_limit=3,
+    )
+    scraper = RSSScraper([source], client, extractors=_make_registry("my-ext", extractor))
+
+    with caplog.at_level(logging.WARNING, logger="src.scrapers.rss"):
+        result = asyncio.run(scraper.fetch(_SINCE))
+
+    assert [item.title for item in result.items] == ["New 0", "New 1", "New 2"]
+    assert extractor.extract.await_count == 3
+    assert "fetch_limit" in caplog.text
+
+
+def test_rss_fetch_limit_ignores_entries_before_since() -> None:
+    client = _make_feed_client(_many_entries_feed(4, old_prefix=5))
+    source = RSSSourceConfig(
+        name="Archive",
+        url="https://example.com/feed.xml",
+        fetch_limit=3,
+    )
+
+    items = asyncio.run(RSSScraper([source], client).fetch(_SINCE)).items
+
+    assert [item.title for item in items] == ["New 0", "New 1", "New 2"]
+
+
+@pytest.mark.parametrize("bad_limit", [0, -1, True])
+def test_rss_fetch_limit_validation_rejects_non_positive_and_bool(bad_limit) -> None:
+    with pytest.raises(ValidationError):
+        RSSSourceConfig(
+            name="Bad",
+            url="https://example.com/feed.xml",
+            fetch_limit=bad_limit,
+        )

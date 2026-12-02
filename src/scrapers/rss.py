@@ -145,11 +145,20 @@ class RSSScraper(BaseScraper):
         ):
             raise ValueError("Invalid RSS/Atom feed")
 
+        processed_in_window = 0
         for ordinal, entry in enumerate(feed.entries, start=1):
             try:
                 published_at = self._parse_date(entry)
                 if not published_at or published_at < since:
                     continue
+                if processed_in_window >= source.fetch_limit:
+                    logger.warning(
+                        "RSS feed %s reached fetch_limit (%d); skipping remaining in-window entries",
+                        source.name,
+                        source.fetch_limit,
+                    )
+                    break
+                processed_in_window += 1
 
                 feed_id = str(source.url).split("//")[1].replace("/", "_")
                 entry_id = entry.get("id", entry.get("link", ""))
