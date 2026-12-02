@@ -16,6 +16,7 @@ import feedparser
 from .base import BaseScraper, FetchResult
 from ..extractors import ExtractorRegistry
 from ..models import ContentItem, SourceType, RSSSourceConfig
+from ..url_security import safe_request
 
 logger = logging.getLogger(__name__)
 
@@ -125,9 +126,10 @@ class RSSScraper(BaseScraper):
             str(source.url),
         )
         for attempt in range(RATE_LIMIT_RETRIES + 1):
-            response = await self.client.get(
+            response = await safe_request(
+                self.client,
+                "GET",
                 feed_url,
-                follow_redirects=True,
                 headers={"User-Agent": RSS_USER_AGENT},
             )
             if response.status_code != 429 or attempt == RATE_LIMIT_RETRIES:

@@ -10,8 +10,10 @@ import feedparser
 import httpx
 import pytest
 
+from src import url_security
 from src.models import RSSSourceConfig
 from src.scrapers.rss import RSSScraper
+from src.url_security import UnsafeURLError
 
 _FEED = """<?xml version="1.0" encoding="UTF-8" ?>
 <rss version="2.0"><channel><title>Test</title>
@@ -459,3 +461,124 @@ def test_extractor_still_overrides_longest_feed_content(extracted) -> None:
     assert result.status == "success"
     assert result.items[0].content == (extracted if extracted is not None else _FULL_CONTENT)
     extractor.extract.assert_awaited_once_with("https://example.com/item-1", client)
+
+
+@pytest.mark.parametrize("status_code", [301, 302, 307, 308])
+@pytest.mark.parametrize(
+    "redirect_target",
+    [
+        "http://127.0.0.1/admin",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://10.0.0.5/internal",
+        "http://[::1]/secret",
+        "http://localhost/internal",
+        "https://internal-target.test/secret",
+    ],
+)
+def test_rss_redirect_to_non_public_destination_is_blocked(status_code, redirect_target, monkeypatch) -> None:
+    real_resolve = url_security._resolve_hostname
+
+    async def resolve_with_internal_target(hostname: str, port: int) -> set[str]:
+        if hostname.rstrip(".").lower() == "internal-target.test":
+            return {"192.168.1.10"}
+        return await real_resolve(hostname, port)
+
+    monkeypatch.setattr(url_security, "_resolve_hostname", resolve_with_internal_target)
+    requested_urls: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requested_urls.append(str(request.url))
+        if str(request.url) == "https://public.example/feed.xml":
+            return httpx.Response(status_code, headers={"Location": redirect_target})
+        if str(request.url) == "https://sibling.example/feed.xml":
+            return httpx.Response(200, text=_FEED)
+        return httpx.Response(200, text="internal secret")
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            blocked = RSSSourceConfig(name="Feed", url="https://public.example/feed.xml")
+            sibling = RSSSourceConfig(name="Sibling", url="https://sibling.example/feed.xml")
+            single = await RSSScraper([blocked], client).fetch(_SINCE)
+            combined = await RSSScraper([blocked, sibling], client).fetch(_SINCE)
+            return single, combined
+
+    single, combined = asyncio.run(run())
+
+    assert requested_urls.count("https://public.example/feed.xml") == 2
+    assert all(
+        url in {"https://public.example/feed.xml", "https://sibling.example/feed.xml"}
+        for url in requested_urls
+    )
+    assert single.status == "failure"
+    assert single.items == []
+    assert single.failures["Feed"].startswith("UnsafeURLError:")
+    assert combined.status == "partial_failure"
+    assert len(combined.items) == 1
+    assert "Sibling" not in combined.failures
+
+
+def test_rss_initial_non_public_url_is_blocked() -> None:
+    requested_urls: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requested_urls.append(str(request.url))
+        return httpx.Response(200, text=_FEED)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            sources = [
+                RSSSourceConfig(name="Meta", url="http://169.254.169.254/feed.xml"),
+                RSSSourceConfig(name="Loopback", url="http://127.0.0.1/feed.xml"),
+            ]
+            return await RSSScraper(sources, client).fetch(_SINCE)
+
+    result = asyncio.run(run())
+
+    assert requested_urls == []
+    assert result.status == "failure"
+    assert set(result.failures) == {"Meta", "Loopback"}
+    assert all(msg.startswith("UnsafeURLError:") for msg in result.failures.values())
+
+
+def test_rss_public_redirect_is_followed_with_user_agent() -> None:
+    hops: list[tuple[str, str]] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        hops.append((str(request.url), request.headers.get("User-Agent", "")))
+        if str(request.url) == "https://old.example/feed.xml":
+            return httpx.Response(301, headers={"Location": "/moved.xml"})
+        if str(request.url) == "https://old.example/moved.xml":
+            return httpx.Response(302, headers={"Location": "https://new.example/rss.xml"})
+        return httpx.Response(200, text=_FEED)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            source = RSSSourceConfig(name="Public", url="https://old.example/feed.xml")
+            return await RSSScraper([source], client).fetch(_SINCE)
+
+    result = asyncio.run(run())
+
+    assert result.status == "success"
+    assert [item.title for item in result.items] == ["Item 1"]
+    assert [url for url, _ in hops] == [
+        "https://old.example/feed.xml",
+        "https://old.example/moved.xml",
+        "https://new.example/rss.xml",
+    ]
+    assert all("Horizon" in ua for _, ua in hops)
+
+
+def test_rss_redirect_loop_fails_cleanly() -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"Location": "https://loop.example/feed.xml"})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            source = RSSSourceConfig(name="Loop", url="https://loop.example/feed.xml")
+            return await RSSScraper([source], client).fetch(_SINCE)
+
+    result = asyncio.run(run())
+
+    assert result.status == "failure"
+    assert result.failures["Loop"].startswith("UnsafeURLError:")
+    assert "Too many redirects" in result.failures["Loop"]
