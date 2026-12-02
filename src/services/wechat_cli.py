@@ -12,6 +12,7 @@ from rich.console import Console
 from rich.panel import Panel
 
 from .._cli import add_data_dir_arguments, add_log_level_argument
+from ..ai.localization import get_labels
 from ..console_icons import get_icons
 from ..logging_config import configure_logging
 from ..models import WeChatConfig
@@ -157,9 +158,8 @@ async def _run_test(config: WeChatConfig, storage: StorageManager, lang: str, dr
         console.print(f"Language '{lang}' is filtered out by wechat.languages.")
         return
     sample = (
-        "# Horizon 微信推送测试\n\n这是一条测试消息。\n\n[Horizon](https://github.com/Thysrael/Horizon)"
-        if lang == "zh" else
-        "# Horizon WeChat test\n\nThis is a test message.\n\n[Horizon](https://github.com/Thysrael/Horizon)"
+        get_labels(lang)["wechat_test_message"]
+        + "\n\n[Horizon](https://github.com/Thysrael/Horizon)"
     )
     if dry_run:
         # A preview neither loads credentials nor connects to WeChat.

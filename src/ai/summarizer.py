@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 from urllib.parse import quote, urlsplit
 
-from .localization import normalize_language
+from .localization import LABELS, get_labels, normalize_language  # noqa: F401  (LABELS re-exported)
 from ..models import ContentItem
 
 
@@ -45,76 +45,6 @@ def _pangu(text: str) -> str:
     text = re.sub(rf"({_CJK})({_ASCII})", r"\1 \2", text)
     text = re.sub(rf"({_ASCII})({_CJK})", r"\1 \2", text)
     return text
-
-
-LABELS = {
-    "en": {
-        "header": "Horizon Daily",
-        "source": "Source",
-        "background": "Background",
-        "discussion": "Discussion",
-        "references": "References",
-        "tags": "Tags",
-        "selected_items": "From {total} items, {selected} important content pieces were selected",
-        "overview_selected": "Selected {selected} important items from {total} fetched items.",
-        "overview_details": "Details will be sent item by item so you can read only the topics you care about.",
-        "item_position": "Item {index}/{total}",
-        "empty_analyzed": "Analyzed {total} items, but none met the importance threshold.",
-        "empty_body": (
-            "No significant developments today. This might indicate:\n"
-            "- A quiet day in your tracked sources\n"
-            "- The AI score threshold is too high\n"
-            "- Your information sources need expansion\n\n"
-            "Consider:\n"
-            "1. Lowering the configured profile threshold\n"
-            "2. Adding more diverse information sources\n"
-            "3. Checking if the AI model is working correctly\n"
-        ),
-    },
-    "zh": {
-        "header": "Horizon 每日速递",
-        "source": "来源",
-        "background": "背景",
-        "discussion": "社区讨论",
-        "references": "参考链接",
-        "tags": "标签",
-        "selected_items": "从 {total} 条内容中筛选出 {selected} 条重要资讯。",
-        "overview_selected": "从 {total} 条内容中筛选出 {selected} 条重要资讯。",
-        "overview_details": "下面会按内容逐条发送详情，你可以只看感兴趣的标题。",
-        "item_position": "第 {index}/{total} 条",
-        "empty_analyzed": "已分析 {total} 条内容，但没有达到重要性阈值的条目。",
-        "empty_body": (
-            "今日暂无重要动态，可能原因：\n"
-            "- 今天关注的信息源较平静\n"
-            "- AI 评分阈值设置过高\n"
-            "- 信息源种类有待扩充\n\n"
-            "建议：\n"
-            "1. 降低当前 Profile 的过滤阈值\n"
-            "2. 添加更多多样化的信息源\n"
-            "3. 检查 AI 模型是否正常工作\n"
-        ),
-    },
-    "ru": {
-        "header": "Ежедневный дайджест Horizon",
-        "source": "Источник",
-        "background": "Контекст",
-        "discussion": "Обсуждение",
-        "references": "Ссылки",
-        "tags": "Теги",
-        "selected_items": "Отобрано {selected} из {total} материалов.",
-        "overview_selected": "Отобрано {selected} из {total} материалов.",
-        "overview_details": "Подробности будут отправлены отдельными сообщениями.",
-        "item_position": "Материал {index}/{total}",
-        "empty_analyzed": "Среди проанализированных материалов ({total}) ни один не достиг порога значимости.",
-        "empty_body": (
-            "Сегодня нет важных новостей. Возможно, в источниках мало новых материалов "
-            "или задан слишком высокий порог значимости.\n\n"
-            "1. Снизьте порог значимости в настройках профиля.\n"
-            "2. Добавьте другие источники.\n"
-            "3. Проверьте, работает ли модель.\n"
-        ),
-    },
-}
 
 
 @dataclass(frozen=True)
@@ -253,7 +183,7 @@ class DailySummarizer:
         Returns:
             str: Markdown formatted summary
         """
-        labels = LABELS.get(language, LABELS["en"])
+        labels = get_labels(language)
 
         if not items:
             return self._generate_empty_summary(date, total_fetched, labels)
@@ -307,7 +237,7 @@ class DailySummarizer:
         language: str = "en",
     ) -> str:
         """Generate a compact overview for multi-message webhook delivery."""
-        labels = LABELS.get(language, LABELS["en"])
+        labels = get_labels(language)
         if not items:
             return self._generate_empty_summary(date, total_fetched, labels)
 
@@ -349,7 +279,7 @@ class DailySummarizer:
         score: float | str | None = None,
     ) -> str:
         """Generate one item message for multi-message webhook delivery."""
-        labels = LABELS.get(language, LABELS["en"])
+        labels = get_labels(language)
         prefix = labels["item_position"].format(index=index, total=total)
         return normalize_language(
             prefix
@@ -420,16 +350,7 @@ class DailySummarizer:
         else:
             source_parts.append(_escape_markdown(item.author or "unknown"))
         if item.published_at:
-            if language == "zh":
-                source_parts.append(
-                    f"{item.published_at.month}月{item.published_at.day}日 "
-                    f"{item.published_at:%H:%M}"
-                )
-            elif language == "ru":
-                source_parts.append(f"{item.published_at:%d.%m.%Y %H:%M}")
-            else:
-                day = item.published_at.strftime("%d").lstrip("0")
-                source_parts.append(item.published_at.strftime(f"%b {day}, %H:%M"))
+            source_parts.append(labels["published_at"].format(dt=item.published_at))
         source_line = " \u00b7 ".join(source_parts)  # ·
 
         discussion_url = meta.get("discussion_url")

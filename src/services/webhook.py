@@ -15,6 +15,7 @@ import httpx
 from ..ai.markdown_utils import clean_app_summary_markdown
 from ..console_icons import get_icons
 from ..models import ContentItem, WebhookConfig
+from ..ai.localization import get_labels
 from ..ai.summarizer import DailySummarizer
 from ..url_security import UnsafeURLError, safe_request, validate_http_url
 
@@ -371,28 +372,14 @@ class WebhookNotifier:
         lang: str,
     ) -> str:
         """Build a non-redundant overview for a card that already lists item panels."""
-        if lang == "zh":
-            if item_count == 0:
-                return (
-                    f"# Horizon 每日速递 - {date}\n\n"
-                    f"> 已分析 {all_items_count} 条内容，暂无达到重要性阈值的资讯。"
-                )
-            return (
-                f"# Horizon 每日速递 - {date}\n\n"
-                f"> 从 {all_items_count} 条内容中筛选出 {item_count} 条重要资讯。\n\n"
-                "点击下方新闻面板即可在飞书内展开阅读全文。"
-            )
-
+        labels = get_labels(lang)
+        header = f"# {labels['header']} - {date}\n\n"
         if item_count == 0:
-            return (
-                f"# Horizon Daily - {date}\n\n"
-                f"> Analyzed {all_items_count} items, but none met the importance threshold."
-            )
-
+            return header + f"> {labels['collapsible_empty'].format(total=all_items_count)}"
         return (
-            f"# Horizon Daily - {date}\n\n"
-            f"> Selected {item_count} important items from {all_items_count} fetched items.\n\n"
-            "Expand the panels below to read the full briefing inside Feishu/Lark."
+            header
+            + f"> {labels['overview_selected'].format(selected=item_count, total=all_items_count)}\n\n"
+            + labels["collapsible_details"]
         )
 
     def _build_feishu_collapsible_body(
@@ -448,11 +435,7 @@ class WebhookNotifier:
                 "header": {
                     "title": {
                         "tag": "plain_text",
-                        "content": (
-                            f"Horizon {date} 折叠日报"
-                            if lang == "zh"
-                            else f"Horizon {date} Collapsible Daily"
-                        ),
+                        "content": get_labels(lang)["title_collapsible"].format(date=date),
                     },
                     "template": "blue",
                 },
@@ -498,11 +481,7 @@ class WebhookNotifier:
             return [
                 {
                     **base_vars,
-                    "message_title": (
-                        f"Horizon {date} 折叠日报"
-                        if lang == "zh"
-                        else f"Horizon {date} Collapsible Daily"
-                    ),
+                    "message_title": get_labels(lang)["title_collapsible"].format(date=date),
                     "message_kind": "collapsible",
                     "summary": self._build_feishu_collapsible_overview(
                         item_count=len(important_items),
@@ -531,11 +510,7 @@ class WebhookNotifier:
             )
             overview_message = {
                 **base_vars,
-                "message_title": (
-                    f"Horizon {date} 总览"
-                    if lang == "zh"
-                    else f"Horizon {date} Overview"
-                ),
+                "message_title": get_labels(lang)["title_overview"].format(date=date),
                 "message_kind": "overview",
                 "summary": overview,
             }
@@ -581,9 +556,7 @@ class WebhookNotifier:
         return [
             {
                 **base_vars,
-                "message_title": (
-                    f"Horizon {date} 日报" if lang == "zh" else f"Horizon {date} Daily"
-                ),
+                "message_title": get_labels(lang)["title_daily"].format(date=date),
                 "message_kind": "summary",
                 "summary": summary,
             }

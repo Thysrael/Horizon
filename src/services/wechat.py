@@ -17,6 +17,7 @@ import httpx
 from rich.console import Console
 
 from .._file_utils import _atomic_write_text
+from ..ai.localization import get_labels
 from ..ai.markdown_utils import clean_app_summary_markdown
 from ..console_icons import get_icons
 from ..models import WeChatConfig
@@ -268,10 +269,7 @@ def plan_chunks(text: str, limit: int, lang: str, remaining: int = CONTEXT_MESSA
     text = format_markdown_for_wechat(text)
     chunks = split_text_chunks(text, limit)
     if chunks and remaining - len(chunks) <= 2:
-        footer = "\n\n> " + (
-            "回复任意消息，以补充微信推送额度。" if lang == "zh"
-            else "Reply to the bot to renew the WeChat reply budget."
-        )
+        footer = "\n\n> " + get_labels(lang)["wechat_budget_footer"]
         if len(footer) < limit:
             chunks = split_text_chunks(text, limit - len(footer))
             # Remind the reader before the estimated budget runs out, even on a partial delivery.
