@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+import gzip
 import logging
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
@@ -459,3 +460,77 @@ def test_extractor_still_overrides_longest_feed_content(extracted) -> None:
     assert result.status == "success"
     assert result.items[0].content == (extracted if extracted is not None else _FULL_CONTENT)
     extractor.extract.assert_awaited_once_with("https://example.com/item-1", client)
+
+
+def test_oversized_feed_aborts_before_feedparser(monkeypatch) -> None:
+    from src.scrapers import rss
+
+    monkeypatch.setattr(rss, "MAX_FEED_BYTES", 1024)
+    parse_calls = 0
+    real_parse = feedparser.parse
+
+    def spy_parse(data, **kwargs):
+        nonlocal parse_calls
+        parse_calls += 1
+        return real_parse(data, **kwargs)
+
+    monkeypatch.setattr(rss.feedparser, "parse", spy_parse)
+
+    class _ChunkedOverflow(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for _ in range(10):
+                yield b"<item>" * 400  # 2400 bytes per chunk -> exceeds 1024 on first chunk
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "big.example":
+            return httpx.Response(200, stream=_ChunkedOverflow())
+        return httpx.Response(200, text=_FEED)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            sources = [
+                RSSSourceConfig(name="Big", url="https://big.example/feed.xml"),
+                RSSSourceConfig(name="Small", url="https://small.example/feed.xml"),
+            ]
+            return await RSSScraper(sources, client).fetch(_SINCE)
+
+    result = asyncio.run(run())
+
+    assert result.status == "partial_failure"
+    assert result.failures["Big"].startswith("ResponseTooLargeError:")
+    assert [item.title for item in result.items] == ["Item 1"]
+    assert parse_calls == 1  # only Small was parsed; Big aborted before feedparser
+
+
+def test_gzip_bomb_feed_aborts_before_feedparser(monkeypatch) -> None:
+    from src.scrapers import rss
+
+    monkeypatch.setattr(rss, "MAX_FEED_BYTES", 1024)
+    parse_calls = 0
+
+    def spy_parse(data, **kwargs):
+        nonlocal parse_calls
+        parse_calls += 1
+        return feedparser.parse(data, **kwargs)
+
+    monkeypatch.setattr(rss.feedparser, "parse", spy_parse)
+    bomb = gzip.compress(b"<rss>" + b"A" * 50_000 + b"</rss>")
+    assert len(bomb) < 512
+
+    async def run():
+        transport = httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                headers={"Content-Encoding": "gzip", "Content-Length": str(len(bomb))},
+                content=bomb,
+            )
+        )
+        async with httpx.AsyncClient(transport=transport) as client:
+            source = RSSSourceConfig(name="Bomb", url="https://bomb.example/feed.xml")
+            return await RSSScraper([source], client).fetch(_SINCE)
+
+    result = asyncio.run(run())
+
+    assert result.status == "failure"
+    assert result.failures["Bomb"].startswith("ResponseTooLargeError:")
+    assert parse_calls == 0

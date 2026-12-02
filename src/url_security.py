@@ -10,8 +10,16 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 
 
+DEFAULT_MAX_FEED_BYTES = 10 * 1024 * 1024  # 10 MiB
+DEFAULT_MAX_ARTICLE_BYTES = 5 * 1024 * 1024  # 5 MiB
+
+
 class UnsafeURLError(ValueError):
     """Raised when a URL may target a non-public network resource."""
+
+
+class ResponseTooLargeError(ValueError):
+    """Raised when an HTTP response exceeds the configured byte limit."""
 
 
 def validate_http_url(url: str) -> str:
@@ -83,12 +91,98 @@ async def validate_public_http_url(url: str) -> str:
     return url
 
 
+def _check_content_length(headers: object, max_bytes: int) -> None:
+    get = getattr(headers, "get", None)
+    if not callable(get):
+        return
+    raw_length = get("content-length")
+    if isinstance(raw_length, (str, bytes, int)) and not isinstance(raw_length, bool):
+        try:
+            content_length = int(raw_length)
+        except ValueError:
+            return
+        if content_length > max_bytes:
+            raise ResponseTooLargeError(
+                f"Response Content-Length {content_length} exceeds limit of {max_bytes} bytes"
+            )
+
+
+async def read_bounded_response(
+    client: httpx.AsyncClient,
+    method: str,
+    url: str,
+    *,
+    max_bytes: int,
+    follow_redirects: bool = False,
+    **kwargs,
+) -> httpx.Response:
+    """Execute a request and read at most ``max_bytes`` of decoded response body."""
+    if max_bytes <= 0:
+        raise ValueError("max_bytes must be a positive integer")
+
+    if isinstance(client, httpx.AsyncClient):
+        async with client.stream(
+            method, url, follow_redirects=follow_redirects, **kwargs
+        ) as response:
+            if (
+                not follow_redirects
+                and response.status_code in {301, 302, 303, 307, 308}
+                and response.headers.get("location")
+            ):
+                return httpx.Response(
+                    status_code=response.status_code,
+                    headers=httpx.Headers(response.headers),
+                    request=response.request,
+                    extensions=dict(response.extensions),
+                )
+            _check_content_length(response.headers, max_bytes)
+            buf = bytearray()
+            async for chunk in response.aiter_bytes():
+                if len(buf) + len(chunk) > max_bytes:
+                    raise ResponseTooLargeError(
+                        f"Response body exceeds limit of {max_bytes} bytes"
+                    )
+                buf.extend(chunk)
+            decoded = bytes(buf)
+            headers = httpx.Headers(response.headers)
+            headers.pop("content-encoding", None)
+            if "content-length" in headers:
+                headers["content-length"] = str(len(decoded))
+            return httpx.Response(
+                status_code=response.status_code,
+                headers=headers,
+                content=decoded,
+                request=response.request,
+                extensions=dict(response.extensions),
+            )
+
+    request = getattr(client, method.lower())
+    response = await request(url, follow_redirects=follow_redirects, **kwargs)
+    is_redirect = (
+        not follow_redirects
+        and getattr(response, "status_code", None) in {301, 302, 303, 307, 308}
+        and bool(getattr(response.headers, "get", lambda *_: None)("location"))
+    )
+    if not is_redirect:
+        _check_content_length(response.headers, max_bytes)
+        raw_content = getattr(response, "content", None)
+        if isinstance(raw_content, (bytes, bytearray)):
+            size = len(raw_content)
+        else:
+            raw_text = getattr(response, "text", None)
+            size = len(raw_text.encode("utf-8")) if isinstance(raw_text, str) else 0
+        if size > max_bytes:
+            raise ResponseTooLargeError(f"Response body exceeds limit of {max_bytes} bytes")
+    return response
+
+
 async def safe_request(
     client: httpx.AsyncClient,
     method: str,
     url: str,
     *,
     max_redirects: int = 10,
+    max_bytes: int | None = None,
     **kwargs,
 ) -> httpx.Response:
     """Make a request after validating the initial URL and each redirect hop."""
@@ -98,8 +192,18 @@ async def safe_request(
 
     for redirect_count in range(max_redirects + 1):
         await validate_public_http_url(current_url)
-        request = getattr(client, current_method.lower())
-        response = await request(current_url, follow_redirects=False, **current_kwargs)
+        if max_bytes is not None:
+            response = await read_bounded_response(
+                client,
+                current_method,
+                current_url,
+                max_bytes=max_bytes,
+                follow_redirects=False,
+                **current_kwargs,
+            )
+        else:
+            request = getattr(client, current_method.lower())
+            response = await request(current_url, follow_redirects=False, **current_kwargs)
         if response.status_code not in {301, 302, 303, 307, 308}:
             return response
 

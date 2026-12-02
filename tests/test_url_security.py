@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from src.url_security import UnsafeURLError, safe_request, validate_public_http_url
@@ -100,3 +102,109 @@ def test_public_relative_redirect_is_followed():
     assert result is success
     assert client.get.await_args_list[1].args == ("https://example.com/next",)
     assert client.get.await_args_list[1].kwargs == {"follow_redirects": False}
+
+
+class _CountingByteStream(httpx.AsyncByteStream):
+    def __init__(self, chunks: list[bytes]) -> None:
+        self._chunks = chunks
+        self.chunks_read = 0
+
+    async def __aiter__(self):
+        for chunk in self._chunks:
+            self.chunks_read += 1
+            yield chunk
+
+
+def test_read_bounded_response_rejects_oversized_content_length_without_reading_body():
+    from src.url_security import ResponseTooLargeError, read_bounded_response
+
+    stream = _CountingByteStream([b"x" * 1024] * 10)
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200,
+            headers={"Content-Length": str(50_000)},
+            stream=stream,
+        )
+    )
+
+    async def run():
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await read_bounded_response(
+                client, "GET", "https://example.com/big", max_bytes=1024
+            )
+
+    with pytest.raises(ResponseTooLargeError):
+        _run(run())
+    assert stream.chunks_read == 0
+
+
+def test_read_bounded_response_aborts_chunked_stream_early():
+    from src.url_security import ResponseTooLargeError, read_bounded_response
+
+    stream = _CountingByteStream([b"a" * 4096 for _ in range(100)])
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, stream=stream))
+
+    async def run():
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await read_bounded_response(
+                client, "GET", "https://example.com/stream", max_bytes=10_000
+            )
+
+    with pytest.raises(ResponseTooLargeError):
+        _run(run())
+    assert stream.chunks_read <= 4
+
+
+def test_read_bounded_response_rejects_gzip_bomb():
+    from src.url_security import ResponseTooLargeError, read_bounded_response
+
+    compressed = gzip.compress(b"A" * 200_000)
+    assert len(compressed) < 1000
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200,
+            headers={
+                "Content-Encoding": "gzip",
+                "Content-Length": str(len(compressed)),
+            },
+            content=compressed,
+        )
+    )
+
+    async def run():
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await read_bounded_response(
+                client, "GET", "https://example.com/bomb", max_bytes=16_384
+            )
+
+    with pytest.raises(ResponseTooLargeError):
+        _run(run())
+
+
+def test_read_bounded_response_returns_decoded_gzip_within_limit():
+    from src.url_security import read_bounded_response
+
+    xml = b"<rss><channel><title>OK</title></channel></rss>"
+    compressed = gzip.compress(xml)
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            200,
+            headers={
+                "Content-Encoding": "gzip",
+                "Content-Type": "application/rss+xml",
+                "Content-Length": str(len(compressed)),
+            },
+            content=compressed,
+        )
+    )
+
+    async def run():
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await read_bounded_response(
+                client, "GET", "https://example.com/ok.xml", max_bytes=16_384
+            )
+
+    response = _run(run())
+    assert response.content == xml
+    assert "content-encoding" not in response.headers
+    assert response.headers["content-length"] == str(len(xml))

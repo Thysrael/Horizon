@@ -16,12 +16,14 @@ import feedparser
 from .base import BaseScraper, FetchResult
 from ..extractors import ExtractorRegistry
 from ..models import ContentItem, SourceType, RSSSourceConfig
+from ..url_security import DEFAULT_MAX_FEED_BYTES, read_bounded_response
 
 logger = logging.getLogger(__name__)
 
 # Identify feed requests: some publishers reject httpx's default User-Agent.
 RSS_USER_AGENT = "Horizon/0.1.0 (+https://github.com/Thysrael/Horizon)"
 MAX_CONCURRENT_FEEDS = 3
+MAX_FEED_BYTES = DEFAULT_MAX_FEED_BYTES
 
 # Rate-limited feeds (e.g. Reddit RSS answers bursts with 429) are retried with
 # linear backoff, honouring numeric or HTTP-date Retry-After values up to the cap.
@@ -125,8 +127,11 @@ class RSSScraper(BaseScraper):
             str(source.url),
         )
         for attempt in range(RATE_LIMIT_RETRIES + 1):
-            response = await self.client.get(
+            response = await read_bounded_response(
+                self.client,
+                "GET",
                 feed_url,
+                max_bytes=MAX_FEED_BYTES,
                 follow_redirects=True,
                 headers={"User-Agent": RSS_USER_AGENT},
             )

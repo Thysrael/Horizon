@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
 import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
+import pytest
 
 from src.extractors import TrafilaturaExtractor
 from src.extractors.trafilatura import ARTICLE_HEADERS
@@ -216,3 +218,39 @@ def test_concurrent_real_extract_returns_text(monkeypatch):
     assert all(isinstance(item, str) and "widget" in item.lower() for item in results)
     # Sanity: the real parser ran, not a skipped install path.
     assert trafilatura.extract(html)
+
+
+@pytest.mark.parametrize("mode", ["chunked", "gzip_bomb"])
+def test_oversized_article_returns_none_without_calling_trafilatura(monkeypatch, mode):
+    import src.extractors.trafilatura as module
+
+    monkeypatch.setattr(
+        "src.url_security._resolve_hostname",
+        AsyncMock(return_value={"93.184.216.34"}),
+    )
+    monkeypatch.setattr(module, "MAX_ARTICLE_BYTES", 1024)
+    mock_traf = _trafilatura_mock("Should never extract")
+
+    class _ChunkedHtml(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for _ in range(10):
+                yield b"<p>" + b"x" * 2048 + b"</p>"
+
+    bomb = gzip.compress(b"<html><body>" + b"B" * 50_000 + b"</body></html>")
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if mode == "chunked":
+            return httpx.Response(200, stream=_ChunkedHtml())
+        return httpx.Response(
+            200,
+            headers={"Content-Encoding": "gzip", "Content-Length": str(len(bomb))},
+            content=bomb,
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            with patch.dict(sys.modules, {"trafilatura": mock_traf}):
+                return await _extractor().extract(URL, client)
+
+    assert asyncio.run(run()) is None
+    mock_traf.extract.assert_not_called()
