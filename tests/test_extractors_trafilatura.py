@@ -216,3 +216,74 @@ def test_concurrent_real_extract_returns_text(monkeypatch):
     assert all(isinstance(item, str) and "widget" in item.lower() for item in results)
     # Sanity: the real parser ran, not a skipped install path.
     assert trafilatura.extract(html)
+
+
+def test_extractor_binds_validated_ip_against_dns_rebinding(monkeypatch):
+    import socket
+    import httpcore
+
+    dns_calls = 0
+
+    def fake_getaddrinfo(host, port, *args, **kwargs):
+        nonlocal dns_calls
+        dns_calls += 1
+        ip = "93.184.216.34" if dns_calls == 1 else "127.0.0.1"
+        return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (ip, port))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+
+    body = b"<html><body><p>Bound article body.</p></body></html>"
+    raw_resp = (
+        f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+    ).encode("ascii") + body
+
+    class _FakeStream(httpcore.AsyncNetworkStream):
+        def __init__(self):
+            self._buf = raw_resp
+            self.written = bytearray()
+
+        async def read(self, max_bytes, timeout=None):
+            out, self._buf = self._buf[:max_bytes], self._buf[max_bytes:]
+            return out
+
+        async def write(self, buffer, timeout=None):
+            self.written.extend(buffer)
+
+        async def aclose(self):
+            pass
+
+        async def start_tls(self, ssl_context, server_hostname=None, timeout=None):
+            return self
+
+        def get_extra_info(self, info):
+            return None
+
+    connect_calls = []
+    streams = []
+
+    class _Backend(httpcore.AsyncNetworkBackend):
+        async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+            connect_calls.append((host, port))
+            s = _FakeStream()
+            streams.append(s)
+            return s
+
+        async def connect_unix_socket(self, path, timeout=None, socket_options=None):
+            raise RuntimeError("no uds")
+
+        async def sleep(self, seconds):
+            await asyncio.sleep(seconds)
+
+    mock_traf = _trafilatura_mock("Bound article body.")
+
+    async def run():
+        async with httpx.AsyncClient(trust_env=False) as client:
+            client._transport._pool._network_backend = _Backend()
+            with patch.dict(sys.modules, {"trafilatura": mock_traf}):
+                return await _extractor().extract("http://rebind.example/article", client)
+
+    result = asyncio.run(run())
+    assert result == "Bound article body."
+    assert dns_calls == 1
+    assert connect_calls == [("93.184.216.34", 80)]
+    assert b"Host: rebind.example\r\n" in streams[0].written
