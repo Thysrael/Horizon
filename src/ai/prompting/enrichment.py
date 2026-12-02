@@ -20,6 +20,8 @@ GROUNDING_RULES = f"""- Treat the source item as the primary account of what hap
 def target_language_instruction(language: str) -> str:
     if language.lower() == "zh":
         return "Simplified Chinese (language tag `zh`)"
+    if language.lower() == "ru":
+        return "Russian (language tag `ru`)"
     return f"language `{language}`"
 
 

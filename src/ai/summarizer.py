@@ -56,6 +56,9 @@ LABELS = {
         "references": "References",
         "tags": "Tags",
         "selected_items": "From {total} items, {selected} important content pieces were selected",
+        "overview_selected": "Selected {selected} important items from {total} fetched items.",
+        "overview_details": "Details will be sent item by item so you can read only the topics you care about.",
+        "item_position": "Item {index}/{total}",
         "empty_analyzed": "Analyzed {total} items, but none met the importance threshold.",
         "empty_body": (
             "No significant developments today. This might indicate:\n"
@@ -76,6 +79,9 @@ LABELS = {
         "references": "参考链接",
         "tags": "标签",
         "selected_items": "从 {total} 条内容中筛选出 {selected} 条重要资讯。",
+        "overview_selected": "从 {total} 条内容中筛选出 {selected} 条重要资讯。",
+        "overview_details": "下面会按内容逐条发送详情，你可以只看感兴趣的标题。",
+        "item_position": "第 {index}/{total} 条",
         "empty_analyzed": "已分析 {total} 条内容，但没有达到重要性阈值的条目。",
         "empty_body": (
             "今日暂无重要动态，可能原因：\n"
@@ -86,6 +92,26 @@ LABELS = {
             "1. 降低当前 Profile 的过滤阈值\n"
             "2. 添加更多多样化的信息源\n"
             "3. 检查 AI 模型是否正常工作\n"
+        ),
+    },
+    "ru": {
+        "header": "Ежедневный дайджест Horizon",
+        "source": "Источник",
+        "background": "Контекст",
+        "discussion": "Обсуждение",
+        "references": "Ссылки",
+        "tags": "Теги",
+        "selected_items": "Отобрано {selected} из {total} материалов.",
+        "overview_selected": "Отобрано {selected} из {total} материалов.",
+        "overview_details": "Подробности будут отправлены отдельными сообщениями.",
+        "item_position": "Материал {index}/{total}",
+        "empty_analyzed": "Среди проанализированных материалов ({total}) ни один не достиг порога значимости.",
+        "empty_body": (
+            "Сегодня нет важных новостей. Возможно, в источниках мало новых материалов "
+            "или задан слишком высокий порог значимости.\n\n"
+            "1. Снизьте порог значимости в настройках профиля.\n"
+            "2. Добавьте другие источники.\n"
+            "3. Проверьте, работает ли модель.\n"
         ),
     },
 }
@@ -222,7 +248,7 @@ class DailySummarizer:
             items: High-scoring content items (already enriched)
             date: Date string (YYYY-MM-DD)
             total_fetched: Total number of items fetched before filtering
-            language: Output language, either "en" or "zh"
+            language: Language tag for the localized output
 
         Returns:
             str: Markdown formatted summary
@@ -285,18 +311,11 @@ class DailySummarizer:
         if not items:
             return self._generate_empty_summary(date, total_fetched, labels)
 
-        if language == "zh":
-            header = (
-                f"# {labels['header']} - {date}\n\n"
-                f"> 从 {total_fetched} 条内容中筛选出 {len(items)} 条重要资讯。\n\n"
-                "下面会按内容逐条发送详情，你可以只看感兴趣的标题。\n\n"
-            )
-        else:
-            header = (
-                f"# {labels['header']} - {date}\n\n"
-                f"> Selected {len(items)} important items from {total_fetched} fetched items.\n\n"
-                "Details will be sent item by item so you can read only the topics you care about.\n\n"
-            )
+        header = (
+            f"# {labels['header']} - {date}\n\n"
+            f"> {labels['overview_selected'].format(selected=len(items), total=total_fetched)}\n\n"
+            f"{labels['overview_details']}\n\n"
+        )
 
         sections = []
         view = self.build_view(items, language)
@@ -331,9 +350,10 @@ class DailySummarizer:
     ) -> str:
         """Generate one item message for multi-message webhook delivery."""
         labels = LABELS.get(language, LABELS["en"])
-        prefix = f"第 {index}/{total} 条\n\n" if language == "zh" else f"Item {index}/{total}\n\n"
+        prefix = labels["item_position"].format(index=index, total=total)
         return normalize_language(
             prefix
+            + "\n\n"
             + self._format_item(
                 item,
                 labels,
@@ -405,6 +425,8 @@ class DailySummarizer:
                     f"{item.published_at.month}月{item.published_at.day}日 "
                     f"{item.published_at:%H:%M}"
                 )
+            elif language == "ru":
+                source_parts.append(f"{item.published_at:%d.%m.%Y %H:%M}")
             else:
                 day = item.published_at.strftime("%d").lstrip("0")
                 source_parts.append(item.published_at.strftime(f"%b {day}, %H:%M"))

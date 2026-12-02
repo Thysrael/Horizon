@@ -112,6 +112,10 @@ rules, and block tool permissions.
 
 Configure which AI model analyzes and enriches your content.
 
+Set `ai.languages` to `["ru"]` for Russian Markdown digests or `["en", "ru"]`
+to produce both English and Russian digests. The same language setting applies
+to the overview and individual articles in multipart Markdown webhooks.
+
 For eligible ChatGPT subscribers, [Sign in with ChatGPT](chatgpt.md) provides an
 optional `openai-chatgpt` provider using the official ChatGPT plan-usage flow.
 Run `uv run horizon-chatgpt login`, then select a model with
