@@ -459,3 +459,85 @@ def test_extractor_still_overrides_longest_feed_content(extracted) -> None:
     assert result.status == "success"
     assert result.items[0].content == (extracted if extracted is not None else _FULL_CONTENT)
     extractor.extract.assert_awaited_once_with("https://example.com/item-1", client)
+
+
+def test_linkless_entry_strips_credentials_and_query_from_fallback_url_and_id() -> None:
+    feed = """<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0"><channel><title>Private</title>
+  <item>
+    <guid isPermaLink="false">entry-no-link</guid>
+    <title>No Link</title>
+    <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
+    <description>Body 1</description>
+  </item>
+  <item>
+    <guid isPermaLink="false">entry-empty-link</guid>
+    <title>Empty Link</title>
+    <link>   </link>
+    <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
+    <description>Body 2</description>
+  </item>
+</channel></rss>
+"""
+    client = _make_feed_client(feed)
+    source = RSSSourceConfig(
+        name="Private",
+        url="https://user:pass@private.example/headlines/newrss?key=super-secret-token#frag",
+    )
+    items = asyncio.run(RSSScraper([source], client).fetch(_SINCE)).items
+
+    assert len(items) == 2
+    for item in items:
+        assert str(item.url) == "https://private.example/headlines/newrss"
+        assert "super-secret-token" not in str(item.url)
+        assert "user:pass" not in str(item.url)
+        assert "super-secret-token" not in item.id
+        assert "user:pass" not in item.id
+        assert item.id.startswith("rss:private.example_headlines_newrss:")
+
+
+def test_linked_entry_does_not_leak_feed_query_credentials_into_item_id() -> None:
+    feed = """<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0"><channel><title>Private</title>
+  <item>
+    <guid>entry-linked</guid>
+    <title>Linked Item</title>
+    <link>https://private.example/article/1</link>
+    <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
+    <description>Body</description>
+  </item>
+</channel></rss>
+"""
+    client = _make_feed_client(feed)
+    source = RSSSourceConfig(
+        name="Private",
+        url="https://private.example/headlines/newrss?key=super-secret-token",
+    )
+    items = asyncio.run(RSSScraper([source], client).fetch(_SINCE)).items
+
+    assert len(items) == 1
+    assert str(items[0].url) == "https://private.example/article/1"
+    assert "super-secret-token" not in items[0].id
+    assert items[0].id.startswith("rss:private.example_headlines_newrss:")
+
+
+def test_feed_http_error_redacts_expanded_query_credentials(monkeypatch) -> None:
+    monkeypatch.setenv("FEED_SECRET", "s3cr3t-value")
+    client = _make_feed_client(_FEED)
+    expanded = "https://private.example/feed?key=s3cr3t-value"
+    client.get.return_value.raise_for_status.side_effect = httpx.HTTPStatusError(
+        f"Client error '403 Forbidden' for url '{expanded}'",
+        request=httpx.Request("GET", expanded),
+        response=httpx.Response(403),
+    )
+    source = RSSSourceConfig(
+        name="Private",
+        url="https://private.example/feed?key=${FEED_SECRET}",
+    )
+
+    result = asyncio.run(RSSScraper([source], client).fetch(_SINCE))
+
+    assert result.status == "failure"
+    assert result.failures["Private"].startswith("HTTPStatusError:")
+    assert "403" in result.failures["Private"]
+    assert "s3cr3t-value" not in result.failures["Private"]
