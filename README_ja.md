@@ -312,7 +312,6 @@ docker compose run --rm horizon [OPTIONS]
 | **Twitter / X** | ユーザーの投稿 + キーワード検索（Apify） | あり（上位N件の返信） |
 | **GitHub** | ユーザーイベント & リポジトリのリリース | — |
 | **OpenBB** | ウォッチリスト/プロバイダー別の企業金融ニュース | — |
-| **OSS Insight** | 注目のオープンソースリポジトリ | — |
 | **GDELT** | クエリに一致するニュース | — |
 | **Google News** | RSSによるニュース検索 | — |
 

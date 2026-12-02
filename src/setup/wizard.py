@@ -532,8 +532,6 @@ def _count_sources(config: Config) -> int:
         count += len(config.sources.twitter.users) + len(config.sources.twitter.keywords)
     if config.sources.openbb and config.sources.openbb.enabled:
         count += len([s for s in config.sources.openbb.watchlists if s.enabled])
-    if config.sources.ossinsight.enabled:
-        count += 1
     if config.sources.gdelt and config.sources.gdelt.enabled:
         count += 1
     if config.sources.google_news and config.sources.google_news.enabled:

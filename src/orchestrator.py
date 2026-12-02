@@ -26,7 +26,6 @@ from .scrapers.telegram import TelegramScraper
 from .scrapers.twitter import TwitterScraper
 from .scrapers.twitter_playwright import TwitterPlaywrightScraper
 from .scrapers.openbb import OpenBBScraper
-from .scrapers.ossinsight import OSSInsightScraper
 from .scrapers.gdelt import GDELTScraper
 from .scrapers.google_news import GoogleNewsScraper
 from .ai.client import AIClient, create_ai_client
@@ -501,10 +500,14 @@ class HorizonOrchestrator:
                 openbb_scraper = OpenBBScraper(self.config.sources.openbb, client)
                 tasks.append(self._fetch_with_progress("OpenBB", openbb_scraper, since))
 
-            # OSS Insight trending repos
+            # OSS Insight was shut down on 2026-12-04 (api.ossinsight.io returns 410 Gone).
+            # The config section is still accepted so existing configs keep loading.
             if self.config.sources.ossinsight and self.config.sources.ossinsight.enabled:
-                oss_scraper = OSSInsightScraper(self.config.sources.ossinsight, client)
-                tasks.append(self._fetch_with_progress("OSS Insight", oss_scraper, since))
+                self.console.print(
+                    f"[yellow]{self.icons['warning']} OSS Insight API was shut down on "
+                    "2026-12-04; skipping this source. Remove `sources.ossinsight` "
+                    "from your config to silence this warning.[/yellow]"
+                )
 
             # GDELT 2.0 DOC API (key-less global news)
             if self.config.sources.gdelt and self.config.sources.gdelt.enabled:

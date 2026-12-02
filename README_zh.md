@@ -307,7 +307,6 @@ docker compose run --rm horizon [OPTIONS]
 | **Twitter / X** | 用户推文 + 关键词搜索（Apify） | 支持（前 N 条回复） |
 | **GitHub** | 用户动态 & 仓库 Release | — |
 | **OpenBB** | 按观察列表 / provider 抓取金融公司新闻 | — |
-| **OSS Insight** | 热门开源仓库 | — |
 | **GDELT** | 按查询搜索新闻 | — |
 | **Google News** | 通过 RSS 搜索新闻 | — |
 

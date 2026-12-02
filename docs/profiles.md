@@ -233,7 +233,7 @@ Routing follows these rules:
 All source types support profile routing. For sources with nested entries, put
 `profile` on the item-producing configuration, such as a GitHub entry, RSS feed,
 Reddit subreddit or user, or OpenBB watchlist. Top-level single configurations,
-such as Hacker News, Twitter, OSS Insight, GDELT, and Google News, carry the
+such as Hacker News, Twitter, GDELT, and Google News, carry the
 field directly.
 
 ## Analysis

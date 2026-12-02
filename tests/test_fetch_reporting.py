@@ -20,11 +20,10 @@ from src.scrapers.reddit import RedditScraper
 from src.scrapers.telegram import TelegramScraper
 from src.scrapers.gdelt import GDELTScraper
 from src.scrapers.google_news import GoogleNewsScraper
-from src.scrapers.ossinsight import OSSInsightScraper
 from src.models import (
     GitHubSourceConfig, HackerNewsConfig, RSSSourceConfig, RedditConfig,
     RedditSubredditConfig, TelegramConfig, TelegramChannelConfig, GDELTConfig,
-    GoogleNewsConfig, OSSInsightConfig,
+    GoogleNewsConfig,
 )
 
 
@@ -97,6 +96,20 @@ def test_all_success_empty_has_normal_success_report(monkeypatch) -> None:
     assert orchestrator.last_fetch_report.status == "success"
     assert orchestrator.last_fetch_report.all_failed is False
     assert orchestrator.last_fetch_report.to_dict()["empty"] == 1
+
+
+def test_enabled_ossinsight_is_skipped_with_warning() -> None:
+    orchestrator = make_orchestrator()
+    orchestrator.config = SimpleNamespace(  # type: ignore[assignment]
+        sources=make_sources(ossinsight=SimpleNamespace(enabled=True)), extractors={}
+    )
+
+    items = asyncio.run(orchestrator.fetch_all_sources(SINCE))
+
+    assert items == []
+    assert orchestrator.last_fetch_report is not None
+    assert orchestrator.last_fetch_report.outcomes == []
+    assert "OSS Insight API was shut down" in orchestrator.console.file.getvalue()
 
 
 def test_partial_failure_keeps_items_and_source_names(monkeypatch) -> None:
@@ -190,7 +203,6 @@ def test_native_run_treats_all_success_empty_as_no_content(monkeypatch) -> None:
     (TelegramScraper, TelegramConfig(channels=[TelegramChannelConfig(channel="test")]), "<html></html>"),
     (GDELTScraper, GDELTConfig(enabled=True), {"articles": []}),
     (GoogleNewsScraper, GoogleNewsConfig(enabled=True), "<rss version='2.0'><channel/></rss>"),
-    (OSSInsightScraper, OSSInsightConfig(enabled=True, languages=["Python"]), {"data": {"rows": []}}),
 ])
 @pytest.mark.parametrize("status_code", [200, 503])
 def test_real_scrapers_distinguish_empty_responses_from_http_failure(scraper_type, config, empty_payload, status_code):

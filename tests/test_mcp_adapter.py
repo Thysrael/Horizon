@@ -15,7 +15,7 @@ from src.mcp.horizon_adapter import (
     resolve_config_path,
     resolve_horizon_path,
 )
-from src.models import AIProvider, Config, SOURCE_REGISTRY, SourceType
+from src.models import AIProvider, Config, RETIRED_SOURCE_TYPES, SOURCE_REGISTRY, SourceType
 from src.mcp.errors import HorizonMcpError
 from src.mcp.service import HorizonPipelineService
 
@@ -158,7 +158,9 @@ def test_apply_source_filter_handles_twitter_and_openbb() -> None:
 
 
 def test_mcp_source_registry_covers_model_source_types() -> None:
-    assert set(SOURCE_REGISTRY) == {source.value for source in SourceType}
+    assert set(SOURCE_REGISTRY) == {
+        source.value for source in SourceType
+    } - RETIRED_SOURCE_TYPES
 
 
 def test_mcp_filter_and_reporting_support_every_registered_source() -> None:
