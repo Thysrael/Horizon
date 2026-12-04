@@ -426,3 +426,23 @@ class TestFactoryFunction:
 
     def test_atlascloud_provider_enum(self):
         assert AIProvider.ATLASCLOUD.value == "atlascloud"
+
+    def test_worldrouter_provider_defaults(self):
+        defaults = AI_PROVIDER_DEFAULTS[AIProvider.WORLDROUTER]
+        assert defaults["model"] == "claude-opus-5-5:value-lite"
+        assert defaults["api_key_env"] == "WORLDROUTER_API_KEY"
+        assert defaults["base_url"] == "https://inference-api.worldrouter.ai/v1"
+
+    def test_creates_openai_client_for_worldrouter(self, monkeypatch):
+        monkeypatch.setenv("WORLDROUTER_API_KEY", "test-key")
+        config = _make_config(
+            provider=AIProvider.WORLDROUTER,
+            model="claude-opus-5-5:value-lite",
+            api_key_env="WORLDROUTER_API_KEY",
+        )
+        client = create_ai_client(config)
+        assert isinstance(client, OpenAIClient)
+        assert client.provider == "worldrouter"
+
+    def test_worldrouter_provider_enum(self):
+        assert AIProvider.WORLDROUTER.value == "worldrouter"

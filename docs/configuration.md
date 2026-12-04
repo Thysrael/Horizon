@@ -153,6 +153,7 @@ Common API key variable names:
 | Doubao | `DOUBAO_API_KEY` |
 | DeepSeek | `DEEPSEEK_API_KEY` |
 | Atlas Cloud | `ATLASCLOUD_API_KEY` |
+| WorldRouter | `WORLDROUTER_API_KEY` |
 
 **Anthropic Claude**:
 
@@ -301,6 +302,21 @@ Use the [DashScope compatible-mode](https://help.aliyun.com/zh/dashscope/develop
 ```
 
 Create a key in the [Atlas Cloud console](https://console.atlascloud.ai/api-keys) and set `ATLASCLOUD_API_KEY` in your `.env`. The default `base_url` is `https://api.atlascloud.ai/v1`. Model ids use the `vendor/model` form; list the current ones with `GET https://api.atlascloud.ai/v1/models`.
+
+**WorldRouter** (OpenAI-compatible gateway):
+
+```json
+{
+  "ai": {
+    "provider": "worldrouter",
+    "model": "claude-opus-5-5:value-lite",
+    "api_key_env": "WORLDROUTER_API_KEY",
+    "throttle_sec": 0
+  }
+}
+```
+
+Create a key in the [WorldRouter console](https://router.worldclaw.ai) and set `WORLDROUTER_API_KEY` in your `.env`. The default `base_url` is `https://inference-api.worldrouter.ai/v1`. Model ids are bare names such as `deepseek-v4-flash`, and a suffix such as `:value-lite` selects one of WorldRouter's pricing routes for the same model; list them with `GET https://inference-api.worldrouter.ai/v1/models` (with your key).
 
 **Ollama**:
 

@@ -136,6 +136,7 @@ class AIProvider(str, Enum):
     MINIMAX = "minimax"
     DEEPSEEK = "deepseek"
     ATLASCLOUD = "atlascloud"
+    WORLDROUTER = "worldrouter"
     OLLAMA = "ollama"
 
 
@@ -192,6 +193,11 @@ AI_PROVIDER_DEFAULTS = {
         "model": "deepseek-ai/deepseek-v4-flash",
         "api_key_env": "ATLASCLOUD_API_KEY",
         "base_url": "https://api.atlascloud.ai/v1",
+    },
+    AIProvider.WORLDROUTER: {
+        "model": "claude-opus-5-5:value-lite",
+        "api_key_env": "WORLDROUTER_API_KEY",
+        "base_url": "https://inference-api.worldrouter.ai/v1",
     },
     AIProvider.OLLAMA: {
         "model": "llama3.1",
