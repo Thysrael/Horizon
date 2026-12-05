@@ -54,6 +54,19 @@ def _sanitize_feed_url(url: str) -> str:
     return urlunsplit((parsed.scheme, netloc, parsed.path, "", ""))
 
 
+def _feed_id(raw_url: str, safe_url: str) -> str:
+    """Build a stable feed ID from the sanitized URL.
+
+    The query string is replaced by a short hash so feeds that differ only by
+    query parameters keep distinct IDs without exposing tokens in item IDs.
+    """
+    feed_id = safe_url.split("//", 1)[1].replace("/", "_")
+    query = urlsplit(raw_url).query
+    if query:
+        feed_id += "_q" + hashlib.sha256(query.encode("utf-8")).hexdigest()[:8]
+    return feed_id
+
+
 def _redact_feed_error(exc: Exception, raw_urls: List[str], safe_url: str) -> str:
     """Redact raw/expanded feed URLs (credentials and query tokens) from failure messages."""
     message = str(exc)
@@ -179,7 +192,7 @@ class RSSScraper(BaseScraper):
         ):
             raise ValueError("Invalid RSS/Atom feed")
 
-        feed_id = safe_feed_url.split("//", 1)[1].replace("/", "_")
+        feed_id = _feed_id(str(source.url), safe_feed_url)
         for ordinal, entry in enumerate(feed.entries, start=1):
             try:
                 published_at = self._parse_date(entry)

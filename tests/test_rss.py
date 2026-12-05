@@ -493,7 +493,7 @@ def test_linkless_entry_strips_credentials_and_query_from_fallback_url_and_id() 
         assert "user:pass" not in str(item.url)
         assert "super-secret-token" not in item.id
         assert "user:pass" not in item.id
-        assert item.id.startswith("rss:private.example_headlines_newrss:")
+        assert item.id.startswith("rss:private.example_headlines_newrss_q")
 
 
 def test_linked_entry_does_not_leak_feed_query_credentials_into_item_id() -> None:
@@ -518,7 +518,33 @@ def test_linked_entry_does_not_leak_feed_query_credentials_into_item_id() -> Non
     assert len(items) == 1
     assert str(items[0].url) == "https://private.example/article/1"
     assert "super-secret-token" not in items[0].id
-    assert items[0].id.startswith("rss:private.example_headlines_newrss:")
+    assert items[0].id.startswith("rss:private.example_headlines_newrss_q")
+
+
+def test_feeds_differing_only_by_query_keep_distinct_ids() -> None:
+    feed = """<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0"><channel><title>Search</title>
+  <item>
+    <guid isPermaLink="false">shared-guid</guid>
+    <title>Shared</title>
+    <link>https://example.com/article</link>
+    <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
+    <description>Body</description>
+  </item>
+</channel></rss>
+"""
+    sources = [
+        RSSSourceConfig(name="A", url="https://example.com/search?id=1"),
+        RSSSourceConfig(name="B", url="https://example.com/search?id=2"),
+    ]
+    ids = [
+        asyncio.run(RSSScraper([source], _make_feed_client(feed)).fetch(_SINCE)).items[0].id
+        for source in sources
+    ]
+
+    assert ids[0] != ids[1]
+    assert all(item_id.startswith("rss:example.com_search_q") for item_id in ids)
+    assert all("id=" not in item_id for item_id in ids)
 
 
 def test_feed_http_error_redacts_expanded_query_credentials(monkeypatch) -> None:
