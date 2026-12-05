@@ -10,6 +10,7 @@ import re
 from datetime import datetime, timezone
 from typing import List, Optional
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit, urlunsplit
 import httpx
 import feedparser
 
@@ -28,6 +29,39 @@ MAX_CONCURRENT_FEEDS = 3
 RATE_LIMIT_RETRIES = 3
 RATE_LIMIT_BACKOFF_SEC = 15.0
 RATE_LIMIT_MAX_WAIT_SEC = 60.0
+_URL_IN_TEXT_RE = re.compile(r"https?://[^\s'\"]+")
+
+
+def _expand_feed_url(source: RSSSourceConfig) -> str:
+    """Expand ``${VAR}`` environment placeholders in a configured RSS feed URL."""
+    return re.sub(
+        r"\$\{(\w+)\}",
+        lambda m: os.environ.get(m.group(1), m.group(0)).strip(),
+        str(source.url),
+    )
+
+
+def _sanitize_feed_url(url: str) -> str:
+    """Strip userinfo, query parameters, and fragments from a feed URL."""
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    if ":" in host:
+        netloc = f"[{host}]"
+    else:
+        netloc = host
+    if parsed.port is not None:
+        netloc = f"{netloc}:{parsed.port}"
+    return urlunsplit((parsed.scheme, netloc, parsed.path, "", ""))
+
+
+def _redact_feed_error(exc: Exception, raw_urls: List[str], safe_url: str) -> str:
+    """Redact raw/expanded feed URLs (credentials and query tokens) from failure messages."""
+    message = str(exc)
+    for raw in raw_urls:
+        if raw:
+            message = message.replace(raw, safe_url)
+    message = _URL_IN_TEXT_RE.sub(lambda m: _sanitize_feed_url(m.group(0)), message)
+    return f"{type(exc).__name__}: {message}"
 
 
 def _rate_limit_delay(response: httpx.Response, attempt: int) -> float:
@@ -89,7 +123,10 @@ class RSSScraper(BaseScraper):
                     return await self._fetch_feed(source, since)
                 except Exception as exc:
                     failure = FetchResult()
-                    failure.fail(source.name, exc)
+                    safe_url = _sanitize_feed_url(str(source.url))
+                    failure.failures[source.name] = _redact_feed_error(
+                        exc, [_expand_feed_url(source), str(source.url)], safe_url
+                    )
                     return failure
 
         async with asyncio.TaskGroup() as group:
@@ -119,11 +156,8 @@ class RSSScraper(BaseScraper):
         result = FetchResult()
 
         # Expand environment variables in URL (e.g. ${LWN_TOKEN})
-        feed_url = re.sub(
-            r"\$\{(\w+)\}",
-            lambda m: os.environ.get(m.group(1), m.group(0)).strip(),
-            str(source.url),
-        )
+        feed_url = _expand_feed_url(source)
+        safe_feed_url = _sanitize_feed_url(str(source.url))
         for attempt in range(RATE_LIMIT_RETRIES + 1):
             response = await self.client.get(
                 feed_url,
@@ -145,13 +179,13 @@ class RSSScraper(BaseScraper):
         ):
             raise ValueError("Invalid RSS/Atom feed")
 
+        feed_id = safe_feed_url.split("//", 1)[1].replace("/", "_")
         for ordinal, entry in enumerate(feed.entries, start=1):
             try:
                 published_at = self._parse_date(entry)
                 if not published_at or published_at < since:
                     continue
 
-                feed_id = str(source.url).split("//")[1].replace("/", "_")
                 entry_id = entry.get("id", entry.get("link", ""))
                 entry_hash = hashlib.sha256(str(entry_id).encode("utf-8")).hexdigest()[:16]
                 content = self._extract_content(entry)
@@ -165,11 +199,17 @@ class RSSScraper(BaseScraper):
                             if full:
                                 content = full
 
+                raw_link = entry.get("link")
+                if raw_link is None or (isinstance(raw_link, str) and not raw_link.strip()):
+                    item_url = safe_feed_url
+                else:
+                    item_url = raw_link
+
                 result.items.append(ContentItem(
                     id=self._generate_id("rss", feed_id, entry_hash),
                     source_type=SourceType.RSS,
                     title=entry.get("title", "Untitled"),
-                    url=entry.get("link", str(source.url)),
+                    url=item_url,
                     content=content,
                     author=entry.get("author", source.name),
                     published_at=published_at,
