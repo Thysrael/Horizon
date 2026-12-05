@@ -10,8 +10,16 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 
 
+DEFAULT_MAX_ARTICLE_BYTES = 5 * 1024 * 1024  # 5 MiB
+_REDIRECT_STATUS_CODES = {301, 302, 303, 307, 308}
+
+
 class UnsafeURLError(ValueError):
     """Raised when a URL may target a non-public network resource."""
+
+
+class ResponseTooLargeError(ValueError):
+    """Raised when an HTTP response exceeds the configured byte limit."""
 
 
 def validate_http_url(url: str) -> str:
@@ -83,35 +91,94 @@ async def validate_public_http_url(url: str) -> str:
     return url
 
 
+def _content_length(headers: httpx.Headers) -> int | None:
+    raw_length = headers.get("content-length")
+    if raw_length is None:
+        return None
+    try:
+        return int(raw_length)
+    except ValueError:
+        return None
+
+
+async def _read_bounded_body(response: httpx.Response, max_bytes: int) -> httpx.Response:
+    content_length = _content_length(response.headers)
+    if content_length is not None and content_length > max_bytes:
+        raise ResponseTooLargeError(
+            f"Response Content-Length {content_length} exceeds limit of {max_bytes} bytes"
+        )
+
+    buf = bytearray()
+    async for chunk in response.aiter_bytes():
+        if len(buf) + len(chunk) > max_bytes:
+            raise ResponseTooLargeError(
+                f"Response body exceeds limit of {max_bytes} bytes"
+            )
+        buf.extend(chunk)
+
+    decoded = bytes(buf)
+    headers = httpx.Headers(response.headers)
+    headers.pop("content-encoding", None)
+    if "content-length" in headers:
+        headers["content-length"] = str(len(decoded))
+    return httpx.Response(
+        status_code=response.status_code,
+        headers=headers,
+        content=decoded,
+        request=response.request,
+        extensions=dict(response.extensions),
+    )
+
+
 async def safe_request(
     client: httpx.AsyncClient,
     method: str,
     url: str,
     *,
     max_redirects: int = 10,
+    max_bytes: int | None = None,
     **kwargs,
 ) -> httpx.Response:
     """Make a request after validating the initial URL and each redirect hop."""
+    if max_bytes is not None and max_bytes <= 0:
+        raise ValueError("max_bytes must be a positive integer")
+
     current_method = method.upper()
     current_url = url
     current_kwargs = kwargs
 
     for redirect_count in range(max_redirects + 1):
         await validate_public_http_url(current_url)
-        request = getattr(client, current_method.lower())
-        response = await request(current_url, follow_redirects=False, **current_kwargs)
-        if response.status_code not in {301, 302, 303, 307, 308}:
-            return response
+        if max_bytes is not None:
+            async with client.stream(
+                current_method, current_url, follow_redirects=False, **current_kwargs
+            ) as response:
+                status_code = response.status_code
+                location = (
+                    response.headers.get("location")
+                    if status_code in _REDIRECT_STATUS_CODES
+                    else None
+                )
+                if not location:
+                    return await _read_bounded_body(response, max_bytes)
+        else:
+            request = getattr(client, current_method.lower())
+            response = await request(current_url, follow_redirects=False, **current_kwargs)
+            status_code = response.status_code
+            location = (
+                response.headers.get("location")
+                if status_code in _REDIRECT_STATUS_CODES
+                else None
+            )
+            if not location:
+                return response
 
-        location = response.headers.get("location")
-        if not location:
-            return response
         if redirect_count == max_redirects:
             raise UnsafeURLError("Too many redirects")
 
         current_url = urljoin(current_url, location)
-        if response.status_code == 303 or (
-            response.status_code in {301, 302} and current_method == "POST"
+        if status_code == 303 or (
+            status_code in {301, 302} and current_method == "POST"
         ):
             current_method = "GET"
             current_kwargs = {
