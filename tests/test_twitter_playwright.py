@@ -94,11 +94,12 @@ def _install_fake_playwright(monkeypatch, browser: _FakeBrowser):
         chromium=SimpleNamespace(launch=AsyncMock(return_value=browser))
     )
     monkeypatch.setattr(twitter_playwright, "PLAYWRIGHT_AVAILABLE", True)
+    # raising=False: these names only exist when the optional playwright extra is installed.
     monkeypatch.setattr(
-        twitter_playwright, "Stealth", lambda: _FakeStealth(playwright)
+        twitter_playwright, "Stealth", lambda: _FakeStealth(playwright), raising=False
     )
     monkeypatch.setattr(
-        twitter_playwright, "async_playwright", lambda: SimpleNamespace()
+        twitter_playwright, "async_playwright", lambda: SimpleNamespace(), raising=False
     )
     monkeypatch.setattr(twitter_playwright, "asyncio", _FakeAsyncio())
     return playwright
