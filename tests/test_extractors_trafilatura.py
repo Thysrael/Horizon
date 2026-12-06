@@ -17,17 +17,26 @@ def _extractor() -> TrafilaturaExtractor:
     return TrafilaturaExtractor(TrafilaturaExtractorConfig())
 
 
-def _client(text: str = "<html><body><p>Article text.</p></body></html>", status: int = 200) -> AsyncMock:
-    response = MagicMock()
-    response.text = text
-    response.raise_for_status.return_value = None
-    if status >= 400:
-        response.raise_for_status.side_effect = httpx.HTTPStatusError(
-            message=str(status), request=MagicMock(), response=MagicMock()
-        )
-    client = AsyncMock()
-    client.get.return_value = response
-    return client
+def _client(
+    text: str = "<html><body><p>Article text.</p></body></html>",
+    status: int = 200,
+    *,
+    headers: dict[str, str] | None = None,
+    captured: list[httpx.Request] | None = None,
+) -> httpx.AsyncClient:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if captured is not None:
+            captured.append(request)
+        return httpx.Response(status, text=text, headers=headers)
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+def _public_dns():
+    return patch(
+        "src.url_security._resolve_hostname",
+        new=AsyncMock(return_value={"93.184.216.34"}),
+    )
 
 
 def _trafilatura_mock(extracted: str) -> MagicMock:
@@ -37,45 +46,91 @@ def _trafilatura_mock(extracted: str) -> MagicMock:
 
 
 def test_returns_extracted_text():
-    client = _client()
-    with patch.dict(sys.modules, {"trafilatura": _trafilatura_mock("Extracted article text.")}):
-        result = asyncio.run(_extractor().extract(URL, client))
+    captured: list[httpx.Request] = []
+
+    async def run():
+        async with _client(captured=captured) as client:
+            with (
+                _public_dns(),
+                patch.dict(sys.modules, {"trafilatura": _trafilatura_mock("Extracted article text.")}),
+            ):
+                return await _extractor().extract(URL, client)
+
+    result = asyncio.run(run())
     assert result == "Extracted article text."
-    client.get.assert_awaited_once_with(
-        URL,
-        follow_redirects=False,
-        headers=ARTICLE_HEADERS,
-    )
+    assert len(captured) == 1
+    assert str(captured[0].url) == URL
+    for key, value in ARTICLE_HEADERS.items():
+        assert captured[0].headers[key] == value
 
 
 def test_returns_none_when_trafilatura_returns_empty():
-    client = _client()
-    with patch.dict(sys.modules, {"trafilatura": _trafilatura_mock("")}):
-        result = asyncio.run(_extractor().extract(URL, client))
-    assert result is None
+    async def run():
+        async with _client() as client:
+            with _public_dns(), patch.dict(sys.modules, {"trafilatura": _trafilatura_mock("")}):
+                return await _extractor().extract(URL, client)
+
+    assert asyncio.run(run()) is None
 
 
 def test_returns_none_on_http_error():
-    client = _client(status=404)
-    with patch.dict(sys.modules, {"trafilatura": _trafilatura_mock("text")}):
-        result = asyncio.run(_extractor().extract(URL, client))
-    assert result is None
+    async def run():
+        async with _client(status=404) as client:
+            with _public_dns(), patch.dict(sys.modules, {"trafilatura": _trafilatura_mock("text")}):
+                return await _extractor().extract(URL, client)
+
+    assert asyncio.run(run()) is None
 
 
 def test_returns_none_when_trafilatura_raises():
-    client = _client()
     mock_traf = _trafilatura_mock("text")
     mock_traf.extract.side_effect = RuntimeError("parse error")
-    with patch.dict(sys.modules, {"trafilatura": mock_traf}):
-        result = asyncio.run(_extractor().extract(URL, client))
-    assert result is None
+
+    async def run():
+        async with _client() as client:
+            with _public_dns(), patch.dict(sys.modules, {"trafilatura": mock_traf}):
+                return await _extractor().extract(URL, client)
+
+    assert asyncio.run(run()) is None
 
 
 def test_returns_none_when_not_installed():
-    client = _client()
-    with patch.dict(sys.modules, {"trafilatura": None}):
-        result = asyncio.run(_extractor().extract(URL, client))
-    assert result is None
+    async def run():
+        async with _client() as client:
+            with _public_dns(), patch.dict(sys.modules, {"trafilatura": None}):
+                return await _extractor().extract(URL, client)
+
+    assert asyncio.run(run()) is None
+
+
+def test_returns_none_when_article_exceeds_max_bytes(monkeypatch):
+    import src.extractors.trafilatura as module
+
+    monkeypatch.setattr(module, "MAX_ARTICLE_BYTES", 32)
+    mock_traf = _trafilatura_mock("should not be extracted")
+
+    async def run():
+        async with _client(text="A" * 64) as client:
+            with _public_dns(), patch.dict(sys.modules, {"trafilatura": mock_traf}):
+                return await _extractor().extract(URL, client)
+
+    assert asyncio.run(run()) is None
+    mock_traf.extract.assert_not_called()
+
+
+def test_returns_none_when_article_content_length_exceeds_max_bytes(monkeypatch):
+    import src.extractors.trafilatura as module
+
+    monkeypatch.setattr(module, "MAX_ARTICLE_BYTES", 32)
+    mock_traf = _trafilatura_mock("should not be extracted")
+
+    async def run():
+        async with _client(text="short", headers={"Content-Length": "1024"}) as client:
+            with _public_dns(), patch.dict(sys.modules, {"trafilatura": mock_traf}):
+                return await _extractor().extract(URL, client)
+
+    assert asyncio.run(run()) is None
+    mock_traf.extract.assert_not_called()
 
 
 def test_extraction_does_not_block_the_event_loop(monkeypatch):

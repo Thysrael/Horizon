@@ -9,9 +9,15 @@ import httpx
 
 from .base import BaseExtractor
 from ..models import TrafilaturaExtractorConfig
-from ..url_security import UnsafeURLError, safe_request
+from ..url_security import (
+    DEFAULT_MAX_ARTICLE_BYTES,
+    ResponseTooLargeError,
+    UnsafeURLError,
+    safe_request,
+)
 
 logger = logging.getLogger(__name__)
+MAX_ARTICLE_BYTES = DEFAULT_MAX_ARTICLE_BYTES
 
 # trafilatura 2.1.x–2.3.1 share one module-level lxml HTMLParser across
 # threads. Concurrent extract() calls can abort the process (SIGSEGV /
@@ -58,9 +64,15 @@ class TrafilaturaExtractor(BaseExtractor):
             return None
 
         try:
-            response = await safe_request(client, "GET", url, headers=ARTICLE_HEADERS)
+            response = await safe_request(
+                client,
+                "GET",
+                url,
+                headers=ARTICLE_HEADERS,
+                max_bytes=MAX_ARTICLE_BYTES,
+            )
             response.raise_for_status()
-        except (httpx.HTTPError, UnsafeURLError) as e:
+        except (httpx.HTTPError, UnsafeURLError, ResponseTooLargeError) as e:
             logger.warning("Failed to fetch article %s: %s", url, e)
             return None
 
