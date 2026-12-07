@@ -11,7 +11,7 @@ import ssl
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.policy import default
-from email.utils import parseaddr
+from email.utils import formataddr, parseaddr
 from typing import List
 
 try:
@@ -279,8 +279,8 @@ class EmailManager:
                 for subscriber in subscribers:
                     msg = MIMEMultipart("alternative")
                     msg["Subject"] = subject
-                    msg["From"] = (
-                        f"{self.config.sender_name} <{self.config.email_address}>"
+                    msg["From"] = formataddr(
+                        (self.config.sender_name, self.config.email_address)
                     )
                     msg["To"] = subscriber
 
@@ -309,7 +309,9 @@ class EmailManager:
 
                 msg = MIMEText(body)
                 msg["Subject"] = subject
-                msg["From"] = f"{self.config.sender_name} <{self.config.email_address}>"
+                msg["From"] = formataddr(
+                    (self.config.sender_name, self.config.email_address)
+                )
                 msg["To"] = to_email
 
                 server.send_message(msg)

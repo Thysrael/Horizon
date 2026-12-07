@@ -1,6 +1,8 @@
 import base64
 import imaplib
+from email import message_from_bytes
 from email.mime.multipart import MIMEMultipart
+from email.policy import default
 from unittest.mock import Mock
 
 import pytest
@@ -415,3 +417,22 @@ def test_check_subscriptions_logs_out_when_search_fails(monkeypatch):
     # The search exception must not leave the authenticated connection open.
     assert FailingSearchIMAP.instances[0].closed is True
     assert FailingSearchIMAP.instances[0].logged_out is True
+
+
+@pytest.mark.parametrize("sender_name", ["Horizon Daily", "地平线日报", "Horizon, Inc."])
+def test_from_header_keeps_sender_name_and_address_apart(monkeypatch, sender_name):
+    monkeypatch.setenv("EMAIL_PASSWORD", "secret")
+    monkeypatch.setattr("src.services.email.smtplib.SMTP_SSL", FakeSMTP)
+    FakeSMTP.instances = []
+    manager = EmailManager(_email_config(sender_name=sender_name))
+
+    manager.send_daily_summary("# Hello", "Daily", ["user@example.com"])
+    manager._send_reply("user@example.com", "Subscribed", "Done")
+
+    messages = [message for smtp in FakeSMTP.instances for message in smtp.messages]
+    assert len(messages) == 2
+    for message in messages:
+        sent = message_from_bytes(message.as_bytes(), policy=default)
+        assert [(a.display_name, a.addr_spec) for a in sent["From"].addresses] == [
+            (sender_name, "noreply@example.com")
+        ]
