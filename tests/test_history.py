@@ -204,3 +204,12 @@ def test_registry_uses_current_item_context_instead_of_model_supplied_exclusions
 
     assert result.tool == "history_search"
     assert [entry["url"] for entry in result.results] == ["https://example.com/earlier"]
+
+
+def test_archived_summary_drops_line_start_escapes(tmp_path):
+    summary = "2026\\. Atlas ships.\n\\- faster"
+    (tmp_path / "horizon-2026-04-01-en.md").write_text(story("Atlas", summary), encoding="utf-8")
+
+    results = search(HistorySearchTool(tmp_path), "Atlas")
+
+    assert "2026. Atlas ships.\n- faster" in results[0]["text"]

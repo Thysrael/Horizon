@@ -13,7 +13,9 @@ from ..models import ContentItem
 _CJK = r"[\u4e00-\u9fff\u3400-\u4dbf]"
 _ASCII = r"[A-Za-z0-9]"
 _MARKDOWN_SPECIAL = re.compile(r"([\\`*_{}\[\]()<>#!|])")
-_MARKDOWN_BLOCK_START = re.compile(r"(?m)^( {0,3})(>|[-+] |\d+[.)] )")
+_MARKDOWN_BLOCK_START = re.compile(r"(?m)^( {0,3})(>|[-+] )")
+# A backslash before a digit is not an escape, so escape the dot instead.
+_MARKDOWN_ORDERED_START = re.compile(r"(?m)^( {0,3}\d+)(\. )")
 _URL_SAFE_CHARS = ":/?#[]@!$&'*,;=~%+"
 
 
@@ -21,7 +23,8 @@ def _escape_markdown(value: object) -> str:
     """Render untrusted text literally while retaining its readable content."""
     escaped = html.escape(str(value), quote=True)
     escaped = _MARKDOWN_SPECIAL.sub(r"\\\1", escaped)
-    return _MARKDOWN_BLOCK_START.sub(r"\1\\\2", escaped)
+    escaped = _MARKDOWN_BLOCK_START.sub(r"\1\\\2", escaped)
+    return _MARKDOWN_ORDERED_START.sub(r"\1\\\2", escaped)
 
 
 def _safe_url(value: object) -> Optional[str]:

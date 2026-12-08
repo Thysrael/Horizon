@@ -4,7 +4,11 @@ import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.ai.summarizer import DailySummarizer
+import markdown
+import pytest
+from bs4 import BeautifulSoup
+
+from src.ai.summarizer import DailySummarizer, _escape_markdown
 from src.models import (
     ArtifactSource,
     ClassificationResult,
@@ -522,3 +526,15 @@ def test_generate_summary_preserves_normal_http_links():
     assert "[Important Item 1](https://example.com/items/1)" in result
     assert "[Discussion](https://example.com/discuss?id=1#comments)" in result
     assert 'href="https://docs.example.com/path?q=one&amp;lang=en"' in result
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["2026. A big year.", "1. Install\n2. Run", "   10. Indented", "- dash", "+ plus"],
+)
+def test_escape_markdown_keeps_line_start_markers_literal(text):
+    rendered = markdown.markdown(_escape_markdown(text))
+
+    soup = BeautifulSoup(rendered, "html.parser")
+    assert soup.find(["ol", "ul"]) is None
+    assert soup.get_text() == text.lstrip()
