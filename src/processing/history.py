@@ -26,7 +26,7 @@ _STOP_WORDS = set("a an and are as at be by for from in is it of on or the to wa
 
 
 def _plain_text(text: str) -> str:
-    text = re.sub(r"\\([\\`*_{}\[\]<>()#+!|])", r"\1", text)
+    text = re.sub(r"\\([\\`*_{}\[\]<>()#+!|.-])", r"\1", text)
     return html.unescape(text).replace("`", "").strip()
 
 
