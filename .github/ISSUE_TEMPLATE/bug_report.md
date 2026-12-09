@@ -14,7 +14,7 @@ Redact API keys, tokens, cookies, passwords, webhook URLs, and chat IDs.
 
 ## What happened
 
-<!-- Actual behavior first, then expected behavior. One short paragraph. --
+<!-- Actual behavior first, then expected behavior. One short paragraph. -->
 
 ## Steps to reproduce
 
