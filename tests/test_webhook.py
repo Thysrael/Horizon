@@ -1646,6 +1646,18 @@ class TestHTTPStatusHandling:
             assert "[green]" in printed
         self._cleanup()
 
+    @pytest.mark.parametrize("body", ['[{"id": 123}]', '"accepted"', 'null'])
+    def test_2xx_non_object_json_body_is_successful(self, monkeypatch, body):
+        monkeypatch.setenv(_TEST_URL_ENV, _TEST_URL)
+        notifier = WebhookNotifier(WebhookConfig(enabled=True, url_env=_TEST_URL_ENV))
+        response = httpx.Response(200, text=body, headers={"Content-Type": "application/json"})
+
+        with patch("src.services.webhook.safe_request", AsyncMock(return_value=response)):
+            result = _run_async(notifier.notify({"date": "2026-04-24"}))
+
+        assert result.status == WebhookDeliveryStatus.SUCCESS
+        assert result.status_code == 200
+
     def test_3xx_redirect_prints_warning(self):
         notifier = self._make_notifier()
         mock_response = MagicMock()
