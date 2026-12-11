@@ -426,3 +426,23 @@ class TestFactoryFunction:
 
     def test_atlascloud_provider_enum(self):
         assert AIProvider.ATLASCLOUD.value == "atlascloud"
+
+    def test_atlara_provider_defaults(self):
+        defaults = AI_PROVIDER_DEFAULTS[AIProvider.ATLARA]
+        assert defaults["model"] == "DeepSeek-V4.1-Flash"
+        assert defaults["api_key_env"] == "ATLARA_API_KEY"
+        assert defaults["base_url"] == "https://api.atlara.ai/v1"
+
+    def test_creates_openai_client_for_atlara(self, monkeypatch):
+        monkeypatch.setenv("ATLARA_API_KEY", "test-key")
+        config = _make_config(
+            provider=AIProvider.ATLARA,
+            model="DeepSeek-V4.1-Flash",
+            api_key_env="ATLARA_API_KEY",
+        )
+        client = create_ai_client(config)
+        assert isinstance(client, OpenAIClient)
+        assert client.provider == "atlara"
+
+    def test_atlara_provider_enum(self):
+        assert AIProvider.ATLARA.value == "atlara"
