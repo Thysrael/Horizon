@@ -153,6 +153,7 @@ Common API key variable names:
 | Doubao | `DOUBAO_API_KEY` |
 | DeepSeek | `DEEPSEEK_API_KEY` |
 | Atlas Cloud | `ATLASCLOUD_API_KEY` |
+| Atlara | `ATLARA_API_KEY` |
 
 **Anthropic Claude**:
 
@@ -301,6 +302,21 @@ Use the [DashScope compatible-mode](https://help.aliyun.com/zh/dashscope/develop
 ```
 
 Create a key in the [Atlas Cloud console](https://console.atlascloud.ai/api-keys) and set `ATLASCLOUD_API_KEY` in your `.env`. The default `base_url` is `https://api.atlascloud.ai/v1`. Model ids use the `vendor/model` form; list the current ones with `GET https://api.atlascloud.ai/v1/models`.
+
+**Atlara** (local-first, OpenAI-compatible API):
+
+```json
+{
+  "ai": {
+    "provider": "atlara",
+    "model": "DeepSeek-V4.1-Flash",
+    "api_key_env": "ATLARA_API_KEY",
+    "throttle_sec": 0
+  }
+}
+```
+
+Create a key at [cloud.atlara.ai](https://cloud.atlara.ai) and set `ATLARA_API_KEY` in your `.env`. The default `base_url` is `https://api.atlara.ai/v1`. One key serves open models (DeepSeek, GLM, Qwen) alongside Claude, GPT and Gemini; list the current ids with `GET https://api.atlara.ai/v1/models`. API docs: [cloud.atlara.ai/docs](https://cloud.atlara.ai/docs).
 
 **Ollama**:
 
