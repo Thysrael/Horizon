@@ -25,9 +25,13 @@ def parse_json_response(response: str) -> Optional[dict]:
     """
     text = response.strip()
 
+    def load_object(candidate: str) -> Optional[dict]:
+        parsed = json.loads(candidate)
+        return parsed if isinstance(parsed, dict) else None
+
     # Strategy 1: direct parse
     try:
-        return json.loads(text)
+        return load_object(text)
     except (json.JSONDecodeError, ValueError):
         pass
 
@@ -35,7 +39,7 @@ def parse_json_response(response: str) -> Optional[dict]:
     if "```json" in text:
         try:
             json_str = text.split("```json")[1].split("```")[0].strip()
-            return json.loads(json_str)
+            return load_object(json_str)
         except (json.JSONDecodeError, ValueError, IndexError):
             pass
 
@@ -43,7 +47,7 @@ def parse_json_response(response: str) -> Optional[dict]:
     if "```" in text:
         try:
             json_str = text.split("```")[1].split("```")[0].strip()
-            return json.loads(json_str)
+            return load_object(json_str)
         except (json.JSONDecodeError, ValueError, IndexError):
             pass
 
@@ -67,7 +71,7 @@ def parse_json_response(response: str) -> Optional[dict]:
     match = re.search(r"\{[\s\S]*\}", text)
     if match:
         try:
-            return json.loads(match.group())
+            return load_object(match.group())
         except (json.JSONDecodeError, ValueError):
             pass
 
