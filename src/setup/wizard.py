@@ -107,11 +107,13 @@ def configure_ai() -> Optional[AIConfig]:
         model = Prompt.ask(
             "Model name", default=provider_defaults.get("model", ""), console=console
         )
-        base_url = Prompt.ask(
-            "Ollama base URL (leave empty for http://localhost:11434)"
-            if provider_enum == AIProvider.OLLAMA else "Base URL (leave empty for default)",
-            default="", console=console,
-        )
+        if provider_enum == AIProvider.OLLAMA:
+            base_url_prompt = "Ollama base URL (leave empty for http://localhost:11434)"
+        elif provider_enum == AIProvider.LITELLM:
+            base_url_prompt = "LiteLLM proxy URL (leave empty to call the provider directly)"
+        else:
+            base_url_prompt = "Base URL (leave empty for default)"
+        base_url = Prompt.ask(base_url_prompt, default="", console=console)
         api_key_env = Prompt.ask(
             "API key environment variable name",
             default=provider_defaults.get("api_key_env", "API_KEY"), console=console,
@@ -149,6 +151,9 @@ def _ai_recommendations_available(ai_config: AIConfig) -> bool:
         from ..ai.chatgpt_auth import ChatGPTAuth
         return ChatGPTAuth().status(ai_config.chatgpt_account)["plan_usage"]
     if ai_config.provider == AIProvider.OLLAMA:
+        return True
+    if ai_config.provider == AIProvider.LITELLM and not ai_config.api_key_env:
+        # LiteLLM falls back to the upstream provider's own credentials.
         return True
     return bool(ai_config.api_key_env and os.getenv(ai_config.api_key_env))
 

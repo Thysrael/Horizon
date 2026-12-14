@@ -137,6 +137,7 @@ class AIProvider(str, Enum):
     DEEPSEEK = "deepseek"
     ATLASCLOUD = "atlascloud"
     OLLAMA = "ollama"
+    LITELLM = "litellm"
 
 
 # Provider-specific defaults used by setup and provider-chain expansion.
@@ -197,6 +198,14 @@ AI_PROVIDER_DEFAULTS = {
         "model": "llama3.1",
         "api_key_env": "",
         "base_url": "http://localhost:11434/v1",
+    },
+    # The model string picks the upstream (anthropic/..., bedrock/..., vertex_ai/...).
+    # Without a base_url LiteLLM calls the provider directly with its own env
+    # vars; with one, requests go through a LiteLLM proxy.
+    AIProvider.LITELLM: {
+        "model": "openai/gpt-4.1-mini",
+        "api_key_env": "LITELLM_API_KEY",
+        "base_url": None,
     },
 }
 
