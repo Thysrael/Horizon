@@ -14,7 +14,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 import feedparser
 
-from .base import BaseScraper, FetchResult
+from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
 from ..extractors import ExtractorRegistry
 from ..models import ContentItem, SourceType, RSSSourceConfig
 
@@ -200,6 +200,10 @@ class RSSScraper(BaseScraper):
                     continue
 
                 entry_id = entry.get("id", entry.get("link", ""))
+                if not str(entry_id).strip():
+                    # No guid and no link: use title and date so such entries
+                    # do not all share one ID.
+                    entry_id = f"{entry.get('title', '')}\n{published_at.isoformat()}"
                 entry_hash = hashlib.sha256(str(entry_id).encode("utf-8")).hexdigest()[:16]
                 content = self._extract_content(entry)
 
@@ -213,10 +217,22 @@ class RSSScraper(BaseScraper):
                                 content = full
 
                 raw_link = entry.get("link")
-                if raw_link is None or (isinstance(raw_link, str) and not raw_link.strip()):
+                link_missing = raw_link is None or (
+                    isinstance(raw_link, str) and not raw_link.strip()
+                )
+                if link_missing:
                     item_url = safe_feed_url
                 else:
                     item_url = raw_link
+                metadata = {
+                    "feed_name": source.name,
+                    "category": source.category,
+                    "tags": [tag.term for tag in entry.get("tags", [])],
+                }
+                if link_missing:
+                    # The URL is the feed's, not the entry's: equal URLs must not
+                    # make cross-source deduplication merge different entries.
+                    metadata[URL_IS_FALLBACK_KEY] = True
 
                 result.items.append(ContentItem(
                     id=self._generate_id("rss", feed_id, entry_hash),
@@ -227,11 +243,7 @@ class RSSScraper(BaseScraper):
                     author=entry.get("author", source.name),
                     published_at=published_at,
                     profile=source.profile,
-                    metadata={
-                        "feed_name": source.name,
-                        "category": source.category,
-                        "tags": [tag.term for tag in entry.get("tags", [])],
-                    },
+                    metadata=metadata,
                 ))
             except Exception as exc:
                 label = f"{source.name}/entry:{ordinal}"

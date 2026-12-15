@@ -1,8 +1,12 @@
+import asyncio
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock
 
-from src.models import ContentItem, SourceType
+from src.models import ContentItem, RSSSourceConfig, SourceType
 from src.orchestrator import HorizonOrchestrator
 from src.processing.content import split_content
+from src.scrapers.base import URL_IS_FALLBACK_KEY
+from src.scrapers.rss import RSSScraper
 
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -193,3 +197,68 @@ def test_merge_keeps_duplicate_source_text_out_of_primary_comments() -> None:
     assert parts.comments == (
         "[a]: a long discussion about the story\n\n--- From reddit ---\n[b]: ok"
     )
+
+
+def test_items_with_fallback_urls_are_never_merged() -> None:
+    feed_url = "https://example.com/feed"
+    items = [
+        item("first", feed_url, metadata={URL_IS_FALLBACK_KEY: True}),
+        item("second", feed_url, metadata={URL_IS_FALLBACK_KEY: True}),
+        item("real", feed_url),
+        item("twin", feed_url, metadata={URL_IS_FALLBACK_KEY: True}),
+        item("twin", feed_url, metadata={URL_IS_FALLBACK_KEY: True}),
+    ]
+
+    result = merge(items)
+
+    assert [merged.id for merged in result] == ["first", "second", "real", "twin", "twin"]
+    assert [merged.id for merged in merge(result)] == [merged.id for merged in result]
+
+
+_LINKLESS_FEED = """<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0"><channel><title>Notes</title>
+  <item>
+    <guid isPermaLink="false">a</guid>
+    <title>First note</title>
+    <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
+    <description>One</description>
+  </item>
+  <item>
+    <guid isPermaLink="false">b</guid>
+    <title>Second note</title>
+    <pubDate>Fri, 24 Apr 2026 12:30:00 GMT</pubDate>
+    <description>Two</description>
+  </item>
+  <item>
+    <title>Third note</title>
+    <pubDate>Fri, 24 Apr 2026 13:00:00 GMT</pubDate>
+  </item>
+  <item>
+    <title>Fourth note</title>
+    <pubDate>Fri, 24 Apr 2026 14:00:00 GMT</pubDate>
+  </item>
+</channel></rss>
+"""
+
+
+def test_linkless_rss_entries_stay_separate_through_the_merge() -> None:
+    response = MagicMock()
+    response.content = _LINKLESS_FEED.encode("utf-8")
+    response.headers = {}
+    response.raise_for_status.return_value = None
+    client = AsyncMock()
+    client.get.return_value = response
+    source = RSSSourceConfig(name="Notes", url="https://example.com/notes.xml")
+    since = datetime(2026, 4, 24, tzinfo=timezone.utc)
+
+    fetched = asyncio.run(RSSScraper([source], client).fetch(since)).items
+    merged = merge(fetched)
+
+    assert len(fetched) == 4
+    assert [entry.title for entry in merged] == [
+        "First note",
+        "Second note",
+        "Third note",
+        "Fourth note",
+    ]
+    assert len({entry.id for entry in merged}) == 4

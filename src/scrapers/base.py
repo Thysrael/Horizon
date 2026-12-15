@@ -8,6 +8,10 @@ import httpx
 
 from ..models import ContentItem
 
+# Metadata flag for items whose ``url`` is a stand-in (for example the feed URL
+# of an RSS entry that has no link) rather than a link to that item.
+URL_IS_FALLBACK_KEY = "url_is_fallback"
+
 
 @dataclass
 class FetchResult:
