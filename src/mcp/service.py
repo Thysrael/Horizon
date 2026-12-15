@@ -256,6 +256,10 @@ class HorizonPipelineService:
                     warnings.append(str(exc))
                 if not auth_status["plan_usage"]:
                     warnings.append("ChatGPT plan usage is not connected; run horizon-chatgpt login.")
+            elif ctx.config.ai.provider == AIProvider.LITELLM:
+                # Optional: without it LiteLLM uses the upstream provider's env vars.
+                if ctx.config.ai.api_key_env:
+                    required.append(ctx.config.ai.api_key_env)
             elif ctx.config.ai.provider != AIProvider.OLLAMA:
                 required.append(ctx.config.ai.api_key_env)
             for key in required:

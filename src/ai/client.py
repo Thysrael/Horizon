@@ -584,6 +584,119 @@ class GeminiClient(AIClient):
         return response.text
 
 
+class LiteLLMClient(AIClient):
+    """Client for any model LiteLLM can reach.
+
+    The model string picks the upstream: ``anthropic/claude-sonnet-4-5``,
+    ``bedrock/<model id>``, ``vertex_ai/gemini-2.5-flash``,
+    ``ollama/llama3.1`` and so on, each in that provider's native API. With
+    ``base_url`` set, requests go through a LiteLLM proxy instead and ``model``
+    is one of the proxy's model names.
+    """
+
+    _PROXY_PREFIX = "litellm_proxy/"
+
+    def __init__(self, config: AIConfig):
+        """Initialize LiteLLM client.
+
+        Args:
+            config: AI configuration
+        """
+        try:
+            import litellm
+        except ImportError as exc:
+            raise ValueError(
+                "The litellm provider needs the litellm package: "
+                "uv sync --extra litellm (or pip install 'litellm>=1.97.0,<1.106.0')"
+            ) from exc
+
+        self._litellm = litellm
+        self.config = config
+        # The key is optional: without one LiteLLM reads the upstream's own
+        # environment variables (ANTHROPIC_API_KEY, AWS_*, GOOGLE_APPLICATION_CREDENTIALS, ...).
+        self.api_key = os.getenv(config.api_key_env) if config.api_key_env else None
+        self.api_base = (config.base_url or "").strip().rstrip("/") or None
+        model = config.model
+        # Behind a proxy the model is the proxy's own name; an unprefixed name
+        # such as "gemini-2.5-flash" would otherwise be sent in that vendor's
+        # format instead of the proxy's OpenAI-compatible one.
+        if self.api_base and not model.startswith(self._PROXY_PREFIX):
+            model = self._PROXY_PREFIX + model
+        self.model = model
+        self.temperature = config.temperature
+        self.max_tokens = config.max_tokens
+        self._supports_temperature = True
+
+    async def complete(
+        self,
+        system: str,
+        user: str,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> str:
+        """Generate completion through LiteLLM.
+
+        Args:
+            system: System prompt
+            user: User prompt
+            temperature: Sampling temperature
+            max_tokens: Maximum tokens to generate
+
+        Returns:
+            str: Generated text
+        """
+        temperature = self.temperature if temperature is None else temperature
+        max_tokens = self.max_tokens if max_tokens is None else max_tokens
+
+        try:
+            response = await self._do_request(system, user, temperature, max_tokens)
+        except self._litellm.BadRequestError as exc:
+            # drop_params covers models LiteLLM knows; a proxy alias can still
+            # hide a model that rejects temperature, so learn it once.
+            if not self._supports_temperature or not _is_temperature_unsupported(str(exc)):
+                raise
+            self._supports_temperature = False
+            response = await self._do_request(system, user, temperature, max_tokens)
+
+        usage = getattr(response, "usage", None)
+        if usage is not None:
+            record_usage(
+                self.config.provider.value,
+                input_tokens=getattr(usage, "prompt_tokens", 0) or 0,
+                output_tokens=getattr(usage, "completion_tokens", 0) or 0,
+            )
+        return response.choices[0].message.content or ""
+
+    async def _do_request(self, system: str, user: str, temperature: float, max_tokens: int):
+        request_kwargs: Dict[str, Any] = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            # LiteLLM maps this to each provider's token limit parameter
+            # (max_completion_tokens for reasoning models, max_output_tokens, ...).
+            "max_tokens": max_tokens,
+            # Translated per provider (e.g. a JSON tool call on Anthropic), and
+            # dropped with drop_params where a model has no JSON mode.
+            "response_format": {"type": "json_object"},
+            # Upstreams reject OpenAI params they don't support (temperature on
+            # reasoning models, response_format on some); drop them instead.
+            "drop_params": True,
+        }
+        if self._supports_temperature:
+            request_kwargs["temperature"] = temperature
+        if self.api_key:
+            request_kwargs["api_key"] = self.api_key
+        if self.api_base:
+            request_kwargs["api_base"] = self.api_base
+        if self.config.extra_body:
+            request_kwargs.update(
+                _chat_extra_body(self.config.extra_body, self._supports_temperature, False)
+            )
+        return await self._litellm.acompletion(**request_kwargs)
+
+
 def _uses_anthropic_compatible_api(config: AIConfig) -> bool:
     """Return whether MiniMax is configured for its Anthropic-compatible API."""
     base_url = (config.base_url or "").rstrip("/")
@@ -604,6 +717,8 @@ def _create_single_client(config: AIConfig) -> AIClient:
         return AzureOpenAIClient(config)
     elif config.provider == AIProvider.GEMINI:
         return GeminiClient(config)
+    elif config.provider == AIProvider.LITELLM:
+        return LiteLLMClient(config)
     elif config.provider in {
         AIProvider.OPENAI,
         AIProvider.ALI,

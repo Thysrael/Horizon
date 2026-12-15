@@ -672,6 +672,8 @@ class WebhookNotifier:
             data = json.loads(body)
         except (json.JSONDecodeError, ValueError):
             return None
+        if not isinstance(data, dict):
+            return None
 
         platform = (self.config.platform or "").lower()
         check_all = platform in ("", "generic")

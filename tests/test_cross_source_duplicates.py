@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from src.models import ContentItem, RSSSourceConfig, SourceType
 from src.orchestrator import HorizonOrchestrator
+from src.processing.content import split_content
 from src.scrapers.base import URL_IS_FALLBACK_KEY
 from src.scrapers.rss import RSSScraper
 
@@ -171,6 +172,31 @@ def test_candidate_profile_routes_are_hashable_and_preserve_route_distinctions()
     assert len(result) == 2
     assert result[0].metadata["merged_sources"] == ["rss", "telegram"]
     assert result[1].id == "different-order"
+
+
+def test_merge_keeps_duplicate_source_text_out_of_primary_comments() -> None:
+    items = [
+        item(
+            "discussion",
+            "https://example.com/story",
+            source_type=SourceType.HACKERNEWS,
+            content="\n--- Top Comments ---\n\n[a]: a long discussion about the story",
+        ),
+        item("feed", "https://example.com/story", content="article text"),
+        item(
+            "thread",
+            "https://example.com/story",
+            source_type=SourceType.REDDIT,
+            content="self text\n\n--- Top Comments ---\n\n[b]: ok",
+        ),
+    ]
+
+    parts = split_content(merge(items)[0].content)
+
+    assert parts.main == "--- From rss ---\narticle text\n\n--- From reddit ---\nself text"
+    assert parts.comments == (
+        "[a]: a long discussion about the story\n\n--- From reddit ---\n[b]: ok"
+    )
 
 
 def test_items_with_fallback_urls_are_never_merged() -> None:

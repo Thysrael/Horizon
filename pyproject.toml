@@ -40,6 +40,9 @@ twitter = [
     "playwright>=1.40.0",
     "playwright-stealth>=1.0.0",
 ]
+litellm = [
+    "litellm>=1.97.0,<1.106.0",
+]
 [project.scripts]
 horizon = "src.main:main"
 horizon-mcp = "src.mcp.server:main"
