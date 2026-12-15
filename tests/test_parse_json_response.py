@@ -21,3 +21,10 @@ def test_ignores_braces_inside_json_strings():
 
 def test_extracts_object_after_prose():
     assert parse_json_response('Sure! {"duplicates": []} Done.') == {"duplicates": []}
+
+
+def test_rejects_non_object_json_even_when_fenced():
+    for value in ('[{"score": 7}]', 'true', '"text"'):
+        assert parse_json_response(value) is None
+        assert parse_json_response(f"```json\n{value}\n```") is None
+        assert parse_json_response(f"```\n{value}\n```") is None
