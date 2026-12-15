@@ -38,6 +38,16 @@ _TEST_URL_ENV = "TEST_WEBHOOK_URL"
 _TEST_URL = "https://example.com/webhook"
 
 
+@pytest.fixture
+def webhook_dns(monkeypatch):
+    """Keep URL validation active without resolving the test host over the network."""
+    async def resolve(hostname, port):
+        assert hostname == "example.com"
+        return {"93.184.216.34"}
+
+    monkeypatch.setattr("src.url_security._resolve_hostname", resolve)
+
+
 # ── Template variable replacement ──
 
 
@@ -445,6 +455,7 @@ def _run_async(coro):
     return asyncio.run(coro)
 
 
+@pytest.mark.usefixtures("webhook_dns")
 class TestWebhookNotifier:
     def test_disabled_skips(self):
         config = WebhookConfig(enabled=False, url_env=_TEST_URL_ENV)
@@ -1507,6 +1518,7 @@ class TestURLValidation:
 # ── HTTP status code handling ──
 
 
+@pytest.mark.usefixtures("webhook_dns")
 class TestHTTPStatusHandling:
     def _make_notifier(self):
         os.environ[_TEST_URL_ENV] = _TEST_URL
@@ -1751,6 +1763,7 @@ class TestHTTPStatusHandling:
 # ── Exception classification ──
 
 
+@pytest.mark.usefixtures("webhook_dns")
 class TestExceptionClassification:
     def _make_notifier(self):
         os.environ[_TEST_URL_ENV] = _TEST_URL
