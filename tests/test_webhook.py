@@ -1658,6 +1658,22 @@ class TestHTTPStatusHandling:
         assert result.status == WebhookDeliveryStatus.SUCCESS
         assert result.status_code == 200
 
+    def test_2xx_long_platform_error_is_parsed_before_truncation(self, monkeypatch, caplog):
+        monkeypatch.setenv(_TEST_URL_ENV, _TEST_URL)
+        notifier = WebhookNotifier(WebhookConfig(enabled=True, url_env=_TEST_URL_ENV))
+        notifier.console = MagicMock()
+        response = httpx.Response(200, json={"msg": "x" * 600 + "message-tail", "code": 19001})
+
+        with patch("src.services.webhook.safe_request", AsyncMock(return_value=response)):
+            result = _run_async(notifier.notify({}))
+
+        assert result.status == WebhookDeliveryStatus.PLATFORM_FAILURE
+        assert result.status_code == 200
+        assert "19001" in result.detail
+        assert len(result.detail) <= 500
+        assert "message-tail" not in caplog.text
+        assert "message-tail" not in str(notifier.console.print.call_args)
+
     def test_3xx_redirect_prints_warning(self):
         notifier = self._make_notifier()
         mock_response = MagicMock()

@@ -21,6 +21,8 @@ from ..url_security import UnsafeURLError, safe_request, validate_http_url
 
 logger = logging.getLogger(__name__)
 
+_MAX_RESPONSE_DETAIL_CHARS = 500
+
 
 class WebhookDeliveryStatus(str, Enum):
     DISABLED = "disabled"
@@ -707,11 +709,12 @@ class WebhookNotifier:
         Slack ok=false).
         """
         status = response.status_code
-        body = response.text[:500]
 
         if 200 <= status < 300:
-            error_hint = self._check_body_error_code(body)
+            # Truncating JSON before parsing can hide a platform error.
+            error_hint = self._check_body_error_code(response.text)
             if error_hint:
+                error_hint = error_hint[:_MAX_RESPONSE_DETAIL_CHARS]
                 logger.warning(
                     "Webhook 2xx but body contains error: URL=%s, status=%d, error=%s",
                     safe_url, status, error_hint,
@@ -734,6 +737,7 @@ class WebhookNotifier:
                     status_code=status,
                 )
 
+        body = response.text[:_MAX_RESPONSE_DETAIL_CHARS]
         if 300 <= status < 400:
             location = response.headers.get("location", "")
             self.console.print(
@@ -761,7 +765,7 @@ class WebhookNotifier:
             )
         else:
             self.console.print(
-                f"[red]Webhook unexpected status={status}: {response.text[:500]}[/red]"
+                f"[red]Webhook unexpected status={status}: {body}[/red]"
             )
             logger.error("Webhook unexpected status: URL=%s, status=%d", safe_url, status)
 
