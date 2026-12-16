@@ -513,3 +513,68 @@ def test_rss_fallback_passes_time_filter(sort, expected):
     asyncio.run(run())
 
     assert requests[0].url.params.get("t") == expected
+
+
+def test_old_reddit_crosspost_relative_url_keeps_the_listing():
+    timestamp_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    html = _old_listing_html() + f"""
+    <div class="thing link" data-fullname="t3_cross1"
+         data-subreddit="LocalLLaMA" data-author="crossposter"
+         data-score="42" data-timestamp="{timestamp_ms}"
+         data-url="/r/MachineLearning/comments/orig99/original_post/"
+         data-permalink="/r/LocalLLaMA/comments/cross1/original_post/">
+      <a class="title" href="/r/MachineLearning/comments/orig99/original_post/">Crosspost</a>
+    </div>
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=html)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            config = _make_config(fetch_comments=0)
+            config.subreddits[0].fetch_limit = 2
+            scraper = RedditScraper(config, client)
+            return await scraper.fetch(datetime.now(timezone.utc) - timedelta(hours=1))
+
+    result = asyncio.run(run())
+
+    assert result.failures == {}
+    assert [(item.title, str(item.url)) for item in result.items] == [
+        (
+            "Old HTML post",
+            "https://www.reddit.com/r/LocalLLaMA/comments/old123/test_post/",
+        ),
+        (
+            "Crosspost",
+            "https://www.reddit.com/r/MachineLearning/comments/orig99/original_post/",
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (
+            "/r/MachineLearning/comments/orig99/original_post/",
+            "https://www.reddit.com/r/MachineLearning/comments/orig99/original_post/",
+        ),
+        ("https://example.com/article?x=1", "https://example.com/article?x=1"),
+    ],
+)
+def test_reddit_json_link_post_url_is_absolute(url, expected):
+    payload = _listing_payload()
+    payload["data"]["children"][0]["data"].update(is_self=False, url=url)
+    config = RedditConfig(
+        enabled=True,
+        subreddits=[],
+        users=[RedditUserConfig(username="tester")],
+        fetch_comments=0,
+    )
+    scraper = RedditScraper(config, AsyncMock())
+    scraper._reddit_get = AsyncMock(return_value=payload)
+
+    result = asyncio.run(scraper.fetch(datetime.now(timezone.utc) - timedelta(hours=1)))
+
+    assert result.failures == {}
+    assert [str(item.url) for item in result.items] == [expected]

@@ -8,7 +8,7 @@ import re
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, List, Optional, cast
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import feedparser
 import httpx
@@ -528,7 +528,12 @@ class RedditScraper(BaseScraper):
         discussion_url = f"https://www.reddit.com{post.get('permalink', '')}"
 
         # For link posts, use the external URL; for self posts, use the discussion URL
-        url = discussion_url if is_self else post.get("url", discussion_url)
+        # Crossposts link to the original post with a relative path.
+        url = (
+            discussion_url
+            if is_self
+            else urljoin(discussion_url, post.get("url") or discussion_url)
+        )
 
         author = post.get("author", "unknown")
         created = datetime.fromtimestamp(post.get("created_utc", 0), tz=timezone.utc)
