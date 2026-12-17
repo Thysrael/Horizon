@@ -21,6 +21,14 @@ endpoints inside that coroutine, so a recovered request counts as successful.
 Consumers that previously used the scraper's return value as a list should now
 read `result.items` and inspect `result.status` / `result.failures`.
 
+Each scraper returns `ContentItem` objects. `content` holds only the item's own
+source text (or `None` when there is none); community comments are stored
+separately in `comments` as `Comment` objects with `text`, optional `author`,
+`score`, `replies`, and `source_type`. Comments are rendered into text only
+when an AI stage builds its prompt. `--- Top Comments ---` and
+`--- From <source> ---` are display headings in rendered prompt text, not part
+of the stored fields.
+
 ## Hacker News
 
 **File**: `src/scrapers/hackernews.py`
@@ -30,7 +38,10 @@ Uses the [Firebase HN API](https://hacker-news.firebaseio.com/v0):
 - `GET /topstories.json` — fetches top story IDs
 - `GET /item/{id}.json` — fetches story/comment details
 
-Stories and their comments are fetched concurrently. For each story, the top 5 comments are included (deleted/dead comments excluded, HTML stripped, truncated at 500 chars).
+Stories and their comments are fetched concurrently. Story text is stored in
+`content`. For each story, the top 5 comments are stored as `Comment` entries
+in `comments` (deleted/dead comments excluded, HTML stripped, truncated at
+500 chars, `source_type` set to `hackernews`).
 
 **Config** (`sources.hackernews`):
 
@@ -132,7 +143,7 @@ Uses public, no-key Reddit endpoints. Subreddit listings and comments prefer `ol
 - `GET /r/{subreddit}/comments/{post_id}.json` — post comments fallback
 - `GET /r/{subreddit}/{sort}/.rss` — subreddit posts fallback when JSON is blocked
 
-Subreddits and users are fetched sequentially. Comments are sorted by score, limited to the configured count, and exclude moderator-distinguished comments. Self-text is truncated at 1500 chars, comments at 500 chars.
+Subreddits and users are fetched sequentially. Comments are sorted by score, limited to the configured count, and exclude moderator-distinguished comments. Self-text is stored in `content` and truncated at 1500 chars. Each selected comment is stored in `comments` as a `Comment` with author, text, score and `source_type=reddit`, and is truncated at 500 chars. Comments fetched through the RSS fallback use the same structure.
 
 **Config** (`sources.reddit`):
 
@@ -167,7 +178,7 @@ Subreddits and users are fetched sequentially. Comments are sorted by score, lim
 
 **Rate limiting**: Detects HTTP 429 responses on JSON and RSS requests, reads the `Retry-After` header, waits, and retries once. Uses browser-like request headers for no-key public access.
 
-**Extracted data**: title, URL, author, score, upvote ratio, comment count, subreddit, flair, self-text, top comments, and category.
+**Extracted data**: title, URL, author, score, upvote ratio, comment count, subreddit, flair, self-text in `content`, typed top comments in `comments`, and category.
 
 ## OpenBB
 
@@ -248,8 +259,8 @@ When users are configured, a single profile run fetches their timelines together
 - `keywords` — independent Apify search queries (`source_mode: "search"`), not filters on the configured users' timelines. Not supported in Playwright mode.
 - `fetch_limit` — in Apify mode, each profile or keyword-search actor run requests up to `max(100, fetch_limit)` tweets. This is not a combined limit: the example above starts three discovery runs with a limit of 100 tweets each, before time filtering and deduplication. Each keyword adds an actor run and associated Apify usage.
 - `category` — optional tag for balanced digest grouping (applies to all tweets from this source)
-- `fetch_reply_text` — when `true`, a second Apify run fetches reply bodies for each important tweet and appends them under `--- Top Comments ---` for AI analysis
-- `max_replies_per_tweet` — maximum reply lines per tweet (sorted by engagement score)
+- `fetch_reply_text` — when `true`, a second Apify run fetches reply bodies for each important tweet and adds them to that tweet's `comments` as `Comment` entries (`author`, `text`, likes as `score`, reply count as `replies`, `source_type=twitter`). AI prompts render them under `--- Top Comments ---`.
+- `max_replies_per_tweet` — maximum reply comments stored per tweet (sorted by engagement score)
 - `max_tweets_to_expand` — cap on reply expansion runs per pipeline cycle, to control Apify credit usage
 - `reply_min_likes` — minimum likes required for a reply to be included
 - `actor_id` — Apify actor ID (default: `altimis~scweet`)
@@ -257,4 +268,4 @@ When users are configured, a single profile run fetches their timelines together
 
 **Authentication**: Set `APIFY_TOKEN` in your `.env`. Get a token at [console.apify.com](https://console.apify.com/account/integrations).
 
-**Extracted data**: tweet text, URL, author, publish time, likes, retweets, replies, views, category, and (optionally) reply-thread text appended under `--- Top Comments ---`.
+**Extracted data**: tweet text in `content`, URL, author, publish time, likes, retweets, replies, views, category, and (optionally) typed reply comments in `comments`.
