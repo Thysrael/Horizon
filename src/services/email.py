@@ -76,6 +76,15 @@ if markdown is not None:
             return element, start, end
 
 
+def _search_unseen_subject(mail: imaplib.IMAP4, keyword: str):
+    """Search unread messages by subject, sending non-ASCII keywords as UTF-8."""
+    if keyword.isascii():
+        return mail.search(None, f'(UNSEEN SUBJECT "{keyword}")')
+    # imaplib encodes arguments as ASCII; other text has to go as a literal.
+    mail.literal = keyword.encode("utf-8")
+    return mail.search("UTF-8", "UNSEEN", "SUBJECT")
+
+
 def _render_email_markdown(value: str) -> str:
     parser = markdown.Markdown()
     parser.inlinePatterns.register(
@@ -114,14 +123,11 @@ class EmailManager:
             mailbox_selected = status == "OK"
 
             keyword = self.config.subscribe_keyword
-            search_crit = f'(UNSEEN SUBJECT "{keyword}")'
-
-            status, messages = mail.search(None, search_crit)
+            status, messages = _search_unseen_subject(mail, keyword)
 
             # Find both request types before RFC822 fetches mark overlapping matches as seen.
             unsub_keyword = self.config.unsubscribe_keyword
-            search_crit_unsub = f'(UNSEEN SUBJECT "{unsub_keyword}")'
-            unsub_status, unsub_messages = mail.search(None, search_crit_unsub)
+            unsub_status, unsub_messages = _search_unseen_subject(mail, unsub_keyword)
 
             if status == "OK" and messages[0]:
                 email_ids = messages[0].split()
