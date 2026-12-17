@@ -2,9 +2,9 @@ import asyncio
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
-from src.models import ContentItem, RSSSourceConfig, SourceType
+from src.models import Comment, ContentItem, RSSSourceConfig, SourceType
 from src.orchestrator import HorizonOrchestrator
-from src.processing.content import split_content
+from src.processing.content import render_comments
 from src.scrapers.base import URL_IS_FALLBACK_KEY
 from src.scrapers.rss import RSSScraper
 
@@ -18,6 +18,7 @@ def item(
     *,
     source_type: SourceType = SourceType.RSS,
     content: str | None = None,
+    comments: list[Comment] | None = None,
     metadata: dict | None = None,
     profile: str | list[str] | None = None,
 ) -> ContentItem:
@@ -27,6 +28,7 @@ def item(
         title=item_id,
         url=url,
         content=content,
+        comments=comments or [],
         published_at=NOW,
         metadata=metadata or {},
         profile=profile,
@@ -175,28 +177,100 @@ def test_candidate_profile_routes_are_hashable_and_preserve_route_distinctions()
 
 
 def test_merge_keeps_duplicate_source_text_out_of_primary_comments() -> None:
+    hn_comment = Comment(
+        text="a long discussion about the story",
+        author="a",
+        source_type=SourceType.HACKERNEWS,
+    )
+    reddit_comment = Comment(
+        text="ok",
+        author="b",
+        score=2,
+        source_type=SourceType.REDDIT,
+    )
     items = [
         item(
             "discussion",
             "https://example.com/story",
             source_type=SourceType.HACKERNEWS,
-            content="\n--- Top Comments ---\n\n[a]: a long discussion about the story",
+            comments=[hn_comment],
         ),
         item("feed", "https://example.com/story", content="article text"),
         item(
             "thread",
             "https://example.com/story",
             source_type=SourceType.REDDIT,
-            content="self text\n\n--- Top Comments ---\n\n[b]: ok",
+            content="self text",
+            comments=[reddit_comment],
         ),
     ]
 
-    parts = split_content(merge(items)[0].content)
+    result = merge(items)[0]
 
-    assert parts.main == "--- From rss ---\narticle text\n\n--- From reddit ---\nself text"
-    assert parts.comments == (
-        "[a]: a long discussion about the story\n\n--- From reddit ---\n[b]: ok"
+    assert result.id == "discussion"
+    assert result.content == "--- From rss ---\narticle text\n\n--- From reddit ---\nself text"
+    assert result.comments == [hn_comment, reddit_comment]
+    assert "a long discussion about the story" not in (result.content or "")
+    assert "ok" not in (result.content or "")
+    assert render_comments(result.comments, result.source_type) == (
+        "[a]: a long discussion about the story\n\n"
+        "--- From reddit ---\n"
+        "[b (2 pts)]: ok"
     )
+
+
+def test_primary_richness_counts_body_text_and_comment_text() -> None:
+    announcement = item(
+        "announcement",
+        "https://example.com/story",
+        content="tiny",
+        comments=[
+            Comment(text="x" * 100, author="reader", source_type=SourceType.HACKERNEWS)
+        ],
+        source_type=SourceType.HACKERNEWS,
+    )
+    article = item(
+        "article",
+        "https://example.com/story",
+        content="a" * 50,
+        source_type=SourceType.RSS,
+    )
+
+    result = merge([announcement, article])
+
+    assert len(result) == 1
+    assert result[0].id == "announcement"
+    assert result[0].content == "tiny\n\n--- From rss ---\n" + "a" * 50
+    assert result[0].comments == announcement.comments
+
+
+def test_merge_with_typed_comments_is_idempotent_and_does_not_mutate_inputs() -> None:
+    comment = Comment(
+        text="A community reply",
+        author="reader",
+        source_type=SourceType.HACKERNEWS,
+    )
+    inputs = [
+        item("feed", "https://example.com/story", content="article text"),
+        item(
+            "discussion",
+            "https://example.com/story",
+            source_type=SourceType.HACKERNEWS,
+            content="story text",
+            comments=[comment],
+        ),
+    ]
+    before = [original.model_dump() for original in inputs]
+
+    first = merge(inputs)
+    second = merge(first)
+
+    assert [original.model_dump() for original in inputs] == before
+    assert second == first
+    assert len(first) == 1
+    assert len(first[0].comments) == 1
+    assert first[0].comments[0] is not comment
+    assert first[0].comments[0] == comment
 
 
 def test_items_with_fallback_urls_are_never_merged() -> None:

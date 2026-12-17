@@ -36,7 +36,7 @@ from .ai.summarizer import DailySummarizer
 from .ai.enricher import ContentEnricher, EnrichmentBatchResult
 from .ai.tokens import get_usage_snapshot
 from .processing import ProfileRegistry
-from .processing.content import COMMENTS_MARKER, split_content
+from .processing.content import comment_identity
 from .processing.tools import ToolRegistry
 
 
@@ -624,23 +624,23 @@ class HorizonOrchestrator:
     def _merge_content(primary: ContentItem, dup: ContentItem) -> None:
         """Merge a duplicate's content into the primary item.
 
-        Source text goes before the primary's community comments so later
-        stages still read it as source content.
+        Source text is merged into ``content`` and comments are appended to
+        ``comments``; the two fields never share a string representation.
         """
-        primary_parts = split_content(primary.content)
-        dup_parts = split_content(dup.content)
         header = f"--- From {dup.source_type.value} ---"
-        main = primary_parts.main
-        if dup_parts.main and dup_parts.main not in main:
-            main = f"{main}\n\n{header}\n{dup_parts.main}" if main else f"{header}\n{dup_parts.main}"
-        comments = primary_parts.comments
-        if dup_parts.comments and dup_parts.comments not in comments:
-            labeled = f"{header}\n{dup_parts.comments}"
-            comments = f"{comments}\n\n{labeled}" if comments else labeled
-        merged = main
-        if comments:
-            merged = f"{main}\n\n{COMMENTS_MARKER}\n{comments}"
-        primary.content = merged or primary.content
+        main = (primary.content or "").strip()
+        dup_main = (dup.content or "").strip()
+        if dup_main and dup_main not in main:
+            main = f"{main}\n\n{header}\n{dup_main}" if main else f"{header}\n{dup_main}"
+        primary.content = main or None
+
+        seen_identities = {comment_identity(comment) for comment in primary.comments}
+        for comment in dup.comments:
+            identity = comment_identity(comment)
+            if identity in seen_identities:
+                continue
+            seen_identities.add(identity)
+            primary.comments.append(comment.model_copy(deep=True))
 
     def merge_cross_source_duplicates(self, items: List[ContentItem]) -> List[ContentItem]:
         """Merge items that point to the same URL from different sources.
@@ -679,8 +679,12 @@ class HorizonOrchestrator:
                 merged.append(group_copies[0])
                 continue
 
-            # Pick the item with the richest content as primary
-            primary = max(group_copies, key=lambda x: len(x.content or ""))
+            # Pick the item with the richest source text plus comment text.
+            primary = max(
+                group_copies,
+                key=lambda item: len(item.content or "")
+                + sum(len(comment.text) for comment in item.comments),
+            )
 
             # Merge metadata and source info from other items
             all_sources = []
@@ -1107,11 +1111,13 @@ class HorizonOrchestrator:
             expanded = []
             for item in twitter_items:
                 try:
-                    reply_lines = await scraper.fetch_replies_for_item(item)
-                    if TwitterScraper.append_discussion_content(item, reply_lines):
+                    replies = await scraper.fetch_replies_for_item(item)
+                    before_count = len(item.comments)
+                    if TwitterScraper.append_discussion_content(item, replies):
+                        added_count = len(item.comments) - before_count
                         expanded.append(item)
                         self.console.print(
-                            f"   {self.icons['discussion']} {len(reply_lines)} replies "
+                            f"   {self.icons['discussion']} {added_count} replies "
                             f"added to: {item.title[:60]}"
                         )
                 except Exception as exc:

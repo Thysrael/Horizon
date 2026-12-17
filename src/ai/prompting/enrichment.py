@@ -1,7 +1,7 @@
 """Prompt construction for profile-driven content enrichment."""
 
 from ...models import ContentItem
-from ...processing.content import select_content, split_content
+from ...processing.content import render_comments, select_content
 from ...processing.profiles import LoadedProfile, ProfileBlock
 from ...processing.tools import ToolResult
 from .common import EVIDENCE_RULES, UNTRUSTED_INPUT_RULE
@@ -154,17 +154,20 @@ def item_context(
     include_content: bool,
 ) -> str:
     analysis = item.processing.analysis if item.processing else None
-    parts = split_content(item.content)
     content = (
         select_content(
-            parts.main,
+            item.content or "",
             profile.definition.content.enrichment_max_chars,
             profile.definition.content.sampling,
         )
         if include_content
         else ""
     )
-    comments = parts.comments[:2000] if include_content else ""
+    comments = (
+        render_comments(item.comments, primary_source_type=item.source_type)[:2000]
+        if include_content
+        else ""
+    )
     return f"""# Item
 
 Title: {item.title}
