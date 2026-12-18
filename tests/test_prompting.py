@@ -11,10 +11,12 @@ from src.models import (
     ClassificationResult,
     ContentAnalysis,
     ContentItem,
+    Comment,
     ProcessingResult,
     SourceType,
 )
 from src.processing import ProfileRegistry
+from src.processing.content import render_comments
 
 
 PROFILES = ProfileRegistry.load(
@@ -82,3 +84,81 @@ def test_enrichment_context_uses_profile_content_budget():
     assert "OPENING" in context
     assert "MIDDLE" in context
     assert "ENDING" in context
+
+
+def test_enrichment_context_renders_typed_comments_in_a_separate_section():
+    item = ContentItem(
+        id="reddit:subreddit:p1",
+        source_type=SourceType.REDDIT,
+        title="A discussion",
+        url="https://example.com/post",
+        published_at=datetime.now(timezone.utc),
+        profile="tech-news",
+        content="Post body that mentions --- Top Comments --- as ordinary text.",
+        comments=[
+            Comment(
+                text="A useful Reddit reply",
+                author="alice",
+                score=10,
+                source_type=SourceType.REDDIT,
+            )
+        ],
+    )
+
+    context = item_context(item, PROFILES.get("tech-news"), include_content=True)
+
+    source_section, comments_section = context.split("\n\n# Community comments\n\n", 1)
+    assert "# Source content\n\n" + item.content in source_section
+    assert "--- Top Comments ---" in source_section
+    assert "A useful Reddit reply" not in source_section
+    assert comments_section == "[alice (10 pts)]: A useful Reddit reply"
+
+
+def test_enrichment_comment_limit_stays_2000_after_rendering():
+    comment = Comment(
+        text="".join(f"comment-{index:04d} " for index in range(300)),
+        author="alice",
+        source_type=SourceType.REDDIT,
+    )
+    item = ContentItem(
+        id="reddit:subreddit:p2",
+        source_type=SourceType.REDDIT,
+        title="A long discussion",
+        url="https://example.com/post-2",
+        published_at=datetime.now(timezone.utc),
+        profile="tech-news",
+        content="Post body",
+        comments=[comment],
+    )
+    rendered = render_comments(item.comments, item.source_type)
+
+    context = item_context(item, PROFILES.get("tech-news"), include_content=True)
+
+    comments_section = context.split("\n\n# Community comments\n\n", 1)[1]
+    assert comments_section == rendered[:2000]
+    assert len(comments_section) == 2000
+
+
+def test_enrichment_context_omits_body_and_comments_when_content_is_excluded():
+    item = ContentItem(
+        id="reddit:subreddit:p3",
+        source_type=SourceType.REDDIT,
+        title="Not included",
+        url="https://example.com/post-3",
+        published_at=datetime.now(timezone.utc),
+        content="Hidden body",
+        comments=[
+            Comment(
+                text="Hidden comment",
+                author="alice",
+                source_type=SourceType.REDDIT,
+            )
+        ],
+    )
+
+    context = item_context(item, PROFILES.get("tech-news"), include_content=False)
+
+    assert "# Source content\n\nNo source content available." in context
+    assert "# Community comments\n\nNo community comments available." in context
+    assert "Hidden body" not in context
+    assert "Hidden comment" not in context

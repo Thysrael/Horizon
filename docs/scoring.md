@@ -18,7 +18,8 @@ in the runtime configuration.
 2. **Content preparation** — The profile's `content.analysis_max_chars` and
    `content.sampling` control how much article text reaches the model. Sampling
    keeps either the opening or excerpts from the beginning, middle, and end.
-   Available comments and engagement metadata are added separately.
+   Comments from the item's separate `comments` list are rendered into their
+   own prompt section, and engagement metadata is added separately.
 3. **Profile analysis** — The selected profile's `analysis.md` prompt evaluates
    the item and returns a score, reason, one-sentence summary, and tags.
 4. **Validation and retry** — Responses are parsed as JSON. Failed AI calls are

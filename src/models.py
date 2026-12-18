@@ -105,6 +105,18 @@ class ProcessingResult(BaseModel):
     artifacts: Dict[str, ContentArtifact] = Field(default_factory=dict)
 
 
+class Comment(BaseModel):
+    """A community comment attached to a content item."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+    author: Optional[str] = None
+    score: Optional[int] = None
+    replies: Optional[int] = None
+    source_type: Optional[SourceType] = None
+
+
 class ContentItem(BaseModel):
     """Unified content item model from any source."""
 
@@ -115,6 +127,7 @@ class ContentItem(BaseModel):
     title: str
     url: HttpUrl
     content: Optional[str] = None
+    comments: List[Comment] = Field(default_factory=list)
     author: Optional[str] = None
     published_at: datetime
     fetched_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

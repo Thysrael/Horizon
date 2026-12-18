@@ -16,7 +16,7 @@ from .prompting.analysis import analysis_system_prompt, analysis_user_prompt
 from .utils import gather_ai_tasks, parse_json_response
 from .errors import AIProviderUnavailableError
 from ..models import ContentAnalysis, ContentItem
-from ..processing.content import select_content, split_content
+from ..processing.content import render_comments, select_content
 from ..processing.profiles import ProfileRegistry
 
 
@@ -100,9 +100,8 @@ class ContentAnalyzer:
         if item.processing:
             item.processing.artifacts.clear()
 
-        content_parts = split_content(item.content)
         selected_content = select_content(
-            content_parts.main,
+            item.content or "",
             profile.definition.content.analysis_max_chars,
             profile.definition.content.sampling,
         )
@@ -110,9 +109,12 @@ class ContentAnalyzer:
 
         # Prepare discussion section (comments, engagement)
         discussion_parts = []
-        if content_parts.comments:
+        rendered_comments = render_comments(
+            item.comments, primary_source_type=item.source_type
+        )
+        if rendered_comments:
             discussion_parts.append(
-                f"Community Comments:\n{content_parts.comments[:1500]}"
+                f"Community Comments:\n{rendered_comments[:1500]}"
             )
 
         meta = item.metadata

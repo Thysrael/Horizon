@@ -16,6 +16,7 @@ from bs4 import BeautifulSoup
 
 from .base import BaseScraper, FetchResult
 from ..models import (
+    Comment,
     ContentItem,
     ProfileRoute,
     RedditConfig,
@@ -167,17 +168,15 @@ class RedditScraper(BaseScraper):
             content = self._strip_html(str(entry.get("summary") or ""))
 
             post_id = self._rss_post_id(entry_id, link)
+            comments: List[Comment] = []
             if self.reddit_config.fetch_comments > 0 and post_id:
                 # RSS entries are processed sequentially, bounding comment requests.
                 try:
-                    comments = await self._fetch_comments(cfg.subreddit, post_id)
-                    comment_text = self._format_comments(comments)
+                    raw_comments = await self._fetch_comments(cfg.subreddit, post_id)
+                    comments = self._build_comments(raw_comments)
                 except Exception as exc:
                     logger.info("Reddit RSS comments failed for %s (%s); keeping post", post_id, type(exc).__name__)
                     logger.debug("Reddit RSS comment-fetching error for %s: %s", post_id, exc, exc_info=True)
-                else:
-                    if comment_text:
-                        content = f"{content}\n\n{comment_text}" if content else comment_text
 
             items.append(
                 ContentItem(
@@ -185,7 +184,8 @@ class RedditScraper(BaseScraper):
                     source_type=SourceType.REDDIT,
                     title=title,
                     url=cast(Any, link),
-                    content=content,
+                    content=content or None,
+                    comments=comments,
                     author=str(entry.get("author") or "unknown"),
                     published_at=published_at,
                     profile=cfg.profile,
@@ -538,18 +538,12 @@ class RedditScraper(BaseScraper):
         author = post.get("author", "unknown")
         created = datetime.fromtimestamp(post.get("created_utc", 0), tz=timezone.utc)
 
-        # Build content
-        parts = []
+        content = None
         if post.get("selftext"):
             text = post["selftext"]
             if len(text) > 1500:
                 text = text[:1497] + "..."
-            parts.append(text)
-
-        if comments:
-            parts.append(self._format_comments(comments))
-
-        content = "\n\n".join(parts)
+            content = text
 
         return ContentItem(
             id=self._generate_id("reddit", subtype, post_id),
@@ -557,6 +551,7 @@ class RedditScraper(BaseScraper):
             title=title,
             url=cast(Any, url),
             content=content,
+            comments=self._build_comments(comments),
             author=author,
             published_at=created,
             profile=profile,
@@ -573,16 +568,21 @@ class RedditScraper(BaseScraper):
         )
 
     @staticmethod
-    def _format_comments(comments: List[dict]) -> str:
-        if not comments:
-            return ""
-        parts = ["\n--- Top Comments ---"]
+    def _build_comments(comments: List[dict]) -> List[Comment]:
+        parsed: List[Comment] = []
         for comment in comments:
-            body = comment.get("body", "").strip()
+            body = (comment.get("body") or "").strip()
             if len(body) > 500:
                 body = body[:497] + "..."
-            parts.append(f"[{comment.get('author', 'anon')} ({comment.get('score', 0)} pts)]: {body}")
-        return "\n\n".join(parts)
+            parsed.append(
+                Comment(
+                    text=body,
+                    author=comment.get("author") or "anon",
+                    score=comment.get("score", 0),
+                    source_type=SourceType.REDDIT,
+                )
+            )
+        return parsed
 
     async def _get_with_retry(
         self, url: str, params: dict, headers: dict
