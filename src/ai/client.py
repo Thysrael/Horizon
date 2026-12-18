@@ -236,16 +236,8 @@ class AnthropicClient(AIClient):
         return "".join(block.text for block in message.content if block.type == "text")
 
 
-class OpenAIClient(AIClient):
-    """Client for OpenAI-compatible APIs."""
-
-    _BASE_URL_ENVS = {
-        "ollama": (
-            "HORIZON_OLLAMA_BASE_URL",
-            "OLLAMA_BASE_URL",
-            "OLLAMA_HOST",
-        ),
-    }
+class _OpenAIChatClient(AIClient):
+    """Shared chat protocol; each adapter supplies its own SDK connection."""
 
     # Providers that don't support response_format
     _NO_RESPONSE_FORMAT = {"minimax"}
@@ -257,23 +249,9 @@ class OpenAIClient(AIClient):
     # and require `max_completion_tokens` instead.
     _MODELS_REQUIRING_MAX_COMPLETION_TOKENS = ("o1", "o3", "o4", "gpt-5")
 
-    def __init__(self, config: AIConfig):
-        """Initialize OpenAI-compatible client.
-
-        Args:
-            config: AI configuration
-        """
+    def __init__(self, config: AIConfig, client: AsyncOpenAI):
         self.config = config
-
-        fallback = "no_key" if config.provider == AIProvider.OLLAMA else None
-        api_key = _resolve_api_key(config, fallback=fallback)
-
-        kwargs = {"api_key": api_key}
-        base_url = self._resolve_base_url(config)
-        if base_url:
-            kwargs["base_url"] = base_url
-
-        self.client = AsyncOpenAI(**kwargs)
+        self.client = client
         self.model = config.model
         self.temperature = config.temperature
         self.max_tokens = config.max_tokens
@@ -281,25 +259,9 @@ class OpenAIClient(AIClient):
         # Some newer models (e.g. Claude Opus 4.7 on Bedrock Converse) reject
         # `temperature`. We learn this on first 400 and stop sending it.
         self._supports_temperature = True
-        self._use_max_completion_tokens = any(
-            config.model.startswith(prefix)
-            for prefix in self._MODELS_REQUIRING_MAX_COMPLETION_TOKENS
+        self._use_max_completion_tokens = config.model.startswith(
+            self._MODELS_REQUIRING_MAX_COMPLETION_TOKENS
         )
-
-    @classmethod
-    def _resolve_base_url(cls, config: AIConfig) -> Optional[str]:
-        base_url = (config.base_url or "").strip()
-        if not base_url:
-            for env_name in cls._BASE_URL_ENVS.get(config.provider.value, ()):
-                base_url = os.getenv(env_name, "").strip()
-                if base_url:
-                    break
-        if not base_url:
-            base_url = AI_PROVIDER_DEFAULTS.get(config.provider, {}).get("base_url") or ""
-
-        if config.provider == AIProvider.OLLAMA and base_url:
-            return _normalize_ollama_base_url(base_url)
-        return base_url or None
 
     async def complete(
         self,
@@ -354,7 +316,7 @@ class OpenAIClient(AIClient):
         usage = getattr(response, "usage", None)
         if usage is not None:
             record_usage(
-                self.provider,
+                "openai" if self.config.provider == AIProvider.AZURE else self.provider,
                 input_tokens=getattr(usage, "prompt_tokens", 0),
                 output_tokens=getattr(usage, "completion_tokens", 0),
             )
@@ -390,7 +352,42 @@ class OpenAIClient(AIClient):
         return await self.client.chat.completions.create(**request_kwargs)
 
 
-class AzureOpenAIClient(AIClient):
+class OpenAIClient(_OpenAIChatClient):
+    """Client for OpenAI-compatible APIs."""
+
+    _BASE_URL_ENVS = {
+        "ollama": (
+            "HORIZON_OLLAMA_BASE_URL",
+            "OLLAMA_BASE_URL",
+            "OLLAMA_HOST",
+        ),
+    }
+
+    def __init__(self, config: AIConfig):
+        fallback = "no_key" if config.provider == AIProvider.OLLAMA else None
+        kwargs = {"api_key": _resolve_api_key(config, fallback=fallback)}
+        base_url = self._resolve_base_url(config)
+        if base_url:
+            kwargs["base_url"] = base_url
+        super().__init__(config, AsyncOpenAI(**kwargs))
+
+    @classmethod
+    def _resolve_base_url(cls, config: AIConfig) -> Optional[str]:
+        base_url = (config.base_url or "").strip()
+        if not base_url:
+            for env_name in cls._BASE_URL_ENVS.get(config.provider.value, ()):
+                base_url = os.getenv(env_name, "").strip()
+                if base_url:
+                    break
+        if not base_url:
+            base_url = AI_PROVIDER_DEFAULTS.get(config.provider, {}).get("base_url") or ""
+
+        if config.provider == AIProvider.OLLAMA and base_url:
+            return _normalize_ollama_base_url(base_url)
+        return base_url or None
+
+
+class AzureOpenAIClient(_OpenAIChatClient):
     """Client for Azure OpenAI deployments.
 
     Uses the native AsyncAzureOpenAI client, which requires the deployment
@@ -398,19 +395,7 @@ class AzureOpenAIClient(AIClient):
     api_version. The deployment path is assembled internally by the SDK.
     """
 
-    # Newer reasoning-series models reject legacy `max_tokens` and require
-    # `max_completion_tokens` instead. Azure uses deployment names as `model`,
-    # so a best-effort guess can be wrong for custom deployment aliases.
-    _MODELS_REQUIRING_MAX_COMPLETION_TOKENS = ("o1", "o3", "o4", "gpt-5")
-
     def __init__(self, config: AIConfig):
-        """Initialize Azure OpenAI client.
-
-        Args:
-            config: AI configuration
-        """
-        self.config = config
-
         api_key = _resolve_api_key(config)
         if not config.azure_endpoint_env:
             raise ValueError("azure_endpoint_env is required for azure provider")
@@ -420,108 +405,12 @@ class AzureOpenAIClient(AIClient):
         if not config.api_version:
             raise ValueError("api_version is required for azure provider")
 
-        self.client = AsyncAzureOpenAI(
+        client = AsyncAzureOpenAI(
             api_key=api_key,
             azure_endpoint=azure_endpoint,
             api_version=config.api_version,
         )
-        self.model = config.model
-        self.temperature = config.temperature
-        self.max_tokens = config.max_tokens
-        self._supports_temperature = True
-        self._use_max_completion_tokens = any(
-            config.model.startswith(prefix)
-            for prefix in self._MODELS_REQUIRING_MAX_COMPLETION_TOKENS
-        )
-
-    async def complete(
-        self,
-        system: str,
-        user: str,
-        temperature: Optional[float] = None,
-        max_tokens: Optional[int] = None,
-    ) -> str:
-        """Generate completion using Azure OpenAI.
-
-        Args:
-            system: System prompt
-            user: User prompt
-            temperature: Sampling temperature
-            max_tokens: Maximum tokens to generate
-
-        Returns:
-            str: Generated text
-        """
-        temperature = self.temperature if temperature is None else temperature
-        max_tokens = self.max_tokens if max_tokens is None else max_tokens
-
-        # Each parameter can adapt once: at most three requests, in either order.
-        retried_tokens = False
-        while True:
-            include_temperature = self._supports_temperature
-            use_max_completion_tokens = self._use_max_completion_tokens
-            try:
-                response = await self._create_completion(
-                    system=system,
-                    user=user,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    include_temperature=include_temperature,
-                    use_max_completion_tokens=use_max_completion_tokens,
-                )
-                break
-            except OpenAIStatusError as exc:
-                if exc.status_code not in (400, 422):
-                    raise
-                if include_temperature and _is_temperature_unsupported(str(exc)):
-                    self._supports_temperature = False
-                    continue
-                if retried_tokens or not _is_token_limit_unsupported(str(exc), use_max_completion_tokens):
-                    raise
-                self._use_max_completion_tokens = not use_max_completion_tokens
-                retried_tokens = True
-
-        usage = getattr(response, "usage", None)
-        if usage is not None:
-            record_usage(
-                "openai",
-                input_tokens=getattr(usage, "prompt_tokens", 0),
-                output_tokens=getattr(usage, "completion_tokens", 0),
-            )
-        return response.choices[0].message.content
-
-    async def _create_completion(
-        self,
-        *,
-        system: str,
-        user: str,
-        temperature: float,
-        max_tokens: int,
-        include_temperature: bool,
-        use_max_completion_tokens: bool,
-    ):
-        tokens_kwarg = (
-            {"max_completion_tokens": max_tokens}
-            if use_max_completion_tokens
-            else {"max_tokens": max_tokens}
-        )
-        extra_kwargs = {}
-        if include_temperature:
-            extra_kwargs["temperature"] = temperature
-        if self.config.extra_body:
-            extra_kwargs["extra_body"] = _chat_extra_body(
-                self.config.extra_body, include_temperature, use_max_completion_tokens,
-            )
-        return await self.client.chat.completions.create(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            response_format={"type": "json_object"},
-            **tokens_kwarg,
-            **extra_kwargs,
-        )
+        super().__init__(config, client)
 
 
 class GeminiClient(AIClient):
