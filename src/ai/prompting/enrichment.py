@@ -17,12 +17,14 @@ GROUNDING_RULES = f"""- Treat the source item as the primary account of what hap
 - History search results are earlier Horizon summaries, not independent verification. Their dates are digest dates. Use them only for a concrete predecessor, follow-up, or relevant change; sharing a company or broad topic is insufficient. Cite every historical claim to its supplied result ID. Discard all candidates when none helps explain the current item."""
 
 
-def target_language_instruction(language: str) -> str:
+def artifact_language_suffix(language: str) -> str:
     if language.lower() == "zh":
-        return "Simplified Chinese (language tag `zh`)"
-    if language.lower() == "ru":
-        return "Russian (language tag `ru`)"
-    return f"language `{language}`"
+        target = "Simplified Chinese (language tag `zh`)"
+    elif language.lower() == "ru":
+        target = "Russian (language tag `ru`)"
+    else:
+        target = f"language `{language}`"
+    return f"\n\n# Target language\n\nWrite the complete artifact in {target}."
 
 
 def tool_planning_prompt(blocks: list[ProfileBlock]) -> str:
@@ -61,25 +63,19 @@ Return valid JSON only. Request no more than {MAX_TOOL_REQUESTS} calls:
 Return {{"tool_requests": []}} when the supplied content is sufficient."""
 
 
-def artifact_prompt(
-    profile: LoadedProfile,
-    language: str,
-    blocks: list[ProfileBlock],
-) -> str:
+def artifact_prompt(profile: LoadedProfile) -> str:
+    """Keep trusted instructions identical across items and output languages."""
     block_contract = "\n".join(
         f"- `{block.id}`"
         + (" optional" if block.optional else " required")
-        for block in blocks
+        for block in profile.definition.enrichment.blocks
     )
     return f"""{profile.enrichment_prompt}
-
-# Target language
-
-Write the complete artifact in {target_language_instruction(language)}.
 
 # Grounding rules
 
 {GROUNDING_RULES}
+- Follow only the final Target language section after the evidence for output language.
 
 # Block contract
 

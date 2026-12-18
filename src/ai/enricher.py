@@ -23,6 +23,7 @@ from .errors import AIProviderUnavailableError
 from .localization import normalize_language
 from .prompting.enrichment import (
     MAX_TOOL_REQUESTS,
+    artifact_language_suffix,
     artifact_prompt,
     item_context,
     tool_planning_prompt,
@@ -200,30 +201,58 @@ class ContentEnricher:
         profile = self.profiles.get(item.processing.classification.profile)
         for language in self.languages:
             item.processing.artifacts.pop(language, None)
-        tool_results = await self._plan_and_execute_tools(item, profile)
+        context = item_context(item, profile, include_content=True)
+        tool_results = await self._plan_and_execute_tools(item, profile, context)
         sources = self._sources_from_tool_results(tool_results)
+
+        # Keep the article and evidence in the user message. Only the suffix
+        # changes across languages, so providers can reuse the entire prefix.
+        system = artifact_prompt(profile)
+        prefix = context + "\n\n# Tool results\n\n" + tool_results_text(tool_results)
+
+        def validate(generated: GeneratedArtifact) -> None:
+            self._expand_request_source_refs(generated.blocks, tool_results)
+            self._validate_blocks(generated.blocks, profile, tool_results)
 
         artifacts = {}
         for language in self.languages:
-            generated = await self._generate_artifact(
-                item, profile, language, tool_results
+            generated = await self._complete_model(
+                GeneratedArtifact,
+                system=system,
+                user=prefix + artifact_language_suffix(language),
+                error_message="Invalid enrichment artifact",
+                validator=validate,
             )
-            generated.title = normalize_language(generated.title, language)
-            for block in generated.blocks:
-                block.title = normalize_language(block.title, language)
-                block.content = normalize_language(block.content, language)
-            referenced = {
-                source_id
-                for block in generated.blocks
-                for source_id in block.source_refs
-            }
-            artifacts[language] = ContentArtifact(
-                language=language,
-                title=generated.title,
-                blocks=generated.blocks,
-                sources=[source for source in sources.values() if source.id in referenced],
+            artifacts[language] = self._localized_artifact(
+                generated, profile, language, sources
             )
         item.processing.artifacts.update(artifacts)
+
+    @staticmethod
+    def _localized_artifact(
+        generated: GeneratedArtifact,
+        profile: LoadedProfile,
+        language: str,
+        sources: dict[str, ArtifactSource],
+    ) -> ContentArtifact:
+        by_id = {block.id: block for block in generated.blocks}
+        blocks = []
+        referenced = set()
+        for configured in profile.definition.enrichment.blocks:
+            if configured.id not in by_id:
+                continue
+            block = by_id[configured.id]
+            block.primary = configured.primary
+            block.title = normalize_language(block.title, language)
+            block.content = normalize_language(block.content, language)
+            referenced.update(block.source_refs)
+            blocks.append(block)
+        return ContentArtifact(
+            language=language,
+            title=normalize_language(generated.title, language),
+            blocks=blocks,
+            sources=[source for source in sources.values() if source.id in referenced],
+        )
 
     @staticmethod
     def _expand_request_source_refs(
@@ -248,7 +277,7 @@ class ContentEnricher:
             block.source_refs = list(dict.fromkeys(expanded))
 
     async def _plan_and_execute_tools(
-        self, item: ContentItem, profile: LoadedProfile
+        self, item: ContentItem, profile: LoadedProfile, context: str
     ) -> list[ToolResult]:
         allowed = {
             block.id: set(block.tools)
@@ -269,7 +298,7 @@ class ContentEnricher:
         plan = await self._complete_model(
             ToolPlan,
             system=tool_planning_prompt(profile.definition.enrichment.blocks),
-            user=item_context(item, profile, include_content=True),
+            user=context,
             error_message="Invalid enrichment tool plan",
             validator=validate_tool_plan,
         )
@@ -296,37 +325,6 @@ class ContentEnricher:
                 )
             )
         return results
-
-    async def _generate_artifact(
-        self,
-        item: ContentItem,
-        profile: LoadedProfile,
-        language: str,
-        tool_results: list[ToolResult],
-    ) -> GeneratedArtifact:
-        def validate(generated: GeneratedArtifact) -> None:
-            # Repair the whole artifact once, without re-planning or re-running tools.
-            self._expand_request_source_refs(generated.blocks, tool_results)
-            self._validate_blocks(generated.blocks, profile, tool_results)
-
-        configured = profile.definition.enrichment.blocks
-        generated = await self._complete_model(
-            GeneratedArtifact,
-            system=artifact_prompt(profile, language, configured),
-            user=(
-                item_context(item, profile, include_content=True)
-                + "\n\n# Tool results\n\n"
-                + tool_results_text(tool_results)
-            ),
-            error_message="Invalid enrichment artifact",
-            validator=validate,
-        )
-        by_id = {block.id: block for block in generated.blocks}
-        generated.blocks = [
-            by_id[block.id].model_copy(update={"primary": block.primary})
-            for block in configured if block.id in by_id
-        ]
-        return generated
 
     @staticmethod
     def _sources_from_tool_results(

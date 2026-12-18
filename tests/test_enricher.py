@@ -151,7 +151,8 @@ def test_enrichment_generates_blocks_and_validated_sources():
     assert len(requests) == 3
     assert "explicitly mentioned in the item" in requests[0]["system"]
     assert "Treat the source item as the primary account" in requests[1]["system"]
-    assert "Simplified Chinese (language tag `zh`)" in requests[1]["system"]
+    assert "Simplified Chinese (language tag `zh`)" in requests[1]["user"]
+    assert requests[2]["user"].startswith(requests[1]["user"])
     assert "https://docs.example.com/project" in requests[1]["user"]
     assert "missing required blocks: background" in requests[2]["user"]
 
@@ -179,6 +180,14 @@ def test_two_tool_blocks_need_only_one_generation_per_language(empty):
 
     assert tools.execute.await_count == 2
     assert complete.await_count == 3
+    planning, zh, en = [call.kwargs for call in complete.await_args_list]
+    assert zh["system"] == en["system"]
+    assert item.content not in zh["system"] and "External context" not in zh["system"]
+    zh_prefix, zh_target = zh["user"].rsplit("\n\n# Target language\n\n", 1)
+    en_prefix, en_target = en["user"].rsplit("\n\n# Target language\n\n", 1)
+    assert zh_prefix == en_prefix
+    assert zh_prefix.startswith(planning["user"])
+    assert "Simplified Chinese" in zh_target and "language `en`" in en_target
     for call in complete.await_args_list[1:]:
         user = call.kwargs["user"]
         if empty:
@@ -271,7 +280,7 @@ def test_enrichment_repairs_tool_permissions_before_executing(block_id, error):
         SimpleNamespace(complete=complete), PROFILES, ["zh"], tools=tools,
     )
 
-    results = asyncio.run(enricher._plan_and_execute_tools(make_item(), PROFILES.get("tech-news")))
+    results = asyncio.run(enricher._plan_and_execute_tools(make_item(), PROFILES.get("tech-news"), "Item"))
 
     assert complete.await_count == 2
     assert error in complete.await_args_list[1].kwargs["user"]

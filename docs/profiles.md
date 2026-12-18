@@ -295,6 +295,11 @@ by destination block. It must use each result only in that block. Horizon checks
 the citation IDs against the results for that block, not the truth of the prose.
 Invalid output gets one correction attempt without repeating the searches.
 
+The profile and output contract stay in the system message. The article,
+comments and tool results form a shared user-message prefix, followed by the
+target language. This lets providers with automatic prefix caching reuse input
+across languages; cache hits and billing depend on the provider.
+
 ### Historical news search
 
 `history_search` reads the existing `horizon-YYYY-MM-DD*.md` files under your
