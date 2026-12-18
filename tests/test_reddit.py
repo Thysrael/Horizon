@@ -661,3 +661,34 @@ def test_reddit_json_link_post_url_is_absolute(url, expected):
 
     assert result.failures == {}
     assert [str(item.url) for item in result.items] == [expected]
+
+
+def test_reddit_user_json_blocked_falls_back_to_old_html():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith("/submitted.json"):
+            return httpx.Response(403, text="blocked")
+        if request.url.host == "old.reddit.com" and request.url.path == "/user/spez/submitted/":
+            return httpx.Response(200, text=_old_listing_html())
+        raise AssertionError(f"unexpected url: {request.url}")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    config = RedditConfig(
+        enabled=True,
+        subreddits=[],
+        users=[RedditUserConfig(username="spez", fetch_limit=5, profile="user-profile")],
+        fetch_comments=0,
+    )
+    scraper = RedditScraper(config, client)
+
+    result = asyncio.run(scraper.fetch(datetime.now(timezone.utc) - timedelta(hours=1)))
+    asyncio.run(client.aclose())
+
+    assert [r.url.path for r in requests] == ["/user/spez/submitted.json", "/user/spez/submitted/"]
+    assert requests[1].url.params["sort"] == "new"
+    assert requests[1].url.params["limit"] == "5"
+    assert len(result.items) == 1
+    assert result.items[0].title == "Old HTML post"
+    assert result.items[0].profile == "user-profile"

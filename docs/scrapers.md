@@ -140,6 +140,7 @@ Uses public, no-key Reddit endpoints. Subreddit listings and comments prefer `ol
 - `GET https://old.reddit.com/r/{subreddit}/comments/{post_id}/` — post comments
 - `GET /r/{subreddit}/{sort}.json` — subreddit posts fallback
 - `GET /user/{username}/submitted.json` — user submissions
+- `GET https://old.reddit.com/user/{username}/submitted/` — user submissions fallback when JSON is blocked
 - `GET /r/{subreddit}/comments/{post_id}.json` — post comments fallback
 - `GET /r/{subreddit}/{sort}/.rss` — subreddit posts fallback when JSON is blocked
 
