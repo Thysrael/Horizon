@@ -398,6 +398,21 @@ otherwise return reasoning text instead of the requested JSON:
 }
 ```
 
+For example, to use **Cheaper Inference**, set `CHEAPER_INFERENCE_API_KEY`
+in your `.env` file or shell. In `data/config.json`, keep the OpenAI provider
+and point it at the gateway with the following settings.
+
+```json
+{
+  "ai": {
+    "provider": "openai",
+    "base_url": "https://api.cheaperinference.com/v1",
+    "api_key_env": "CHEAPER_INFERENCE_API_KEY",
+    "model": "gpt-5.4-mini"
+  }
+}
+```
+
 For OpenAI-compatible gateways, Horizon sends `temperature` by default. If a newer reasoning-style model rejects that parameter with an error such as `temperature is deprecated for this model`, Horizon retries once without it and remembers that capability for later requests.
 
 ## Information Sources
