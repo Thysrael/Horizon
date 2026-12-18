@@ -70,73 +70,37 @@ class FakeTools:
         )
 
 
-def test_enrichment_generates_blocks_and_validated_sources():
-    responses = iter(
-        [
-            json.dumps(
-                {
-                    "tool_requests": [
-                        {
-                            "block_id": "background",
-                            "tool": "web_search",
-                            "arguments": {"query": "project architecture"},
-                            "purpose": "Explain the existing architecture",
-                        }
-                    ]
-                }
-            ),
-            json.dumps(
-                {
-                    "title": "新架構發佈",
-                    "blocks": [
-                        {
-                            "id": "summary",
-                            "title": "摘要",
-                            "content": "項目發佈了新的架構，它改變了系統設計，並採用了新的邊界。",
-                            "source_refs": [],
-                        }
-                    ],
-                }
-            ),
-            json.dumps(
-                {
-                    "title": "新架構發佈",
-                    "blocks": [
-                        {
-                            "id": "summary",
-                            "type": "section",
-                            "title": "摘要",
-                            "content": "項目發佈了新的架構，它改變了系統設計，並採用了新的邊界。",
-                            "source_refs": [],
-                        },
-                        {
-                            "id": "background",
-                            "type": "section",
-                            "title": "背景",
-                            "content": "旧架构的背景信息。",
-                            "source_refs": ["tool-1"],
-                        },
-                    ],
-                }
-            ),
-        ]
-    )
-    requests = []
-
-    async def complete(**kwargs):
-        requests.append(kwargs)
-        return next(responses)
-
+def run_enrichment(*responses, profile="tech-news", language="en"):
+    complete = AsyncMock(side_effect=[json.dumps(response) for response in responses])
     item = make_item()
+    item.profile = profile
+    item.processing.classification.profile = profile
     enricher = ContentEnricher(
-        SimpleNamespace(complete=complete),
-        PROFILES,
-        ["zh"],
-        tools=FakeTools(),
+        SimpleNamespace(complete=complete), PROFILES, [language], tools=FakeTools(),
     )
     asyncio.run(enricher._enrich_item(item))
+    return item.processing.artifacts[language], [call.kwargs for call in complete.await_args_list]
 
-    artifact = item.processing.artifacts["zh"]
+
+def test_enrichment_generates_blocks_and_validated_sources():
+    plan = {"tool_requests": [{
+        "block_id": "background", "tool": "web_search",
+        "arguments": {"query": "project architecture"}, "purpose": "Explain the existing architecture",
+    }]}
+    summary = {
+        "id": "summary", "title": "摘要",
+        "content": "項目發佈了新的架構，它改變了系統設計，並採用了新的邊界。",
+    }
+    background = {
+        "id": "background", "title": "背景", "content": "旧架构的背景信息。",
+        "source_refs": ["tool-1"],
+    }
+    artifact, requests = run_enrichment(
+        plan,
+        {"title": "新架構發佈", "blocks": [summary]},
+        {"title": "新架構發佈", "blocks": [summary, background]},
+        language="zh",
+    )
     assert artifact.title == "新架构发布"
     assert artifact.blocks[0].content == "项目发布了新的架构，它改变了系统设计，并采用了新的边界。"
     assert [block.id for block in artifact.blocks] == [
@@ -306,216 +270,41 @@ def test_enrichment_rejects_malformed_tool_plan():
 
 
 def test_enrichment_repairs_malformed_tool_plan_once():
-    responses = iter(
-        [
-            "[]",
-            json.dumps({"tool_requests": []}),
-            json.dumps(
-                {
-                    "title": "Technical release",
-                    "blocks": [
-                        {
-                            "id": "summary",
-                            "type": "section",
-                            "title": "Summary",
-                            "content": "A complete summary.",
-                            "source_refs": [],
-                        },
-                        {
-                            "id": "background",
-                            "type": "section",
-                            "title": "Background",
-                            "content": "Context for the release.",
-                            "source_refs": [],
-                        }
-                    ],
-                }
-            ),
-        ]
+    artifact, requests = run_enrichment(
+        [],
+        {"tool_requests": []},
+        {"title": "Technical release", "blocks": [
+            {"id": "summary", "title": "Summary", "content": "A complete summary."},
+            {"id": "background", "title": "Background", "content": "Context for the release."},
+        ]},
     )
-    requests = []
-
-    async def complete(**kwargs):
-        requests.append(kwargs)
-        return next(responses)
-
-    item = make_item()
-    enricher = ContentEnricher(
-        SimpleNamespace(complete=complete),
-        PROFILES,
-        ["en"],
-        tools=FakeTools(),
-    )
-
-    asyncio.run(enricher._enrich_item(item))
-
     assert len(requests) == 3
     assert all(request["temperature"] == 0 for request in requests)
-    assert requests[1]["temperature"] == 0
-    assert item.processing.artifacts["en"].blocks[0].id == "summary"
+    assert artifact.blocks[0].id == "summary"
 
 
-def test_enrichment_repairs_empty_blog_block_once():
-    responses = iter(
-        [
-            json.dumps(
-                {
-                    "title": "A technical story",
-                    "blocks": [
-                        {
-                            "id": "background",
-                            "title": " ",
-                            "content": "",
-                            "source_refs": [],
-                        },
-                        {
-                            "id": "solution",
-                            "title": "Solution and results",
-                            "content": "The author explains the implementation.",
-                            "source_refs": [],
-                        },
-                        {
-                            "id": "takeaway",
-                            "title": "Takeaway",
-                            "content": "The approach is useful in bounded cases.",
-                            "source_refs": [],
-                        }
-                    ],
-                }
-            ),
-            json.dumps(
-                {
-                    "title": "A technical story",
-                    "blocks": [
-                        {
-                            "id": "background",
-                            "title": "Background",
-                            "content": "The author frames the original problem and constraints.",
-                            "source_refs": [],
-                        },
-                        {
-                            "id": "solution",
-                            "title": "Solution and results",
-                            "content": "The author explains the implementation and its effects.",
-                            "source_refs": [],
-                        },
-                        {
-                            "id": "takeaway",
-                            "title": "Takeaway",
-                            "content": "The approach is useful in bounded cases.",
-                            "source_refs": [],
-                        }
-                    ],
-                }
-            ),
-        ]
+@pytest.mark.parametrize("change,error", [
+    ({"title": " ", "content": ""}, "cannot be empty"),
+    ({"id": "section"}, "unknown blocks: section"),
+    ({"id": "solution"}, "duplicate block: solution"),
+], ids=["empty-block", "schema-type-as-id", "duplicate-id"])
+def test_enrichment_repairs_invalid_blog_block_once(change, error):
+    background = {"id": "background", "type": "section", "title": "Background", "content": "Constraints."}
+    others = [
+        {"id": "solution", "title": "Solution", "content": "Implementation."},
+        {"id": "takeaway", "title": "Takeaway", "content": "Limited applicability."},
+    ]
+    artifact, requests = run_enrichment(
+        {"title": "A technical story", "blocks": [{**background, **change}, *others]},
+        {"title": "A technical story", "blocks": [background, *others]},
+        profile="tech-blog",
     )
-    requests = []
-
-    async def complete(**kwargs):
-        requests.append(kwargs)
-        return next(responses)
-
-    item = make_item()
-    item.profile = "tech-blog"
-    item.processing.classification.profile = "tech-blog"
-    enricher = ContentEnricher(
-        SimpleNamespace(complete=complete),
-        PROFILES,
-        ["en"],
-        tools=FakeTools(),
-    )
-
-    asyncio.run(enricher._enrich_item(item))
-
     assert len(requests) == 2
     assert requests[1]["temperature"] == 0
     assert "corrected JSON object" in requests[1]["user"]
-    assert [
-        block.id for block in item.processing.artifacts["en"].blocks
-    ] == ["background", "solution", "takeaway"]
-    assert all(
-        not block.primary for block in item.processing.artifacts["en"].blocks
-    )
-
-
-def test_enrichment_repairs_schema_type_used_as_blog_block_id():
-    responses = iter(
-        [
-            json.dumps(
-                {
-                    "title": "A technical story",
-                    "blocks": [
-                        {
-                            "id": "section",
-                            "type": "section",
-                            "title": "Background",
-                            "content": "A complete but misidentified background block.",
-                            "source_refs": [],
-                        },
-                        {
-                            "id": "solution",
-                            "title": "Solution and results",
-                            "content": "The implementation produced a measured result.",
-                            "source_refs": [],
-                        },
-                        {
-                            "id": "takeaway",
-                            "title": "Takeaway",
-                            "content": "The method has a clear bounded use.",
-                            "source_refs": [],
-                        }
-                    ],
-                }
-            ),
-            json.dumps(
-                {
-                    "title": "A technical story",
-                    "blocks": [
-                        {
-                            "id": "background",
-                            "title": "Background",
-                            "content": "The corrected background and constraints.",
-                            "source_refs": [],
-                        },
-                        {
-                            "id": "solution",
-                            "title": "Solution and results",
-                            "content": "The implementation produced a measured result.",
-                            "source_refs": [],
-                        },
-                        {
-                            "id": "takeaway",
-                            "title": "Takeaway",
-                            "content": "The method has a clear bounded use.",
-                            "source_refs": [],
-                        }
-                    ],
-                }
-            ),
-        ]
-    )
-    requests = []
-
-    async def complete(**kwargs):
-        requests.append(kwargs)
-        return next(responses)
-
-    item = make_item()
-    item.profile = "tech-blog"
-    item.processing.classification.profile = "tech-blog"
-    enricher = ContentEnricher(
-        SimpleNamespace(complete=complete),
-        PROFILES,
-        ["en"],
-        tools=FakeTools(),
-    )
-
-    asyncio.run(enricher._enrich_item(item))
-
-    assert len(requests) == 2
-    assert "unknown blocks: section" in requests[1]["user"]
-    assert item.processing.artifacts["en"].blocks[0].id == "background"
+    assert error in requests[1]["user"]
+    assert [block.id for block in artifact.blocks] == ["background", "solution", "takeaway"]
+    assert all(not block.primary for block in artifact.blocks)
 
 
 def test_failed_reenrichment_removes_stale_target_artifact():

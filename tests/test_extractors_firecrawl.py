@@ -1,17 +1,15 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
 import json
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
 
-from src.extractors import ExtractorRegistry, FirecrawlExtractor
+from src.extractors import FirecrawlExtractor
 from src.extractors.firecrawl import FIRECRAWL_SCRAPE_URL
-from src.models import FirecrawlExtractorConfig, RSSSourceConfig
-from src.scrapers.rss import RSSScraper
+from src.models import FirecrawlExtractorConfig
 
 URL = "https://example.com/article"
 
@@ -117,33 +115,13 @@ def test_returns_none_on_unexpected_response():
     "number", "list", "object", "blank", "unsuccessful", "missing-success",
     "invalid-success", "null-data", "missing-markdown", "null-response", "list-response",
 ])
-def test_invalid_scrape_preserves_rss_article(payload):
-    feed = """<rss version="2.0"><channel><title>Test</title><item>
-      <guid>one</guid><title>Article</title><link>https://example.com/article</link>
-      <pubDate>Thu, 29 Oct 2026 12:00:00 GMT</pubDate>
-      <description>Useful feed text</description>
-    </item></channel></rss>"""
+def test_invalid_scrape_preserves_rss_article(payload, rss_article):
+    assert rss_article("firecrawl", FIRECRAWL_SCRAPE_URL, payload).content == "Useful feed text"
 
-    def handler(request):
-        if request.method == "GET":
-            return httpx.Response(200, text=feed)
-        assert str(request.url) == FIRECRAWL_SCRAPE_URL
-        return httpx.Response(200, text=json.dumps(payload), headers={"Content-Type": "application/json"})
 
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            source = RSSSourceConfig(
-                name="Test", url="https://example.com/feed.xml", content_extractor="firecrawl",
-            )
-            return await RSSScraper([source], client, extractors=ExtractorRegistry({})).fetch(
-                datetime(2026, 10, 29, tzinfo=timezone.utc),
-            )
-
-    result = asyncio.run(run())
-    assert result.status == "success"
-    assert len(result.items) == 1
-    assert result.items[0].content == "Useful feed text"
-    assert result.failures == {}
+def test_extracted_markdown_replaces_rss_content(rss_article):
+    payload = {"success": True, "data": {"markdown": "# Article\n\nFull text."}}
+    assert rss_article("firecrawl", FIRECRAWL_SCRAPE_URL, payload).content == "# Article\n\nFull text."
 
 
 def test_scrape_timeout_override_does_not_change_shared_client():

@@ -1,17 +1,15 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
 import json
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
 
-from src.extractors import ExtractorRegistry, SpecStreamExtractor
+from src.extractors import SpecStreamExtractor
 from src.extractors.specstream import SPECSTREAM_EXTRACT_URL
-from src.models import RSSSourceConfig, SpecStreamExtractorConfig
-from src.scrapers.rss import RSSScraper
+from src.models import SpecStreamExtractorConfig
 
 URL = "https://example.com/article"
 
@@ -111,58 +109,13 @@ def test_returns_none_when_page_not_read(status):
     "number", "blank", "null-text", "no-results", "missing-results", "error-envelope",
     "null-response", "list-response",
 ])
-def test_invalid_extract_preserves_rss_article(payload):
-    feed = """<rss version="2.0"><channel><title>Test</title><item>
-      <guid>one</guid><title>Article</title><link>https://example.com/article</link>
-      <pubDate>Thu, 29 Oct 2026 12:00:00 GMT</pubDate>
-      <description>Useful feed text</description>
-    </item></channel></rss>"""
-
-    def handler(request):
-        if request.method == "GET":
-            return httpx.Response(200, text=feed)
-        assert str(request.url) == SPECSTREAM_EXTRACT_URL
-        return httpx.Response(200, text=json.dumps(payload), headers={"Content-Type": "application/json"})
-
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            source = RSSSourceConfig(
-                name="Test", url="https://example.com/feed.xml", content_extractor="specstream",
-            )
-            return await RSSScraper([source], client, extractors=ExtractorRegistry({})).fetch(
-                datetime(2026, 10, 29, tzinfo=timezone.utc),
-            )
-
-    result = asyncio.run(run())
-    assert result.status == "success"
-    assert len(result.items) == 1
-    assert result.items[0].content == "Useful feed text"
-    assert result.failures == {}
+def test_invalid_extract_preserves_rss_article(payload, rss_article):
+    assert rss_article("specstream", SPECSTREAM_EXTRACT_URL, payload).content == "Useful feed text"
 
 
-def test_extracted_markdown_replaces_rss_content():
-    feed = """<rss version="2.0"><channel><title>Test</title><item>
-      <guid>one</guid><title>Article</title><link>https://example.com/article</link>
-      <pubDate>Thu, 29 Oct 2026 12:00:00 GMT</pubDate>
-      <description>Short feed text</description>
-    </item></channel></rss>"""
-
-    def handler(request):
-        if request.method == "GET":
-            return httpx.Response(200, text=feed)
-        return httpx.Response(200, json=_page(text="# Article\n\nFull text."))
-
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            source = RSSSourceConfig(
-                name="Test", url="https://example.com/feed.xml", content_extractor="specstream",
-            )
-            return await RSSScraper([source], client, extractors=ExtractorRegistry({})).fetch(
-                datetime(2026, 10, 29, tzinfo=timezone.utc),
-            )
-
-    result = asyncio.run(run())
-    assert result.items[0].content == "# Article\n\nFull text."
+def test_extracted_markdown_replaces_rss_content(rss_article):
+    payload = _page(text="# Article\n\nFull text.")
+    assert rss_article("specstream", SPECSTREAM_EXTRACT_URL, payload).content == "# Article\n\nFull text."
 
 
 def test_extract_timeout_override_does_not_change_shared_client():
