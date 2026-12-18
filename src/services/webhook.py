@@ -18,6 +18,7 @@ from ..models import ContentItem, WebhookConfig
 from ..ai.localization import get_labels
 from ..ai.summarizer import DailySummarizer
 from ..url_security import UnsafeURLError, safe_request, validate_http_url
+from . import feishu
 
 logger = logging.getLogger(__name__)
 
@@ -167,41 +168,6 @@ def _isjson(s: str) -> bool:
     """Return True if the string starts with a JSON open brace."""
     s = s.strip()
     return s.startswith("{") or s.startswith("[")
-
-
-def _is_feishu_platform(platform: str) -> bool:
-    """Return whether platform should use Feishu/Lark card rendering."""
-    return platform.lower() in {"feishu", "lark"}
-
-
-def _text(value: str) -> dict[str, str]:
-    """Build a Feishu plain text object."""
-    return {"tag": "plain_text", "content": value}
-
-
-def _markdown(content: str) -> dict[str, str]:
-    """Build a Feishu Markdown component."""
-    return {"tag": "markdown", "content": content}
-
-
-def _collapsible_panel(title: str, content: str) -> dict[str, Any]:
-    """Build a Feishu Card JSON 2.0 collapsible panel."""
-    return {
-        "tag": "collapsible_panel",
-        "expanded": False,
-        "header": {
-            "title": _text(title),
-            "icon": {
-                "tag": "standard_icon",
-                "token": "down-small-ccm_outlined",
-                "size": "16px 16px",
-            },
-            "icon_position": "right",
-            "icon_expanded_angle": -180,
-        },
-        "border": {"color": "grey", "corner_radius": "5px"},
-        "elements": [_markdown(content)],
-    }
 
 
 def _extract_headers(headers_str: Optional[str]) -> dict:
@@ -364,88 +330,7 @@ class WebhookNotifier:
         """Return whether this notifier should render Feishu collapsible cards."""
         platform = getattr(self.config, "platform", "generic")
         layout = getattr(self.config, "layout", "markdown")
-        return _is_feishu_platform(platform) and layout == "collapsible"
-
-    def _build_feishu_collapsible_overview(
-        self,
-        item_count: int,
-        all_items_count: int,
-        date: str,
-        lang: str,
-    ) -> str:
-        """Build a non-redundant overview for a card that already lists item panels."""
-        labels = get_labels(lang)
-        header = f"# {labels['header']} - {date}\n\n"
-        if item_count == 0:
-            return header + f"> {labels['collapsible_empty'].format(total=all_items_count)}"
-        return (
-            header
-            + f"> {labels['overview_selected'].format(selected=item_count, total=all_items_count)}\n\n"
-            + labels["collapsible_details"]
-        )
-
-    def _build_feishu_collapsible_body(
-        self,
-        important_items: List[ContentItem],
-        all_items_count: int,
-        date: str,
-        lang: str,
-        summarizer: DailySummarizer,
-    ) -> dict[str, Any]:
-        """Build a single Feishu Card JSON 2.0 message with collapsed item details."""
-        overview = self._build_feishu_collapsible_overview(
-            item_count=len(important_items),
-            all_items_count=all_items_count,
-            date=date,
-            lang=lang,
-        )
-        elements: list[dict[str, Any]] = [_markdown(overview)]
-
-        view = summarizer.build_view(important_items, lang)
-        for group in view.groups:
-            elements.append(_markdown(f"## {group.name}"))
-            for view_item in group.items:
-                score_suffix = (
-                    f" ⭐️ {view_item.score}/10"
-                    if view_item.score != "?"
-                    else ""
-                )
-                panel_title = f"{view_item.index}. {view_item.title}{score_suffix}"
-                item_content = summarizer.generate_webhook_item(
-                    view_item.item,
-                    language=lang,
-                    index=view_item.index,
-                    total=view_item.group_count,
-                    title=view_item.title,
-                    score=view_item.score,
-                )
-                elements.append(
-                    _collapsible_panel(
-                        panel_title,
-                        _format_markdown_for_webhook(item_content),
-                    )
-                )
-
-        return {
-            "msg_type": "interactive",
-            "card": {
-                "schema": "2.0",
-                "config": {
-                    "wide_screen_mode": True,
-                    "update_multi": True,
-                },
-                "header": {
-                    "title": {
-                        "tag": "plain_text",
-                        "content": get_labels(lang)["title_collapsible"].format(date=date),
-                    },
-                    "template": "blue",
-                },
-                "body": {
-                    "elements": elements,
-                },
-            },
-        }
+        return platform.lower() in {"feishu", "lark"} and layout == "collapsible"
 
     def build_preview(self, variables: dict) -> dict[str, Any]:
         """Build the fully rendered request for dry-run preview."""
@@ -480,26 +365,14 @@ class WebhookNotifier:
         }
 
         if self._can_use_feishu_collapsible():
-            return [
-                {
-                    **base_vars,
-                    "message_title": get_labels(lang)["title_collapsible"].format(date=date),
-                    "message_kind": "collapsible",
-                    "summary": self._build_feishu_collapsible_overview(
-                        item_count=len(important_items),
-                        all_items_count=all_items_count,
-                        date=date,
-                        lang=lang,
-                    ),
-                    "_request_body_override": self._build_feishu_collapsible_body(
-                        important_items=important_items,
-                        all_items_count=all_items_count,
-                        date=date,
-                        lang=lang,
-                        summarizer=summarizer,
-                    ),
-                }
-            ]
+            message = feishu.build_collapsible_message(
+                important_items=important_items,
+                all_items_count=all_items_count,
+                date=date,
+                lang=lang,
+                summarizer=summarizer,
+            )
+            return [{**base_vars, **message}]
 
         delivery = getattr(self.config, "delivery", "summary")
         if delivery == "summary_and_items":

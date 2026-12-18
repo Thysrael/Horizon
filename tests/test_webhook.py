@@ -1041,14 +1041,15 @@ class TestSendDailySummary:
             assert third_vars["message_title"] == "Horizon 2026-04-24 Overview"
         del os.environ[_TEST_URL_ENV]
 
-    def test_feishu_collapsible_layout_builds_single_card_message(self):
+    @pytest.mark.parametrize("platform", ["feishu", "lark"])
+    def test_feishu_collapsible_layout_builds_single_card_message(self, platform):
         """Feishu collapsible layout sends one card with collapsed item panels."""
         os.environ[_TEST_URL_ENV] = _TEST_URL
         config = WebhookConfig(
             enabled=True,
             url_env=_TEST_URL_ENV,
             delivery="summary_and_items",
-            platform="feishu",
+            platform=platform,
             layout="collapsible",
         )
         notifier = WebhookNotifier(config)
@@ -1355,8 +1356,18 @@ class TestSendDailySummary:
         assert "Отобрано 1 из 10 материалов." in overview
         assert "Разверните панели ниже" in overview
 
-        empty = notifier._build_feishu_collapsible_overview(0, 10, "2026-04-24", "ru")
-        assert "ни один не достиг порога значимости" in empty
+        [empty] = notifier.build_daily_summary_messages(
+            summary="# Сводка",
+            important_items=[],
+            all_items_count=10,
+            date="2026-04-24",
+            lang="ru",
+            summarizer=summarizer,
+        )
+        assert "ни один не достиг порога значимости" in empty["summary"]
+        assert empty["_request_body_override"]["card"]["body"]["elements"] == [
+            {"tag": "markdown", "content": empty["summary"]}
+        ]
         del os.environ[_TEST_URL_ENV]
 
 # ── send_failure_notification ──
