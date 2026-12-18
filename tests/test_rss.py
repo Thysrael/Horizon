@@ -547,6 +547,36 @@ def test_feeds_differing_only_by_query_keep_distinct_ids() -> None:
     assert all("id=" not in item_id for item_id in ids)
 
 
+def test_linkless_entries_without_guid_stay_distinct_and_are_flagged() -> None:
+    from src.scrapers.base import URL_IS_FALLBACK_KEY
+
+    feed = """<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0"><channel><title>Notes</title>
+  <item>
+    <title>First</title>
+    <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
+  </item>
+  <item>
+    <title>Second</title>
+    <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
+  </item>
+  <item>
+    <title>Linked</title>
+    <link>https://example.com/linked</link>
+    <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
+  </item>
+</channel></rss>
+"""
+    source = RSSSourceConfig(name="Notes", url="https://example.com/notes.xml")
+    items = asyncio.run(RSSScraper([source], _make_feed_client(feed)).fetch(_SINCE)).items
+
+    assert [item.title for item in items] == ["First", "Second", "Linked"]
+    assert len({item.id for item in items}) == 3
+    assert items[0].metadata[URL_IS_FALLBACK_KEY] is True
+    assert items[1].metadata[URL_IS_FALLBACK_KEY] is True
+    assert URL_IS_FALLBACK_KEY not in items[2].metadata
+
+
 def test_feed_http_error_redacts_expanded_query_credentials(monkeypatch) -> None:
     monkeypatch.setenv("FEED_SECRET", "s3cr3t-value")
     client = _make_feed_client(_FEED)

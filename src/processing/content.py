@@ -1,26 +1,85 @@
-"""Select bounded source content for profile-driven AI stages."""
+"""Select bounded source content and render community comments for prompts."""
 
-from dataclasses import dataclass
-from typing import Literal
+from typing import Iterable, Literal
 
-
-COMMENTS_MARKER = "--- Top Comments ---"
+from ..models import Comment, SourceType
 
 
-@dataclass(frozen=True)
-class ContentParts:
-    main: str
-    comments: str
+def comment_identity(
+    comment: Comment,
+) -> tuple[SourceType | None, str | None, str]:
+    """Return the stable first-version identity used when merging comments."""
+    return (comment.source_type, comment.author, comment.text)
 
 
-def split_content(content: str | None) -> ContentParts:
-    """Separate source content from appended community comments."""
-    if not content:
-        return ContentParts(main="", comments="")
-    if COMMENTS_MARKER not in content:
-        return ContentParts(main=content.strip(), comments="")
-    main, comments = content.split(COMMENTS_MARKER, 1)
-    return ContentParts(main=main.strip(), comments=comments.strip())
+def _format_comment(comment: Comment) -> str:
+    """Render one comment in the style its source used in prompts."""
+    if comment.source_type == SourceType.REDDIT:
+        score = comment.score if comment.score is not None else 0
+        return f"[{comment.author or 'anon'} ({score} pts)]: {comment.text}"
+    if comment.source_type == SourceType.TWITTER:
+        handle = (comment.author or "unknown").lstrip("@") or "unknown"
+        likes = comment.score if comment.score is not None else 0
+        replies = comment.replies if comment.replies is not None else 0
+        return f"[@{handle} | ❤️ {likes} | 💬 {replies}] {comment.text}"
+    return f"[{comment.author or 'anon'}]: {comment.text}"
+
+
+def render_comments(
+    comments: Iterable[Comment],
+    primary_source_type: SourceType | None = None,
+) -> str:
+    """Render typed comments as the prompt text that used to be stored inline.
+
+    Consecutive comments from the same source keep that source's original line
+    style. A source header is inserted when the source changes, including when
+    the first comments came from a duplicate with a different source type.
+    """
+    items = list(comments)
+    if not items:
+        return ""
+
+    groups: list[tuple[SourceType | None, list[Comment]]] = []
+    for comment in items:
+        if groups and groups[-1][0] == comment.source_type:
+            groups[-1][1].append(comment)
+        else:
+            groups.append((comment.source_type, [comment]))
+
+    sections: list[str] = []
+    active_source = primary_source_type
+    for source, group in groups:
+        separator = "\n" if source == SourceType.TWITTER else "\n\n"
+        section = separator.join(_format_comment(comment) for comment in group)
+        if source is not None:
+            if active_source is None:
+                active_source = source
+            elif source != active_source:
+                section = f"--- From {source.value} ---\n{section}"
+                active_source = source
+        sections.append(section)
+    return "\n\n".join(sections)
+
+
+def render_visible_content(
+    content: str | None,
+    comments: Iterable[Comment],
+    primary_source_type: SourceType | None = None,
+) -> str:
+    """Render body text and comments as canonical visible text.
+
+    Comments are introduced by the visible ``--- Top Comments ---`` heading
+    with one blank line on either side. This is for callers that intentionally
+    show both, such as profile classification; it is not a storage format or
+    a parsing protocol.
+    """
+    body = (content or "").strip()
+    rendered_comments = render_comments(comments, primary_source_type)
+    if not rendered_comments:
+        return body
+    parts = [body] if body else []
+    parts.extend(["--- Top Comments ---", rendered_comments])
+    return "\n\n".join(parts)
 
 
 def select_content(

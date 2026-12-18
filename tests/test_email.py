@@ -384,6 +384,43 @@ def test_check_subscriptions_matches_decoded_subject(
         operation.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("subscribe_keyword", "unsubscribe_keyword"),
+    [("订阅", "退订"), ("订阅", "UNSUBSCRIBE"), ("SUBSCRIBE", "ABBESTÄLLEN")],
+)
+def test_check_subscriptions_searches_non_ascii_keywords_as_utf8(
+    monkeypatch: pytest.MonkeyPatch, subscribe_keyword: str, unsubscribe_keyword: str
+) -> None:
+    monkeypatch.setenv("EMAIL_PASSWORD", "secret")
+    mail = Mock(spec=imaplib.IMAP4_SSL)
+    mail.literal = None
+    searched: list[str] = []
+
+    def search(charset: str | None, *criteria: str) -> tuple[str, list[bytes]]:
+        # Like imaplib: arguments are ASCII-encoded, a pending literal is consumed.
+        " ".join(criteria).encode("ascii")
+        literal, mail.literal = mail.literal, None
+        if literal is None:
+            assert charset is None
+            searched.append(criteria[0].split('"')[1])
+        else:
+            assert charset == "UTF-8"
+            assert criteria == ("UNSEEN", "SUBJECT")
+            searched.append(literal.decode("utf-8"))
+        return "OK", [b""]
+
+    mail.select.return_value = ("OK", [b"1"])
+    mail.search.side_effect = search
+    monkeypatch.setattr("src.services.email.imaplib.IMAP4_SSL", Mock(return_value=mail))
+    config = _email_config()
+    config.subscribe_keyword = subscribe_keyword
+    config.unsubscribe_keyword = unsubscribe_keyword
+
+    EmailManager(config).check_subscriptions(Mock(spec=StorageManager))
+
+    assert searched == [subscribe_keyword, unsubscribe_keyword]
+
+
 def test_check_subscriptions_logs_out_when_search_fails(monkeypatch):
     class FailingSearchIMAP:
         instances = []

@@ -12,7 +12,8 @@ from dateutil.parser import isoparse
 import httpx
 
 from .base import BaseScraper, FetchResult
-from ..models import ContentItem, SourceType, TwitterConfig
+from ..models import Comment, ContentItem, SourceType, TwitterConfig
+from ..processing.content import comment_identity
 
 logger = logging.getLogger(__name__)
 
@@ -161,8 +162,8 @@ class TwitterScraper(BaseScraper):
         except Exception as exc:
             raise RuntimeError("Failed to fetch Apify dataset") from exc
 
-    async def fetch_replies_for_item(self, item: ContentItem) -> List[str]:
-        """Fetch reply texts for one tweet using scweet search mode."""
+    async def fetch_replies_for_item(self, item: ContentItem) -> List[Comment]:
+        """Fetch reply comments for one tweet using scweet search mode."""
         if not self.config.fetch_reply_text:
             return []
 
@@ -194,10 +195,10 @@ class TwitterScraper(BaseScraper):
             return []
 
         rows = await self._fetch_dataset(token, dataset_id)
-        return self._extract_reply_lines(item, rows, max_replies)
+        return self._extract_reply_comments(item, rows, max_replies)
 
-    def _extract_reply_lines(self, item: ContentItem, rows: list, max_replies: int) -> List[str]:
-        """Convert scweet rows into compact reply lines."""
+    def _extract_reply_comments(self, item: ContentItem, rows: list, max_replies: int) -> List[Comment]:
+        """Convert scweet rows into ranked, typed reply comments."""
         min_likes = max(self.config.reply_min_likes, 0)
         tweet_id = str(item.metadata.get("tweet_id") or "")
         own_author = (item.metadata.get("screen_name") or item.author or "").lstrip("@")
@@ -220,6 +221,7 @@ class TwitterScraper(BaseScraper):
                 or user.get("username")
                 or "unknown"
             )
+            handle = str(handle).lstrip("@") or "unknown"
             if handle and own_author and handle.lstrip("@").lower() == own_author.lower():
                 continue
 
@@ -232,33 +234,36 @@ class TwitterScraper(BaseScraper):
             if likes < min_likes:
                 continue
 
-            score = likes * 2 + replies
-            line = f"[@{handle} | ❤️ {likes} | 💬 {replies}] {text[:280]}"
-            candidates.append((score, line))
+            rank = likes * 2 + replies
+            comment = Comment(
+                text=text[:280],
+                author=handle,
+                score=likes,
+                replies=replies,
+                source_type=SourceType.TWITTER,
+            )
+            candidates.append((rank, comment))
 
         candidates.sort(key=lambda x: x[0], reverse=True)
-        return [line for _, line in candidates[:max_replies]]
+        return [comment for _, comment in candidates[:max_replies]]
 
     @staticmethod
-    def append_discussion_content(item: ContentItem, reply_lines: List[str]) -> bool:
-        """Append reply lines under Top Comments marker."""
-        if not reply_lines:
+    def append_discussion_content(item: ContentItem, replies: List[Comment]) -> bool:
+        """Append new replies to the item's typed comments."""
+        if not replies:
             return False
 
-        existing = item.content or ""
-        marker = "--- Top Comments ---"
-        block = "\n".join(reply_lines)
-
-        if marker in existing:
-            if block in existing:
-                return False
-            item.content = existing + "\n" + block
-            return True
-
-        if existing:
-            item.content = existing + f"\n\n{marker}\n" + block
-        else:
-            item.content = f"{marker}\n" + block
+        seen = {comment_identity(comment) for comment in item.comments}
+        added: List[Comment] = []
+        for reply in replies:
+            identity = comment_identity(reply)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            added.append(reply)
+        if not added:
+            return False
+        item.comments.extend(added)
         return True
 
     def _parse_item(self, item: dict, since: datetime) -> Optional[ContentItem]:

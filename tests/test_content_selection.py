@@ -1,11 +1,4 @@
-from src.processing.content import select_content, split_content
-
-
-def test_split_content_separates_appended_comments() -> None:
-    parts = split_content("Article body\n\n--- Top Comments ---\n\nUseful reply")
-
-    assert parts.main == "Article body"
-    assert parts.comments == "Useful reply"
+from src.processing.content import select_content
 
 
 def test_prefix_sampling_preserves_existing_behavior() -> None:

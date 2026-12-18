@@ -6,7 +6,13 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from src.models import RedditConfig, RedditSubredditConfig, RedditUserConfig
+from src.models import (
+    Comment,
+    RedditConfig,
+    RedditSubredditConfig,
+    RedditUserConfig,
+    SourceType,
+)
 from src.scrapers.reddit import REDDIT_HEADERS, RedditScraper, _retry_after_seconds
 
 
@@ -210,7 +216,8 @@ def test_reddit_comment_403_degrades_to_post_without_comments():
 
     assert len(items) == 1
     assert items[0].title == "Test post"
-    assert "Top Comments" not in (items[0].content or "")
+    assert items[0].content == "post body"
+    assert items[0].comments == []
 
 
 def test_reddit_listing_uses_old_reddit_first():
@@ -337,9 +344,79 @@ def test_reddit_comments_use_old_reddit_first():
         "old.reddit.com",
     ]
     assert len(items) == 1
-    content = items[0].content or ""
-    assert "[alice (10 pts)]: first old comment" in content
-    assert "[bob (2 pts)]: second old comment" in content
+    assert items[0].content == "old body"
+    assert "Top Comments" not in (items[0].content or "")
+    assert items[0].comments == [
+        Comment(
+            text="first old comment",
+            author="alice",
+            score=10,
+            source_type=SourceType.REDDIT,
+        ),
+        Comment(
+            text="second old comment",
+            author="bob",
+            score=2,
+            source_type=SourceType.REDDIT,
+        ),
+    ]
+
+
+def test_reddit_post_truncates_body_and_comments_without_mixing_them():
+    scraper = RedditScraper(_make_config(fetch_comments=0), AsyncMock())
+    post = {
+        "id": "long1",
+        "title": "Long post",
+        "is_self": True,
+        "subreddit": "LocalLLaMA",
+        "permalink": "/r/LocalLLaMA/comments/long1/long_post/",
+        "author": "op",
+        "created_utc": datetime.now(timezone.utc).timestamp(),
+        "score": 42,
+        "selftext": "a" * 1600,
+    }
+
+    item = scraper._parse_post(
+        post,
+        [{"author": "alice", "body": "b" * 510, "score": 7}],
+        "subreddit",
+        profile="tech-news",
+    )
+
+    assert item is not None
+    assert len(item.content or "") == 1500
+    assert (item.content or "").endswith("...")
+    assert item.comments == [
+        Comment(
+            text="b" * 497 + "...",
+            author="alice",
+            score=7,
+            source_type=SourceType.REDDIT,
+        )
+    ]
+    assert "b" * 10 not in (item.content or "")
+
+
+def test_reddit_post_without_selftext_or_comments_uses_none_and_empty_list():
+    scraper = RedditScraper(_make_config(fetch_comments=0), AsyncMock())
+    post = {
+        "id": "link1",
+        "title": "A link post",
+        "is_self": False,
+        "subreddit": "LocalLLaMA",
+        "permalink": "/r/LocalLLaMA/comments/link1/a_link_post/",
+        "author": "op",
+        "created_utc": datetime.now(timezone.utc).timestamp(),
+        "score": 42,
+        "url": "https://example.com/article",
+        "selftext": "",
+    }
+
+    item = scraper._parse_post(post, [], "subreddit", profile="tech-news")
+
+    assert item is not None
+    assert item.content is None
+    assert item.comments == []
 
 
 def test_reddit_subreddits_are_fetched_sequentially():
@@ -421,16 +498,22 @@ def test_rss_fallback_fetches_comments_best_effort(mode):
     assert result.status == "success"
     assert len(result.items) == 1
     item = result.items[0]
-    assert item.content.startswith("RSS body")
+    assert item.content == "RSS body"
     assert item.metadata["score"] is None
     assert item.metadata["num_comments"] is None
     assert item.metadata["fallback"] == "rss"
     if mode in {"html", "json"}:
-        assert "--- Top Comments ---" in item.content
-        assert "[alice (10 pts)]" in item.content
-        assert "bob" not in item.content
+        expected_text = "first old comment" if mode == "html" else "top comment"
+        assert item.comments == [
+            Comment(
+                text=expected_text,
+                author="alice",
+                score=10,
+                source_type=SourceType.REDDIT,
+            )
+        ]
     else:
-        assert item.content == "RSS body"
+        assert item.comments == []
     comment_requests = [r for r in requests if "/comments/" in r.url.path]
     assert len(comment_requests) == (0 if mode == "disabled" else 1 if mode == "html" else 2)
 
@@ -513,3 +596,68 @@ def test_rss_fallback_passes_time_filter(sort, expected):
     asyncio.run(run())
 
     assert requests[0].url.params.get("t") == expected
+
+
+def test_old_reddit_crosspost_relative_url_keeps_the_listing():
+    timestamp_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    html = _old_listing_html() + f"""
+    <div class="thing link" data-fullname="t3_cross1"
+         data-subreddit="LocalLLaMA" data-author="crossposter"
+         data-score="42" data-timestamp="{timestamp_ms}"
+         data-url="/r/MachineLearning/comments/orig99/original_post/"
+         data-permalink="/r/LocalLLaMA/comments/cross1/original_post/">
+      <a class="title" href="/r/MachineLearning/comments/orig99/original_post/">Crosspost</a>
+    </div>
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=html)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            config = _make_config(fetch_comments=0)
+            config.subreddits[0].fetch_limit = 2
+            scraper = RedditScraper(config, client)
+            return await scraper.fetch(datetime.now(timezone.utc) - timedelta(hours=1))
+
+    result = asyncio.run(run())
+
+    assert result.failures == {}
+    assert [(item.title, str(item.url)) for item in result.items] == [
+        (
+            "Old HTML post",
+            "https://www.reddit.com/r/LocalLLaMA/comments/old123/test_post/",
+        ),
+        (
+            "Crosspost",
+            "https://www.reddit.com/r/MachineLearning/comments/orig99/original_post/",
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (
+            "/r/MachineLearning/comments/orig99/original_post/",
+            "https://www.reddit.com/r/MachineLearning/comments/orig99/original_post/",
+        ),
+        ("https://example.com/article?x=1", "https://example.com/article?x=1"),
+    ],
+)
+def test_reddit_json_link_post_url_is_absolute(url, expected):
+    payload = _listing_payload()
+    payload["data"]["children"][0]["data"].update(is_self=False, url=url)
+    config = RedditConfig(
+        enabled=True,
+        subreddits=[],
+        users=[RedditUserConfig(username="tester")],
+        fetch_comments=0,
+    )
+    scraper = RedditScraper(config, AsyncMock())
+    scraper._reddit_get = AsyncMock(return_value=payload)
+
+    result = asyncio.run(scraper.fetch(datetime.now(timezone.utc) - timedelta(hours=1)))
+
+    assert result.failures == {}
+    assert [str(item.url) for item in result.items] == [expected]

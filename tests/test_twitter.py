@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from src.models import TwitterConfig
+from src.models import Comment, SourceType, TwitterConfig
 from src.scrapers.twitter import TwitterScraper
 from src.scrapers.twitter_playwright import TwitterPlaywrightScraper
 
@@ -541,8 +541,8 @@ def test_fetch_replies_disabled_by_default():
     assert cfg.fetch_reply_text is False
 
 
-def test_fetch_replies_appends_top_comments(monkeypatch):
-    """When fetch_reply_text=True, reply lines are appended under Top Comments."""
+def test_fetch_replies_returns_typed_comments(monkeypatch):
+    """When fetch_reply_text=True, replies come back as typed comments."""
     monkeypatch.setenv("APIFY_TOKEN", "test_token")
 
     replies = [
@@ -588,20 +588,38 @@ def test_fetch_replies_appends_top_comments(monkeypatch):
         metadata={"tweet_id": "42", "conversation_id": "42"},
     )
 
-    reply_lines = asyncio.run(scraper.fetch_replies_for_item(item))
+    comments = asyncio.run(scraper.fetch_replies_for_item(item))
     asyncio.run(client.aclose())
 
     # min_likes=1 filters out dave (0 likes); max 3 returned sorted by score
-    assert len(reply_lines) == 3
-    # alice (20 likes) should be first
-    assert "alice" in reply_lines[0]
-    assert "Interesting take!" in reply_lines[0]
-    # dave (0 likes) filtered out
-    assert not any("dave" in l for l in reply_lines)
+    assert comments == [
+        Comment(
+            text="Interesting take!",
+            author="alice",
+            score=20,
+            replies=0,
+            source_type=SourceType.TWITTER,
+        ),
+        Comment(
+            text="Great point!",
+            author="carol",
+            score=15,
+            replies=0,
+            source_type=SourceType.TWITTER,
+        ),
+        Comment(
+            text="I disagree because...",
+            author="bob",
+            score=5,
+            replies=0,
+            source_type=SourceType.TWITTER,
+        ),
+    ]
+    assert item.comments == []
 
 
-def test_append_discussion_content_adds_marker():
-    from src.models import ContentItem, SourceType
+def test_append_discussion_content_appends_to_comments_without_touching_body():
+    from src.models import ContentItem
 
     item = ContentItem(
         id="twitter:tweet:1",
@@ -613,14 +631,21 @@ def test_append_discussion_content_adds_marker():
         published_at=datetime.now(timezone.utc),
         metadata={},
     )
-    changed = TwitterScraper.append_discussion_content(item, ["[@alice | ❤️ 5 | 💬 1] reply text"])
+    reply = Comment(
+        text="reply text",
+        author="alice",
+        score=5,
+        replies=1,
+        source_type=SourceType.TWITTER,
+    )
+    changed = TwitterScraper.append_discussion_content(item, [reply])
     assert changed is True
-    assert "--- Top Comments ---" in item.content
-    assert "alice" in item.content
+    assert item.content == "original text"
+    assert item.comments == [reply]
 
 
 def test_append_discussion_content_empty_lines_no_change():
-    from src.models import ContentItem, SourceType
+    from src.models import ContentItem
 
     item = ContentItem(
         id="twitter:tweet:2",
@@ -635,6 +660,82 @@ def test_append_discussion_content_empty_lines_no_change():
     changed = TwitterScraper.append_discussion_content(item, [])
     assert changed is False
     assert item.content == "original"
+    assert item.comments == []
+
+
+def test_append_discussion_content_deduplicates_by_source_author_and_text():
+    from src.models import ContentItem
+
+    existing = Comment(
+        text="reply text",
+        author="alice",
+        score=5,
+        replies=1,
+        source_type=SourceType.TWITTER,
+    )
+    same_identity_different_counts = Comment(
+        text="reply text",
+        author="alice",
+        score=99,
+        replies=7,
+        source_type=SourceType.TWITTER,
+    )
+    same_text_from_other_source = Comment(
+        text="reply text",
+        author="alice",
+        score=5,
+        replies=0,
+        source_type=SourceType.REDDIT,
+    )
+    new_reply = Comment(
+        text="another reply",
+        author="bob",
+        score=1,
+        replies=0,
+        source_type=SourceType.TWITTER,
+    )
+    item = ContentItem(
+        id="twitter:tweet:3",
+        source_type=SourceType.TWITTER,
+        title="test",
+        url="https://twitter.com/x/status/3",
+        content="original",
+        author="x",
+        published_at=datetime.now(timezone.utc),
+        comments=[existing],
+    )
+
+    changed = TwitterScraper.append_discussion_content(
+        item,
+        [same_identity_different_counts, same_text_from_other_source, new_reply],
+    )
+
+    assert changed is True
+    assert item.comments == [existing, same_text_from_other_source, new_reply]
+    assert TwitterScraper.append_discussion_content(item, [same_identity_different_counts]) is False
+    assert len(item.comments) == 3
+
+
+def test_reply_text_is_truncated_to_280_characters():
+    scraper = TwitterScraper(_make_config(), None)
+    item = scraper._parse_item(_tweet("42"), datetime.now(timezone.utc) - timedelta(days=1))
+    assert item is not None
+
+    comments = scraper._extract_reply_comments(
+        item,
+        [_reply_row("long", "alice", text="x" * 300, likes=3)],
+        3,
+    )
+
+    assert comments == [
+        Comment(
+            text="x" * 280,
+            author="alice",
+            score=3,
+            replies=0,
+            source_type=SourceType.TWITTER,
+        )
+    ]
 
 
 def test_fetch_replies_no_conversation_id_returns_empty(monkeypatch):
@@ -751,11 +852,13 @@ def test_self_replies_use_account_handle_not_display_name():
     raw = _tweet("original", screen_name="karpathy")
     raw["user"]["name"] = "Andrej Karpathy"
     item = scraper._parse_item(raw, datetime.now(timezone.utc) - timedelta(days=1))
-    lines = scraper._extract_reply_lines(item, [
+    comments = scraper._extract_reply_comments(item, [
         _reply_row("self", handle="KARPATHY", text="Author follow-up", likes=100),
         _reply_row("other", handle="alice", text="Independent discussion", likes=10),
     ], 3)
     assert item.author == "Andrej Karpathy"
-    assert len(lines) == 1
-    assert "alice" in lines[0]
-    assert "Author follow-up" not in lines[0]
+    assert len(comments) == 1
+    assert comments[0].author == "alice"
+    assert comments[0].text == "Independent discussion"
+    assert comments[0].source_type is SourceType.TWITTER
+    assert "Author follow-up" not in comments[0].text
