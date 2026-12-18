@@ -2,6 +2,8 @@
 
 import asyncio
 import json
+from contextlib import asynccontextmanager
+from functools import partial
 from unittest.mock import patch
 
 import httpx
@@ -14,12 +16,28 @@ from src.models import AIConfig, AIProvider
 from src.setup import wizard
 
 
-@pytest.mark.parametrize("region", [
-    "api.minimax.io", "api.minimax.cn", "api.minimaxi.com", "proxy.example",
+@asynccontextmanager
+async def _mock_http(handler):
+    # Only inject transport. Horizon must supply the actual URL and SDK options.
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with patch.multiple(
+            "src.ai.client",
+            AsyncAnthropic=partial(AsyncAnthropic, http_client=client),
+            AsyncOpenAI=partial(AsyncOpenAI, http_client=client),
+        ):
+            yield
+
+
+@pytest.mark.parametrize("region,protocol,model,chained", [
+    ("api.minimax.io", "v1", None, False),
+    ("api.minimax.cn", "v1", "MiniMax-M3", True),
+    ("api.minimaxi.com", "v1", "MiniMax-M2.7", False),
+    ("proxy.example", "v1", "custom-model", True),
+    ("api.minimax.io", "anthropic", "MiniMax-M2.7", True),
+    ("api.minimax.cn", "anthropic", "custom-model", False),
+    ("api.minimaxi.com", "anthropic", None, True),
+    ("proxy.example", "anthropic", "MiniMax-M3", False),
 ])
-@pytest.mark.parametrize("protocol", ["v1", "anthropic"])
-@pytest.mark.parametrize("model", [None, "MiniMax-M3", "MiniMax-M2.7", "custom-model"])
-@pytest.mark.parametrize("chained", [False, True])
 def test_setup_and_saved_models_reach_http(monkeypatch, region, protocol, model, chained):
     monkeypatch.setenv("MINIMAX_API_KEY", "test-key")
     monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
@@ -69,12 +87,9 @@ def test_setup_and_saved_models_reach_http(monkeypatch, region, protocol, model,
         return httpx.Response(200, json=response)
 
     async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as transport:
-            sdk_type = AsyncAnthropic if protocol == "anthropic" else AsyncOpenAI
-            sdk = sdk_type(api_key="test-key", base_url=base_url, http_client=transport)
-            with patch(f"src.ai.client.{sdk_type.__name__}", return_value=sdk):
-                client = create_ai_client(config)
-                assert await client.complete("system", "hello") == '{"ok":true}'
+        async with _mock_http(handler):
+            client = create_ai_client(config)
+            assert await client.complete("system", "hello") == '{"ok":true}'
 
     asyncio.run(run())
     assert len(requests) == 1
@@ -123,15 +138,12 @@ def test_existing_image_content_passthrough(monkeypatch, protocol):
         return httpx.Response(200, json=response)
 
     async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as transport:
-            sdk_type = AsyncAnthropic if protocol == "anthropic" else AsyncOpenAI
-            sdk = sdk_type(api_key="test-key", base_url=base_url, http_client=transport)
-            with patch(f"src.ai.client.{sdk_type.__name__}", return_value=sdk):
-                client = create_ai_client(AIConfig(
-                    provider="minimax", model="MiniMax-M3.1-Flash",
-                    api_key_env="MINIMAX_API_KEY", base_url=base_url,
-                ))
-                assert await client.complete("system", content) == "ok"
+        async with _mock_http(handler):
+            client = create_ai_client(AIConfig(
+                provider="minimax", model="MiniMax-M3.1-Flash",
+                api_key_env="MINIMAX_API_KEY", base_url=base_url,
+            ))
+            assert await client.complete("system", content) == "ok"
 
     asyncio.run(run())
     assert requests[0]["messages"][-1]["content"] == content
@@ -162,12 +174,9 @@ def test_fallback_uses_flash_without_changing_primary_provider(monkeypatch):
             raise RuntimeError("503 service unavailable")
 
     async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as transport:
-            sdk = AsyncOpenAI(api_key="test-key", base_url="https://api.minimax.io/v1",
-                              http_client=transport)
-            with patch("src.ai.client.AsyncOpenAI", return_value=sdk):
-                client._client_cache[0] = UnavailablePrimary()
-                assert await client.complete("system", "hello") == "ok"
+        async with _mock_http(handler):
+            client._client_cache[0] = UnavailablePrimary()
+            assert await client.complete("system", "hello") == "ok"
 
     asyncio.run(run())
     assert str(requests[0].url) == "https://api.minimax.io/v1/chat/completions"

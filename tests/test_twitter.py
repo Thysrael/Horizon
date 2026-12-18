@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import httpx
+import pytest
 
 from src.models import Comment, SourceType, TwitterConfig
 from src.scrapers.twitter import TwitterScraper
@@ -77,41 +78,34 @@ def _status_resp(status="SUCCEEDED"):
 # Existing fetch tests
 # ---------------------------------------------------------------------------
 
-def test_disabled_returns_empty():
-    transport = httpx.MockTransport(lambda r: httpx.Response(200, json=[]))
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(enabled=False), client).fetch(
-            datetime.now(timezone.utc)
-        )
-    ).items
-    asyncio.run(client.aclose())
-    assert result == []
+def _fetch(config, handler, since=None):
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await TwitterScraper(config, client).fetch(
+                since or datetime.now(timezone.utc) - timedelta(hours=1)
+            )
+
+    return asyncio.run(run())
 
 
-def test_no_users_returns_empty():
-    transport = httpx.MockTransport(lambda r: httpx.Response(200, json=[]))
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(users=[], keywords=[]), client).fetch(
-            datetime.now(timezone.utc)
-        )
-    ).items
-    asyncio.run(client.aclose())
-    assert result == []
+def _no_request(request):
+    pytest.fail(f"Unexpected Apify request: {request.url.path}")
 
 
-def test_missing_token_returns_empty(monkeypatch):
+@pytest.mark.parametrize("options", [{"enabled": False}, {"users": [], "keywords": []}])
+def test_inactive_sources_skip_apify(monkeypatch, options):
+    monkeypatch.setenv("APIFY_TOKEN", "test_token")
+    result = _fetch(_make_config(**options), _no_request)
+    assert result.status == "empty"
+    assert result.successful == 0
+
+
+@pytest.mark.parametrize("options", [{}, {"users": [], "keywords": ["AI"]}])
+def test_missing_token_reports_credentials_failure(monkeypatch, options):
     monkeypatch.delenv("APIFY_TOKEN", raising=False)
-    transport = httpx.MockTransport(lambda r: httpx.Response(200, json=[]))
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(), client).fetch(datetime.now(timezone.utc))
-    )
-    asyncio.run(client.aclose())
-    assert result.items == []
+    result = _fetch(_make_config(**options), _no_request)
     assert result.status == "failure"
-    assert "credentials" in result.failures
+    assert set(result.failures) == {"credentials"}
 
 
 def test_successful_fetch_returns_items(monkeypatch):
@@ -128,12 +122,7 @@ def test_successful_fetch_returns_items(monkeypatch):
             return httpx.Response(200, json=tweets)
         raise AssertionError(f"Unexpected: {request.url}")
 
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(profile="twitter-profile"), client).fetch(since)
-    ).items
-    asyncio.run(client.aclose())
+    result = _fetch(_make_config(profile="twitter-profile"), handler, since).items
 
     assert len(result) == 2
     assert result[0].source_type.value == "twitter"
@@ -201,47 +190,41 @@ def test_filters_old_tweets(monkeypatch):
             return httpx.Response(200, json=[_tweet("1", created_at=old)])
         raise AssertionError(f"Unexpected: {request.url}")
 
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(TwitterScraper(_make_config(), client).fetch(since)).items
-    asyncio.run(client.aclose())
-    assert result == []
+    result = _fetch(_make_config(), handler, since)
+    assert result.status == "empty"
+    assert result.successful == 1
 
 
-def test_run_failure_returns_empty(monkeypatch):
+@pytest.mark.parametrize("options,source,status", [
+    ({}, "profiles", "FAILED"),
+    ({"users": [], "keywords": ["AI"]}, "search:AI", "TIMED-OUT"),
+])
+def test_failed_run_reports_source_without_fetching_dataset(monkeypatch, options, source, status):
     monkeypatch.setenv("APIFY_TOKEN", "test_token")
+    calls = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.method)
         if "/runs" in request.url.path and request.method == "POST":
             return httpx.Response(200, json=_run_resp())
         if "/actor-runs/" in request.url.path:
-            return httpx.Response(200, json=_status_resp("FAILED"))
-        raise AssertionError(f"Unexpected: {request.url}")
+            return httpx.Response(200, json=_status_resp(status))
+        pytest.fail(f"Unexpected request: {request.url.path}")
 
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(), client).fetch(
-            datetime.now(timezone.utc) - timedelta(hours=1)
-        )
-    )
-    asyncio.run(client.aclose())
-    assert result.items == []
+    result = _fetch(_make_config(**options), handler)
+    assert calls == ["POST", "GET"]
     assert result.status == "failure"
+    assert "failed or timed out" in result.failures[source]
 
 
-def test_start_run_http_error_returns_empty(monkeypatch):
+@pytest.mark.parametrize("options,source", [
+    ({}, "profiles"), ({"users": [], "keywords": ["AI"]}, "search:AI"),
+])
+def test_start_run_http_error_reports_source(monkeypatch, options, source):
     monkeypatch.setenv("APIFY_TOKEN", "test_token")
-    transport = httpx.MockTransport(lambda r: httpx.Response(500, text="error"))
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(), client).fetch(
-            datetime.now(timezone.utc) - timedelta(hours=1)
-        )
-    )
-    asyncio.run(client.aclose())
-    assert result.items == []
+    result = _fetch(_make_config(**options), lambda r: httpx.Response(500, text="error"))
     assert result.status == "failure"
+    assert "Failed to start" in result.failures[source]
 
 
 def test_no_results_item_skipped(monkeypatch):
@@ -334,12 +317,7 @@ def test_keywords_only_fetch_returns_items(monkeypatch):
             return httpx.Response(200, json=tweets)
         raise AssertionError(f"Unexpected: {request.url}")
 
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(users=[], keywords=["LLM"]), client).fetch(since)
-    ).items
-    asyncio.run(client.aclose())
+    result = _fetch(_make_config(users=[], keywords=["LLM"]), handler, since).items
 
     assert len(result) == 1
     assert result[0].id == "twitter:tweet:k1"
@@ -348,52 +326,6 @@ def test_keywords_only_fetch_returns_items(monkeypatch):
     assert posted["payload"]["search_query"] == "LLM"
     assert posted["payload"]["search_sort"] == "Latest"
     assert posted["payload"]["max_items"] == 100
-
-
-def test_missing_token_with_keywords_returns_empty(monkeypatch):
-    monkeypatch.delenv("APIFY_TOKEN", raising=False)
-    transport = httpx.MockTransport(lambda r: httpx.Response(200, json=[]))
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(users=[], keywords=["AI"]), client).fetch(
-            datetime.now(timezone.utc)
-        )
-    ).items
-    asyncio.run(client.aclose())
-    assert result == []
-
-
-def test_empty_users_and_keywords_returns_empty():
-    transport = httpx.MockTransport(lambda r: httpx.Response(200, json=[]))
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(users=[], keywords=[]), client).fetch(
-            datetime.now(timezone.utc)
-        )
-    ).items
-    asyncio.run(client.aclose())
-    assert result == []
-
-
-def test_keyword_run_timed_out_returns_empty(monkeypatch):
-    monkeypatch.setenv("APIFY_TOKEN", "test_token")
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if "/runs" in request.url.path and request.method == "POST":
-            return httpx.Response(200, json=_run_resp())
-        if "/actor-runs/" in request.url.path:
-            return httpx.Response(200, json=_status_resp("TIMED-OUT"))
-        raise AssertionError(f"Unexpected: {request.url}")
-
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(users=[], keywords=["AI"]), client).fetch(
-            datetime.now(timezone.utc) - timedelta(hours=1)
-        )
-    ).items
-    asyncio.run(client.aclose())
-    assert result == []
 
 
 def test_keyword_failure_does_not_drop_user_tweets(monkeypatch):
@@ -417,14 +349,7 @@ def test_keyword_failure_does_not_drop_user_tweets(monkeypatch):
             raise AssertionError("failed keyword run should not fetch dataset")
         raise AssertionError(f"Unexpected: {request.url}")
 
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(
-            _make_config(users=["karpathy"], keywords=["AI"]), client
-        ).fetch(since)
-    )
-    asyncio.run(client.aclose())
+    result = _fetch(_make_config(users=["karpathy"], keywords=["AI"]), handler, since)
 
     assert len(result.items) == 1
     assert result.items[0].id == "twitter:tweet:u1"
@@ -445,28 +370,9 @@ def test_keyword_no_results_returns_empty(monkeypatch):
             return httpx.Response(200, json=[{"noResults": True}])
         raise AssertionError(f"Unexpected: {request.url}")
 
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(users=[], keywords=["nobody-uses-this"]), client).fetch(
-            since
-        )
-    ).items
-    asyncio.run(client.aclose())
-    assert result == []
-
-
-def test_keyword_start_run_http_error_returns_empty(monkeypatch):
-    monkeypatch.setenv("APIFY_TOKEN", "test_token")
-    transport = httpx.MockTransport(lambda r: httpx.Response(500, text="error"))
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(_make_config(users=[], keywords=["AI"]), client).fetch(
-            datetime.now(timezone.utc) - timedelta(hours=1)
-        )
-    ).items
-    asyncio.run(client.aclose())
-    assert result == []
+    result = _fetch(_make_config(users=[], keywords=["nobody-uses-this"]), handler, since)
+    assert result.status == "empty"
+    assert result.successful == 1
 
 
 def test_users_and_keywords_dedupe_by_id(monkeypatch):

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from typing import Dict
-
+import pytest
 from pydantic import TypeAdapter
 
 from src.extractors import (
@@ -20,65 +19,32 @@ from src.models import (
 )
 
 
-def test_default_trafilatura_registered():
-    registry = ExtractorRegistry({})
-    assert isinstance(registry.get("trafilatura"), TrafilaturaExtractor)
+@pytest.mark.parametrize("name,extractor_type,config_type", [
+    ("trafilatura", TrafilaturaExtractor, TrafilaturaExtractorConfig),
+    ("firecrawl", FirecrawlExtractor, FirecrawlExtractorConfig),
+    ("outcrawl", OutcrawlExtractor, OutcrawlExtractorConfig),
+    ("specstream", SpecStreamExtractor, SpecStreamExtractorConfig),
+])
+def test_default_registration(name, extractor_type, config_type):
+    extractor = ExtractorRegistry({}).get(name)
+    assert isinstance(extractor, extractor_type)
+    assert extractor._config == config_type()
 
 
-def test_default_trafilatura_uses_default_config():
-    registry = ExtractorRegistry({})
-    extractor = registry.get("trafilatura")
-    assert extractor._config == TrafilaturaExtractorConfig()
-
-
-def test_default_firecrawl_registered():
-    registry = ExtractorRegistry({})
-    extractor = registry.get("firecrawl")
-    assert isinstance(extractor, FirecrawlExtractor)
-    assert extractor._config == FirecrawlExtractorConfig()
-
-
-def test_firecrawl_config_parsed_from_json():
-    extractors = TypeAdapter(Dict[str, ExtractorConfig]).validate_python(
-        {"fc": {"type": "firecrawl", "api_key_env": "MY_KEY"}}
+@pytest.mark.parametrize("kind,extractor_type,options,main_only", [
+    ("firecrawl", FirecrawlExtractor, {}, True),
+    ("outcrawl", OutcrawlExtractor, {"only_main_content": False}, False),
+    ("specstream", SpecStreamExtractor, {}, None),
+])
+def test_named_extractor_from_config(kind, extractor_type, options, main_only):
+    extractors = TypeAdapter(dict[str, ExtractorConfig]).validate_python(
+        {"custom": {"type": kind, "api_key_env": "MY_KEY", **options}}
     )
-    named = ExtractorRegistry(extractors).get("fc")
-    assert isinstance(named, FirecrawlExtractor)
+    named = ExtractorRegistry(extractors).get("custom")
+    assert isinstance(named, extractor_type)
     assert named._config.api_key_env == "MY_KEY"
-    assert named._config.only_main_content is True
-
-
-def test_default_outcrawl_registered():
-    registry = ExtractorRegistry({})
-    extractor = registry.get("outcrawl")
-    assert isinstance(extractor, OutcrawlExtractor)
-    assert extractor._config == OutcrawlExtractorConfig()
-
-
-def test_outcrawl_config_parsed_from_json():
-    extractors = TypeAdapter(Dict[str, ExtractorConfig]).validate_python(
-        {"oc": {"type": "outcrawl", "api_key_env": "MY_KEY", "only_main_content": False}}
-    )
-    named = ExtractorRegistry(extractors).get("oc")
-    assert isinstance(named, OutcrawlExtractor)
-    assert named._config.api_key_env == "MY_KEY"
-    assert named._config.only_main_content is False
-
-
-def test_default_specstream_registered():
-    registry = ExtractorRegistry({})
-    extractor = registry.get("specstream")
-    assert isinstance(extractor, SpecStreamExtractor)
-    assert extractor._config == SpecStreamExtractorConfig()
-
-
-def test_specstream_config_parsed_from_json():
-    extractors = TypeAdapter(Dict[str, ExtractorConfig]).validate_python(
-        {"ss": {"type": "specstream", "api_key_env": "MY_KEY"}}
-    )
-    named = ExtractorRegistry(extractors).get("ss")
-    assert isinstance(named, SpecStreamExtractor)
-    assert named._config.api_key_env == "MY_KEY"
+    if main_only is not None:
+        assert named._config.only_main_content is main_only
 
 
 def test_unknown_name_returns_none():

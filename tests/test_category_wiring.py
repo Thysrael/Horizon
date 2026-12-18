@@ -4,12 +4,14 @@ import asyncio
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 from bs4 import BeautifulSoup
 
 from src.models import (
     GitHubSourceConfig,
     HackerNewsConfig,
+    RedditConfig,
     RedditSubredditConfig,
     RedditUserConfig,
     TelegramChannelConfig,
@@ -26,13 +28,18 @@ _SINCE = datetime(2020, 1, 1, tzinfo=timezone.utc)
 _NOW = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)
 
 
-# ---------------------------------------------------------------------------
-# HackerNews
-# ---------------------------------------------------------------------------
+@pytest.fixture(params=[{}, {"category": "tech", "profile": "tech-news"}], ids=["unset", "configured"])
+def route(request):
+    return request.param
 
 
-def test_hackernews_category_in_metadata():
-    cfg = HackerNewsConfig(category="tech", profile="hn-profile")
+def assert_route(item, route):
+    assert item.metadata["category"] == route.get("category")
+    assert item.profile == route.get("profile")
+
+
+def test_hackernews_category_in_metadata(route):
+    cfg = HackerNewsConfig(**route)
     scraper = HackerNewsScraper(cfg, AsyncMock())
     story = {
         "id": 1,
@@ -44,26 +51,7 @@ def test_hackernews_category_in_metadata():
         "type": "story",
         "descendants": 10,
     }
-    item = scraper._parse_story(story, [])
-    assert item.metadata["category"] == "tech"
-    assert item.profile == "hn-profile"
-
-
-def test_hackernews_category_none_when_unset():
-    cfg = HackerNewsConfig()
-    scraper = HackerNewsScraper(cfg, AsyncMock())
-    story = {
-        "id": 2,
-        "title": "Another story",
-        "url": "https://example.com/2",
-        "by": "user",
-        "time": int(_NOW.timestamp()),
-        "score": 150,
-        "type": "story",
-        "descendants": 0,
-    }
-    item = scraper._parse_story(story, [])
-    assert item.metadata["category"] is None
+    assert_route(scraper._parse_story(story, []), route)
 
 
 # ---------------------------------------------------------------------------
@@ -82,23 +70,10 @@ def _github_event(event_type: str = "PushEvent") -> dict:
     }
 
 
-def test_github_parse_event_category_in_metadata():
-    source = GitHubSourceConfig(
-        type="user_events", username="alice", category="oss", profile="github-profile"
-    )
+def test_github_parse_event_category_in_metadata(route):
+    source = GitHubSourceConfig(type="user_events", username="alice", **route)
     scraper = GitHubScraper([source], AsyncMock())
-    item = scraper._parse_event(_github_event(), source)
-    assert item is not None
-    assert item.metadata["category"] == "oss"
-    assert item.profile == "github-profile"
-
-
-def test_github_parse_event_category_none_when_unset():
-    source = GitHubSourceConfig(type="user_events", username="alice")
-    scraper = GitHubScraper([source], AsyncMock())
-    item = scraper._parse_event(_github_event(), source)
-    assert item is not None
-    assert item.metadata["category"] is None
+    assert_route(scraper._parse_event(_github_event(), source), route)
 
 
 def test_github_release_profile_propagates():
@@ -149,50 +124,29 @@ def _reddit_post(subreddit: str = "LocalLLaMA") -> dict:
     }
 
 
-def _reddit_config(category: str | None = None):
-    from src.models import RedditConfig
-
-    return RedditConfig(
-        enabled=True,
-        subreddits=[
-            RedditSubredditConfig(
-                subreddit="LocalLLaMA",
-                enabled=True,
-                sort="hot",
-                fetch_limit=5,
-                min_score=1,
-                category=category,
-            )
-        ],
-        fetch_comments=0,
+@pytest.mark.parametrize("source", ["subreddit", "user"])
+def test_reddit_listing_propagates_route(route, source):
+    config = RedditConfig(enabled=True, fetch_comments=0)
+    client = AsyncMock()
+    client.get.return_value = httpx.Response(
+        200, json={"data": {"children": [{"kind": "t3", "data": _reddit_post()}]}},
+        request=httpx.Request("GET", "https://www.reddit.com/"),
     )
+    scraper = RedditScraper(config, client)
+    if source == "user":
+        cfg = RedditUserConfig(username="alice", **route)
+        items = asyncio.run(scraper._fetch_user(cfg, _SINCE))
+    else:
+        cfg = RedditSubredditConfig(subreddit="LocalLLaMA", min_score=1, **route)
+        scraper._fetch_subreddit_html = AsyncMock(return_value=[])
+        items = asyncio.run(scraper._fetch_subreddit(cfg, _SINCE))
+    [item] = items
+    assert_route(item, route)
 
 
-def test_reddit_parse_post_category_in_metadata():
-    scraper = RedditScraper(_reddit_config("ai"), AsyncMock())
-    item = scraper._parse_post(
-        _reddit_post(), [], "subreddit", category="ai", profile="reddit-profile"
-    )
-    assert item is not None
-    assert item.metadata["category"] == "ai"
-    assert item.profile == "reddit-profile"
-
-
-def test_reddit_parse_post_category_none_when_unset():
-    scraper = RedditScraper(_reddit_config(), AsyncMock())
-    item = scraper._parse_post(_reddit_post(), [], "subreddit")
-    assert item is not None
-    assert item.metadata["category"] is None
-
-
-def test_reddit_rss_fallback_category_in_metadata():
-    from src.models import RedditConfig
-
-    cfg = RedditSubredditConfig(
-        subreddit="LocalLLaMA", sort="hot", fetch_limit=5, min_score=1, category="forum"
-    )
+def test_reddit_rss_fallback_category_in_metadata(route):
+    cfg = RedditSubredditConfig(subreddit="LocalLLaMA", sort="hot", **route)
     config = RedditConfig(enabled=True, subreddits=[cfg], fetch_comments=0)
-    scraper = RedditScraper(config, AsyncMock())
 
     rss_xml = f"""<?xml version="1.0"?>
     <feed xmlns="http://www.w3.org/2005/Atom">
@@ -206,51 +160,13 @@ def test_reddit_rss_fallback_category_in_metadata():
       </entry>
     </feed>"""
 
-    import feedparser
-
-    feed = feedparser.parse(rss_xml)
-    # Simulate what _fetch_subreddit_rss produces from the parsed feed
-    from src.models import SourceType
-    from src.scrapers.reddit import RedditScraper as RS
-
-    items = []
-    for entry in feed.entries[: cfg.fetch_limit]:
-        published_at = scraper._parse_rss_date(entry)
-        if not published_at or published_at < _SINCE:
-            continue
-        entry_id = str(entry.get("id") or entry.get("link") or "")
-        link = str(entry.get("link") or "https://reddit.com/")
-        from typing import Any, cast
-
-        items.append(
-            __import__("src.models", fromlist=["ContentItem"]).ContentItem(
-                id=scraper._generate_id("reddit", "subreddit-rss", entry_id),
-                source_type=SourceType.REDDIT,
-                title=str(entry.get("title") or "Untitled"),
-                url=cast(Any, link),
-                content="body",
-                author="rssuser",
-                published_at=published_at,
-                metadata={
-                    "score": None,
-                    "upvote_ratio": None,
-                    "num_comments": None,
-                    "subreddit": cfg.subreddit,
-                    "is_self": None,
-                    "flair": None,
-                    "discussion_url": link,
-                    "fallback": "rss",
-                    "category": cfg.category,
-                },
-            )
-        )
-    assert len(items) == 1
-    assert items[0].metadata["category"] == "forum"
-
-
-def test_reddit_user_config_has_category_field():
-    cfg = RedditUserConfig(username="alice", category="personal")
-    assert cfg.category == "personal"
+    client = AsyncMock()
+    client.get.return_value = httpx.Response(
+        200, text=rss_xml, request=httpx.Request("GET", "https://www.reddit.com/"),
+    )
+    [item] = asyncio.run(RedditScraper(config, client)._fetch_subreddit_rss(cfg, _SINCE))
+    assert item.metadata["fallback"] == "rss"
+    assert_route(item, route)
 
 
 # ---------------------------------------------------------------------------
@@ -271,23 +187,10 @@ def _tg_msg_el():
     )
 
 
-def test_telegram_parse_message_category_in_metadata():
-    cfg = TelegramChannelConfig(
-        channel="channel", category="news", profile="telegram-profile"
-    )
+def test_telegram_parse_message_category_in_metadata(route):
+    cfg = TelegramChannelConfig(channel="channel", **route)
     scraper = TelegramScraper(TelegramConfig(), AsyncMock())
-    item = scraper._parse_message(_tg_msg_el(), cfg, _SINCE)
-    assert item is not None
-    assert item.metadata["category"] == "news"
-    assert item.profile == "telegram-profile"
-
-
-def test_telegram_parse_message_category_none_when_unset():
-    cfg = TelegramChannelConfig(channel="channel")
-    scraper = TelegramScraper(TelegramConfig(), AsyncMock())
-    item = scraper._parse_message(_tg_msg_el(), cfg, _SINCE)
-    assert item is not None
-    assert item.metadata["category"] is None
+    assert_route(scraper._parse_message(_tg_msg_el(), cfg, _SINCE), route)
 
 
 def test_telegram_parse_channel_html_passes_category():
@@ -318,20 +221,7 @@ def _twitter_raw_item() -> dict:
     }
 
 
-def test_twitter_parse_item_category_in_metadata():
-    cfg = TwitterConfig(
-        enabled=True, users=["alice"], category="social", profile="twitter-profile"
-    )
+def test_twitter_parse_item_category_in_metadata(route):
+    cfg = TwitterConfig(enabled=True, users=["alice"], **route)
     scraper = TwitterScraper(cfg, AsyncMock())
-    item = scraper._parse_item(_twitter_raw_item(), _SINCE)
-    assert item is not None
-    assert item.metadata["category"] == "social"
-    assert item.profile == "twitter-profile"
-
-
-def test_twitter_parse_item_category_none_when_unset():
-    cfg = TwitterConfig(enabled=True, users=["alice"])
-    scraper = TwitterScraper(cfg, AsyncMock())
-    item = scraper._parse_item(_twitter_raw_item(), _SINCE)
-    assert item is not None
-    assert item.metadata["category"] is None
+    assert_route(scraper._parse_item(_twitter_raw_item(), _SINCE), route)
