@@ -3,7 +3,6 @@ from datetime import datetime, timezone
 
 from src.ai.prompting.enrichment import (
     artifact_prompt,
-    block_prompt,
     item_context,
     tool_planning_prompt,
 )
@@ -30,11 +29,11 @@ def test_tool_planning_excludes_profile_writing_policy():
 
     planning = tool_planning_prompt(blocks)
     artifact = artifact_prompt(profile, "en", blocks)
-    block = block_prompt(profile, "en", blocks[0], include_header=True)
 
     assert profile.enrichment_prompt not in planning
     assert profile.enrichment_prompt in artifact
-    assert profile.enrichment_prompt in block
+    assert all(f"`{configured.id}`" in artifact for configured in blocks)
+    assert "only in its assigned block" in artifact
     assert all(configured.id in planning for configured in blocks)
     assert "Block `background` is required" in planning
     assert "history_search" in planning
@@ -48,9 +47,6 @@ def test_enrichment_prompts_name_russian_as_the_target_language():
 
     assert "Write the complete artifact in Russian (language tag `ru`)." in artifact_prompt(
         profile, "ru", blocks
-    )
-    assert "Write the complete artifact in Russian (language tag `ru`)." in block_prompt(
-        profile, "ru", blocks[0], include_header=True
     )
 
 

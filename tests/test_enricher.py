@@ -106,29 +106,17 @@ def test_enrichment_generates_blocks_and_validated_sources():
                             "id": "summary",
                             "type": "section",
                             "title": "摘要",
-                            "content": "项目发布了新的架构，它改变了系统设计，并采用了新的边界。",
+                            "content": "項目發佈了新的架構，它改變了系統設計，並採用了新的邊界。",
                             "source_refs": [],
                         },
                         {
                             "id": "background",
                             "type": "section",
-                            "title": "未隔离的背景",
-                            "content": "这个版本应被丢弃。",
-                            "source_refs": [],
+                            "title": "背景",
+                            "content": "旧架构的背景信息。",
+                            "source_refs": ["tool-1"],
                         },
                     ],
-                }
-            ),
-            json.dumps(
-                {
-                    "title": "",
-                    "block": {
-                        "id": "background",
-                        "type": "section",
-                        "title": "背景",
-                        "content": "旧架构的背景信息。",
-                        "source_refs": ["tool-1"],
-                    },
                 }
             ),
         ]
@@ -160,13 +148,68 @@ def test_enrichment_generates_blocks_and_validated_sources():
     assert artifact.blocks[1].primary is False
     assert artifact.blocks[-1].source_refs == ["tool-1-1"]
     assert artifact.sources[0].url == "https://docs.example.com/project"
-    assert len(requests) == 4
+    assert len(requests) == 3
     assert "explicitly mentioned in the item" in requests[0]["system"]
     assert "Treat the source item as the primary account" in requests[1]["system"]
     assert "Simplified Chinese (language tag `zh`)" in requests[1]["system"]
-    assert "Treat the source item as the primary account" in requests[3]["system"]
-    assert "https://docs.example.com/project" not in requests[1]["user"]
-    assert "https://docs.example.com/project" in requests[3]["user"]
+    assert "https://docs.example.com/project" in requests[1]["user"]
+    assert "missing required blocks: background" in requests[2]["user"]
+
+
+@pytest.mark.parametrize("empty", [False, True])
+def test_two_tool_blocks_need_only_one_generation_per_language(empty):
+    plan = {"tool_requests": [
+        {"block_id": block, "tool": "web_search", "arguments": {"query": block}, "purpose": block}
+        for block in ("background", "impact")
+    ]}
+    entry = {"title": "Evidence", "url": "https://example.com/context", "text": "External context"}
+    tools = SimpleNamespace(names=FakeTools.names, execute=AsyncMock(side_effect=[
+        ToolResult("tool-1", "background", "web_search", [] if empty else [entry]),
+        ToolResult("tool-2", "impact", "web_search", [] if empty else [entry]),
+    ]))
+    artifact = json.dumps({"title": "Release", "blocks": [
+        {"id": "impact", "title": "Impact", "content": "Effect", "source_refs": [] if empty else ["tool-2-1"]},
+        {"id": "background", "title": "History", "content": "Context", "source_refs": [] if empty else ["tool-1-1"]},
+        {"id": "summary", "title": "News", "content": "Release"},
+    ]})
+    complete = AsyncMock(side_effect=[json.dumps(plan), artifact, artifact])
+    item = make_item()
+    enricher = ContentEnricher(SimpleNamespace(complete=complete), PROFILES, ["zh", "en"], tools=tools)
+    asyncio.run(enricher._enrich_item(item))
+
+    assert tools.execute.await_count == 2
+    assert complete.await_count == 3
+    for call in complete.await_args_list[1:]:
+        user = call.kwargs["user"]
+        if empty:
+            assert "No tool results are available" in user
+        else:
+            assert "for block `background` only\n- `tool-1-1`" in user
+            assert "for block `impact` only\n- `tool-2-1`" in user
+    for language in ("zh", "en"):
+        result = item.processing.artifacts[language]
+        assert [block.id for block in result.blocks] == ["summary", "background", "impact"]
+        assert [s.id for s in result.sources] == ([] if empty else ["tool-1-1", "tool-2-1"])
+
+
+@pytest.mark.parametrize("invalid", ["tool-1-1", "tool-1", "tool-99-1"])
+def test_combined_generation_rejects_misassigned_citations_after_one_repair(invalid):
+    plan = {"tool_requests": [{
+        "block_id": "background", "tool": "web_search",
+        "arguments": {"query": "project architecture"}, "purpose": "Explain the release",
+    }]}
+    bad = json.dumps({"title": "Release", "blocks": [
+        {"id": "summary", "title": "News", "content": "Release", "source_refs": [invalid]},
+        {"id": "background", "title": "Background", "content": "Context"},
+    ]})
+    complete = AsyncMock(side_effect=[json.dumps(plan), bad, bad])
+    item = make_item()
+    enricher = ContentEnricher(SimpleNamespace(complete=complete), PROFILES, ["zh"], tools=FakeTools())
+    with pytest.raises(ValueError, match="Invalid enrichment artifact"):
+        asyncio.run(enricher._enrich_item(item))
+    assert "Block summary contains unknown source refs" in complete.await_args.kwargs["user"]
+    assert complete.await_count == 3
+    assert not item.processing.artifacts
 
 
 def test_enrichment_rejects_tool_on_unapproved_block():
@@ -597,16 +640,14 @@ def test_history_search_reuses_one_call_for_both_languages(tmp_path, monkeypatch
                  "arguments": {"query": query}, "purpose": "Find the earlier version"}
                 for query in ("Atlas preview", "Atlas batch")
             ]})
-        if "Generate only block `background`" in kwargs["system"]:
-            assert "Atlas preview requires manual batch configuration." in kwargs["user"]
-            return json.dumps({"block": {
-                "id": "background", "title": "Earlier coverage",
-                "content": "The April 1 digest covered the preview's manual batch configuration.",
-                "source_refs": ["tool-1-1"],
-            }})
-        assert "manual batch configuration" not in kwargs["user"]
+        assert "history_search for block `background` only" in kwargs["user"]
+        assert "Atlas preview requires manual batch configuration." in kwargs["user"]
         return json.dumps({"title": "Atlas release", "blocks": [{
             "id": "summary", "title": "Summary", "content": "Atlas now automates batching.",
+        }, {
+            "id": "background", "title": "Earlier coverage",
+            "content": "The April 1 digest covered the preview's manual batch configuration.",
+            "source_refs": ["tool-1-1"],
         }]})
 
     item = make_item()
@@ -617,8 +658,8 @@ def test_history_search_reuses_one_call_for_both_languages(tmp_path, monkeypatch
 
     assert len(tool_calls) == 1
     assert tool_calls[0]["current_item"] is item
-    # One existing planning call, then base and background generation per language.
-    assert len(requests) == 5
+    # One planning call, then a complete artifact per language.
+    assert len(requests) == 3
     for language in ("en", "zh"):
         artifact = item.processing.artifacts[language]
         assert artifact.sources[0].url == "https://example.com/preview"

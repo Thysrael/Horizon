@@ -61,52 +61,6 @@ Return valid JSON only. Request no more than {MAX_TOOL_REQUESTS} calls:
 Return {{"tool_requests": []}} when the supplied content is sufficient."""
 
 
-def block_prompt(
-    profile: LoadedProfile,
-    language: str,
-    block: ProfileBlock,
-    *,
-    include_header: bool,
-) -> str:
-    header_instruction = (
-        "Set `title` to the localized artifact title."
-        if include_header
-        else "Return an empty string for `title`."
-    )
-    optional_instruction = (
-        "Set `block` to null when there is no useful content."
-        if block.optional
-        else "The `block` value is required."
-    )
-    return f"""{profile.enrichment_prompt}
-
-# Target language
-
-Write the complete artifact in {target_language_instruction(language)}.
-
-# Grounding rules
-
-{GROUNDING_RULES}
-
-# Block contract
-
-Generate only block `{block.id}`. {optional_instruction}
-{header_instruction}
-
-Return valid JSON only:
-{{
-  "title": "<localized artifact title or empty string>",
-  "block": {{
-    "id": "{block.id}",
-    "title": "<short localized heading>",
-    "content": "<content>",
-    "source_refs": ["<tool result ID>"]
-  }}
-}}
-
-Source references must use exact result IDs such as `tool-1-1`, not request IDs such as `tool-1`. Do not use external information intended for another block."""
-
-
 def artifact_prompt(
     profile: LoadedProfile,
     language: str,
@@ -145,7 +99,10 @@ Return valid JSON only:
   ]
 }}
 
-Do not emit unknown block IDs. Omit optional blocks when there is no useful content. No tool results are available, so every `source_refs` list must be empty."""
+Emit each block at most once. Omit optional blocks when there is no useful content.
+Use each tool result only in its assigned block, never in the title or another block.
+For each external claim, include its exact result ID (e.g. `tool-1-1`, not `tool-1`) in that block's `source_refs`.
+Blocks without assigned results must rely only on the item and have empty `source_refs`."""
 
 
 def item_context(
@@ -189,16 +146,16 @@ Tags: {', '.join(analysis.tags) if analysis else ""}
 
 
 def tool_results_text(results: list[ToolResult]) -> str:
-    if not results:
-        return "No tool results were requested."
     sections = []
     for result in results:
+        if not result.results:
+            continue
         lines = [
             f"- `{result.request_id}-{index}` "
             f"[{entry['title']}]({entry['url']}): {entry['text']}"
             for index, entry in enumerate(result.results, start=1)
         ]
         sections.append(
-            f"## {result.request_id} for block {result.block_id}\n" + "\n".join(lines)
+            f"## {result.tool} for block `{result.block_id}` only\n" + "\n".join(lines)
         )
-    return "\n\n".join(sections)
+    return "\n\n".join(sections) or "No tool results are available."

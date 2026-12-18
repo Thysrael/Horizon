@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, TypeVar
 
-from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from rich.console import Console
 from rich.progress import (
     BarColumn,
@@ -24,7 +24,6 @@ from .localization import normalize_language
 from .prompting.enrichment import (
     MAX_TOOL_REQUESTS,
     artifact_prompt,
-    block_prompt,
     item_context,
     tool_planning_prompt,
     tool_results_text,
@@ -53,36 +52,12 @@ class GeneratedArtifact(BaseModel):
     title: str
     blocks: list[ContentBlock]
 
-    @model_validator(mode="after")
-    def validate_non_empty_content(self) -> "GeneratedArtifact":
-        if not self.title.strip():
-            raise ValueError("title must not be empty")
-        for block in self.blocks:
-            if not block.title.strip() or not block.content.strip():
-                raise ValueError(f"block {block.id} must not be empty")
-        return self
-
-
-class GeneratedBlock(BaseModel):
-    title: str = ""
-    block: Optional[ContentBlock] = None
-
-    @model_validator(mode="after")
-    def validate_non_empty_block(self) -> "GeneratedBlock":
-        if self.block and (
-            not self.block.title.strip() or not self.block.content.strip()
-        ):
-            raise ValueError(f"block {self.block.id} must not be empty")
-        return self
-
-
-class GeneratedBlockWithHeader(GeneratedBlock):
     @field_validator("title")
     @classmethod
     def validate_non_empty_title(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("must not be empty")
-        return value
+        return value.strip()
 
 
 @dataclass
@@ -233,8 +208,6 @@ class ContentEnricher:
             generated = await self._generate_artifact(
                 item, profile, language, tool_results
             )
-            self._expand_request_source_refs(generated.blocks, tool_results)
-            self._validate_blocks(generated.blocks, profile, tool_results)
             generated.title = normalize_language(generated.title, language)
             for block in generated.blocks:
                 block.title = normalize_language(block.title, language)
@@ -264,6 +237,7 @@ class ContentEnricher:
                 for index, _ in enumerate(result.results, start=1)
             ]
             for result in tool_results
+            if result.results
         }
         for block in blocks:
             expanded = []
@@ -330,128 +304,29 @@ class ContentEnricher:
         language: str,
         tool_results: list[ToolResult],
     ) -> GeneratedArtifact:
-        configured_blocks = profile.definition.enrichment.blocks
-        result_block_ids = {result.block_id for result in tool_results}
-        base_blocks = [
-            block for block in configured_blocks if block.id not in result_block_ids
+        def validate(generated: GeneratedArtifact) -> None:
+            # Repair the whole artifact once, without re-planning or re-running tools.
+            self._expand_request_source_refs(generated.blocks, tool_results)
+            self._validate_blocks(generated.blocks, profile, tool_results)
+
+        configured = profile.definition.enrichment.blocks
+        generated = await self._complete_model(
+            GeneratedArtifact,
+            system=artifact_prompt(profile, language, configured),
+            user=(
+                item_context(item, profile, include_content=True)
+                + "\n\n# Tool results\n\n"
+                + tool_results_text(tool_results)
+            ),
+            error_message="Invalid enrichment artifact",
+            validator=validate,
+        )
+        by_id = {block.id: block for block in generated.blocks}
+        generated.blocks = [
+            by_id[block.id].model_copy(update={"primary": block.primary})
+            for block in configured if block.id in by_id
         ]
-        title = ""
-        generated_by_id: dict[str, ContentBlock] = {}
-
-        if base_blocks:
-            required_base_ids = {
-                block.id for block in base_blocks if not block.optional
-            }
-            allowed_base_ids = {block.id for block in base_blocks}
-
-            def validate_required_blocks(generated: GeneratedArtifact) -> None:
-                generated_ids = [block.id for block in generated.blocks]
-                unknown = set(generated_ids) - allowed_base_ids
-                if unknown:
-                    raise ValueError(
-                        "unknown blocks: " + ", ".join(sorted(unknown))
-                    )
-                if len(generated_ids) != len(set(generated_ids)):
-                    raise ValueError("duplicate block IDs")
-                missing = required_base_ids - set(generated_ids)
-                if missing:
-                    raise ValueError(
-                        "missing required blocks: " + ", ".join(sorted(missing))
-                    )
-
-            generated = await self._complete_model(
-                GeneratedArtifact,
-                system=artifact_prompt(profile, language, base_blocks),
-                user=(
-                    item_context(item, profile, include_content=True)
-                    + "\n\n# Tool results\n\nNo tool results are available to these blocks."
-                ),
-                error_message="Invalid enrichment artifact",
-                validator=validate_required_blocks,
-            )
-            title = generated.title.strip()
-            allowed_ids = {block.id for block in base_blocks}
-            configured_ids = {block.id for block in configured_blocks}
-            for generated_block in generated.blocks:
-                if generated_block.id not in allowed_ids:
-                    if generated_block.id in configured_ids:
-                        continue
-                    raise ValueError(
-                        f"Artifact contains unknown block: {generated_block.id}"
-                    )
-                if generated_block.id in generated_by_id:
-                    raise ValueError(
-                        f"Artifact contains duplicate block: {generated_block.id}"
-                    )
-                generated_by_id[generated_block.id] = generated_block
-            missing = {
-                block.id
-                for block in base_blocks
-                if not block.optional and block.id not in generated_by_id
-            }
-            if missing:
-                raise ValueError(
-                    f"Artifact is missing required blocks: {', '.join(sorted(missing))}"
-                )
-
-        for block in configured_blocks:
-            if block.id not in result_block_ids:
-                continue
-            block_results = [
-                result for result in tool_results if result.block_id == block.id
-            ]
-            response_model = GeneratedBlockWithHeader if not title else GeneratedBlock
-
-            def validate_requested_block(generated: GeneratedBlock) -> None:
-                if generated.block is None:
-                    if not block.optional:
-                        raise ValueError(f"missing required block: {block.id}")
-                    return
-                if generated.block.id != block.id:
-                    raise ValueError(
-                        f"block ID {generated.block.id} does not match {block.id}"
-                    )
-
-            generated = await self._complete_model(
-                response_model,
-                system=block_prompt(
-                    profile,
-                    language,
-                    block,
-                    include_header=not title,
-                ),
-                user=(
-                    item_context(item, profile, include_content=True)
-                    + f"\n\n# Tool results for block `{block.id}`\n\n"
-                    + tool_results_text(block_results)
-                ),
-                error_message=f"Invalid enrichment block: {block.id}",
-                validator=validate_requested_block,
-            )
-
-            if not title:
-                title = generated.title.strip()
-            if generated.block is None:
-                if not block.optional:
-                    raise ValueError(f"Artifact is missing required block: {block.id}")
-                continue
-            if generated.block.id != block.id:
-                raise ValueError(
-                    f"Artifact block {generated.block.id} does not match requested block {block.id}"
-                )
-            generated_by_id[block.id] = generated.block
-
-        if not title:
-            raise ValueError("Enrichment artifact title cannot be empty")
-        blocks = [
-            generated_by_id[block.id]
-            for block in configured_blocks
-            if block.id in generated_by_id
-        ]
-        configured_by_id = {block.id: block for block in configured_blocks}
-        for generated_block in blocks:
-            generated_block.primary = configured_by_id[generated_block.id].primary
-        return GeneratedArtifact(title=title, blocks=blocks)
+        return generated
 
     @staticmethod
     def _sources_from_tool_results(
@@ -480,7 +355,7 @@ class ContentEnricher:
         seen = set()
         for block in blocks:
             if block.id not in configured:
-                raise ValueError(f"Artifact contains unknown block: {block.id}")
+                raise ValueError(f"unknown blocks: {block.id}")
             if block.id in seen:
                 raise ValueError(f"Artifact contains duplicate block: {block.id}")
             seen.add(block.id)
