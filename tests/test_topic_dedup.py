@@ -18,6 +18,7 @@ from src.models import (
 )
 from src.orchestrator import HorizonOrchestrator
 from src.processing.content import render_comments
+from src.processing.deduplication import merge_content
 
 
 def make_item(
@@ -268,9 +269,9 @@ def test_merging_the_same_duplicate_again_is_idempotent() -> None:
         source_type=SourceType.HACKERNEWS,
     )
 
-    HorizonOrchestrator._merge_content(primary, dup)
+    merge_content(primary, dup)
     after_first_merge = primary.model_dump()
-    HorizonOrchestrator._merge_content(primary, dup)
+    merge_content(primary, dup)
 
     assert primary.model_dump() == after_first_merge
     assert primary.content == "article text\n\n--- From hackernews ---\nstory text"
