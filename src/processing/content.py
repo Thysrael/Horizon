@@ -104,7 +104,10 @@ def select_content(
     middle_size = int(available * 0.3)
     closing_size = available - opening_size - middle_size
     midpoint = len(text) // 2
-    middle_start = max(0, midpoint - middle_size // 2)
+    middle_start = min(
+        max(opening_size, midpoint - middle_size // 2),
+        len(text) - closing_size - middle_size,
+    )
 
     opening = text[:opening_size].rstrip()
     middle = text[middle_start : middle_start + middle_size].strip()
