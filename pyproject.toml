@@ -23,7 +23,7 @@ dependencies = [
     "markdown>=3.10.2",
     "mcp>=1.0.0,<2",
     "opencc-python-reimplemented>=0.1.7",
-    "trafilatura>=2.1.0",
+    "trafilatura>=2.4.0",
     "qrcode>=7.4",
 ]
 
