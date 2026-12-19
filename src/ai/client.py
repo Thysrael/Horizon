@@ -136,6 +136,12 @@ def _chat_extra_body(extra_body: dict, include_temperature: bool, use_max_comple
     return body
 
 
+def _chat_response_text(response: Any) -> str:
+    if not response.choices:
+        return ""
+    return response.choices[0].message.content or ""
+
+
 class AIClient(ABC):
     """Abstract base class for AI clients."""
 
@@ -320,7 +326,7 @@ class _OpenAIChatClient(AIClient):
                 input_tokens=getattr(usage, "prompt_tokens", 0),
                 output_tokens=getattr(usage, "completion_tokens", 0),
             )
-        return response.choices[0].message.content
+        return _chat_response_text(response)
 
     async def _do_request(
         self,
@@ -554,7 +560,7 @@ class LiteLLMClient(AIClient):
                 input_tokens=getattr(usage, "prompt_tokens", 0) or 0,
                 output_tokens=getattr(usage, "completion_tokens", 0) or 0,
             )
-        return response.choices[0].message.content or ""
+        return _chat_response_text(response)
 
     async def _do_request(self, system: str, user: str, temperature: float, max_tokens: int):
         request_kwargs: Dict[str, Any] = {

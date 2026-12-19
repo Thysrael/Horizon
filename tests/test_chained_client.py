@@ -2,13 +2,15 @@
 
 import asyncio
 from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 from anthropic import APIConnectionError as AnthropicConnectionError
 from openai import APIConnectionError as OpenAIConnectionError
 
-from src.ai.client import ChainedAIClient, _create_chained_client
+from src.ai.client import ChainedAIClient, _create_chained_client, _OpenAIChatClient
 from src.models import AIConfig, AIProvider, AI_PROVIDER_DEFAULTS
 
 
@@ -78,6 +80,21 @@ def test_fallback_on_empty_response():
     assert result == "fallback ok"
     assert len(client1.calls) == 1
     assert len(client2.calls) == 1
+
+
+def test_fallback_on_empty_chat_choices():
+    primary = _make_config(AIProvider.OPENAI)
+    backup = _make_config(AIProvider.OLLAMA)
+    sdk = AsyncMock()
+    sdk.chat.completions.create.return_value = SimpleNamespace(choices=[])
+    fallback = _DummyClient(result="fallback ok")
+    chained = ChainedAIClient(
+        [primary, backup], clients=[_OpenAIChatClient(primary, sdk), fallback]
+    )
+
+    assert asyncio.run(chained.complete("sys", "usr")) == "fallback ok"
+    sdk.chat.completions.create.assert_awaited_once()
+    assert fallback.calls == [("sys", "usr", None, None)]
 
 
 def test_fallback_on_rate_limit():

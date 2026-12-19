@@ -164,6 +164,13 @@ def test_other_bad_requests_are_raised(fake_litellm, monkeypatch):
     assert fake_litellm.acompletion.await_count == 1
 
 
+def test_empty_choices_return_empty_text(fake_litellm, monkeypatch):
+    monkeypatch.setenv("LITELLM_API_KEY", "sk-test")
+    fake_litellm.acompletion.return_value = SimpleNamespace(choices=[])
+
+    assert _complete(create_ai_client(_make_config())) == ""
+
+
 def test_usage_is_recorded_and_empty_content_is_empty_string(fake_litellm, monkeypatch):
     monkeypatch.setenv("LITELLM_API_KEY", "sk-test")
     fake_litellm.acompletion.return_value = _response(None, prompt_tokens=30, completion_tokens=0)
