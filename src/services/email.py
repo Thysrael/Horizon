@@ -76,6 +76,16 @@ if markdown is not None:
             return element, start, end
 
 
+def _find_subscriber(subscribers: List[str], address: str) -> str | None:
+    """Return the stored subscriber matching address, ignoring letter case.
+
+    Mail clients differ in how they case the From address, so "Reader@Example.com"
+    and "reader@example.com" must be treated as the same subscriber.
+    """
+    wanted = address.casefold()
+    return next((s for s in subscribers if s.casefold() == wanted), None)
+
+
 def _search_unseen_subject(mail: imaplib.IMAP4, keyword: str):
     """Search unread messages by subject, sending non-ASCII keywords as UTF-8."""
     if keyword.isascii():
@@ -154,7 +164,7 @@ class EmailManager:
                                     ):
                                         continue
 
-                                    if email_addr not in subscribers:
+                                    if _find_subscriber(subscribers, email_addr) is None:
                                         storage_manager.add_subscriber(email_addr)
                                         subscribers = storage_manager.load_subscribers()
                                         self._send_reply(
@@ -191,8 +201,9 @@ class EmailManager:
                                     ):
                                         continue
 
-                                    if email_addr in subscribers:
-                                        storage_manager.remove_subscriber(email_addr)
+                                    stored_addr = _find_subscriber(subscribers, email_addr)
+                                    if stored_addr is not None:
+                                        storage_manager.remove_subscriber(stored_addr)
                                         subscribers = storage_manager.load_subscribers()
                                         self._send_reply(
                                             email_addr,

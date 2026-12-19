@@ -473,3 +473,34 @@ def test_from_header_keeps_sender_name_and_address_apart(monkeypatch, sender_nam
         assert [(a.display_name, a.addr_spec) for a in sent["From"].addresses] == [
             (sender_name, "noreply@example.com")
         ]
+
+
+@pytest.mark.parametrize("keyword", ["SUBSCRIBE", "UNSUBSCRIBE"])
+def test_check_subscriptions_ignores_sender_address_case(
+    monkeypatch: pytest.MonkeyPatch, keyword: str
+) -> None:
+    monkeypatch.setenv("EMAIL_PASSWORD", "secret")
+    raw_message = f"From: Reader@Example.COM\r\nSubject: {keyword}\r\n\r\n".encode()
+    mail = Mock(spec=imaplib.IMAP4_SSL)
+    mail.select.return_value = ("OK", [b"1"])
+    mail.search.side_effect = [
+        ("OK", [b"1" if keyword == "SUBSCRIBE" else b""]),
+        ("OK", [b"1" if keyword == "UNSUBSCRIBE" else b""]),
+    ]
+    mail.fetch.return_value = ("OK", [(b"1 (RFC822)", raw_message)])
+    monkeypatch.setattr("src.services.email.imaplib.IMAP4_SSL", Mock(return_value=mail))
+    storage = Mock(spec=StorageManager)
+    storage.load_subscribers.return_value = ["reader@example.com"]
+    manager = EmailManager(_email_config())
+    reply = Mock()
+    monkeypatch.setattr(manager, "_send_reply", reply)
+
+    manager.check_subscriptions(storage)
+
+    if keyword == "SUBSCRIBE":
+        # Already subscribed under another casing: no duplicate entry.
+        storage.add_subscriber.assert_not_called()
+        reply.assert_not_called()
+    else:
+        # The stored entry is the one removed.
+        storage.remove_subscriber.assert_called_once_with("reader@example.com")
