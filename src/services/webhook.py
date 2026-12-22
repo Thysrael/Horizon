@@ -305,6 +305,9 @@ class WebhookNotifier:
         content_type = "application/x-www-form-urlencoded"
         body_content = None
         raw_body = variables.get("_request_body_override", self.config.request_body)
+        if not raw_body and self._can_use_feishu_collapsible():
+            # Failure and manual notifications carry no pre-built card.
+            raw_body = feishu.TEXT_CARD_TEMPLATE
         body_variables = _prepare_variables_for_body(raw_body, variables)
 
         if raw_body:
