@@ -312,6 +312,35 @@ _FULL_ATOM_FEED = f"""<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+@pytest.mark.parametrize("feed,link,expected", [
+    (_FEED, "/articles/1", "https://news.example/articles/1"),
+    (_FULL_ATOM_FEED, "posts/1", "https://news.example/daily/posts/1"),
+    (_FEED, "//blog.example/post", "https://blog.example/post"),
+], ids=["root-relative", "path-relative", "protocol-relative"])
+def test_relative_links_use_final_feed_url_for_item_and_extractor(feed, link, expected) -> None:
+    source = RSSSourceConfig(
+        name="Test", url="https://example.com/feed", content_extractor="my-ext"
+    )
+    extractor = AsyncMock()
+    extractor.extract.return_value = None
+
+    def respond(request):
+        if request.url.host == "example.com":
+            return httpx.Response(302, headers={
+                "Location": "https://user:pass@news.example/daily/feed.xml?key=secret",
+            })
+        return httpx.Response(200, text=feed.replace("https://example.com/item-1", link))
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            scraper = RSSScraper([source], client, extractors=_make_registry("my-ext", extractor))
+            result = await scraper.fetch(_SINCE)
+            assert [str(item.url) for item in result.items] == [expected]
+            extractor.extract.assert_awaited_once_with(expected, client)
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("feed", [_FULL_RSS_FEED, _FULL_ATOM_FEED], ids=["rss", "atom"])
 def test_full_feed_content_is_not_hidden_by_summary(feed) -> None:
     client = _make_feed_client(feed)

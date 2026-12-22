@@ -10,7 +10,7 @@ import re
 from datetime import datetime, timezone
 from typing import List, Optional
 from email.utils import parsedate_to_datetime
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 import httpx
 import feedparser
 
@@ -193,6 +193,7 @@ class RSSScraper(BaseScraper):
             raise ValueError("Invalid RSS/Atom feed")
 
         feed_id = _feed_id(str(source.url), safe_feed_url)
+        link_base = _sanitize_feed_url(str(response.url)) if response.history else safe_feed_url
         for ordinal, entry in enumerate(feed.entries, start=1):
             try:
                 published_at = self._parse_date(entry)
@@ -207,15 +208,6 @@ class RSSScraper(BaseScraper):
                 entry_hash = hashlib.sha256(str(entry_id).encode("utf-8")).hexdigest()[:16]
                 content = self._extract_content(entry)
 
-                if source.content_extractor and self._extractors:
-                    extractor = self._extractors.get(source.content_extractor)
-                    if extractor:
-                        url = entry.get("link", "")
-                        if url:
-                            full = await extractor.extract(url, self.client)
-                            if full:
-                                content = full
-
                 raw_link = entry.get("link")
                 link_missing = raw_link is None or (
                     isinstance(raw_link, str) and not raw_link.strip()
@@ -223,7 +215,15 @@ class RSSScraper(BaseScraper):
                 if link_missing:
                     item_url = safe_feed_url
                 else:
-                    item_url = raw_link
+                    item_url = urljoin(link_base, raw_link)
+
+                if not link_missing and source.content_extractor and self._extractors:
+                    extractor = self._extractors.get(source.content_extractor)
+                    if extractor:
+                        full = await extractor.extract(item_url, self.client)
+                        if full:
+                            content = full
+
                 metadata = {
                     "feed_name": source.name,
                     "category": source.category,
