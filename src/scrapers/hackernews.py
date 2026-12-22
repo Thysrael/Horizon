@@ -19,7 +19,12 @@ def _html_text(value: str) -> str:
     soup = BeautifulSoup(value, "html.parser")
     for br in soup.find_all("br"):
         br.replace_with("\n")
-    for block in soup.find_all(("p", "div", "li", "pre", "blockquote")):
+    blocks = ("p", "div", "li", "pre", "blockquote")
+    for block in soup.find_all(blocks):
+        # HN often separates paragraphs with just <p>, which html.parser nests.
+        previous = block.previous_sibling
+        if previous is not None and previous.name not in blocks:
+            block.insert_before("\n\n")
         block.append("\n\n")
     return soup.get_text().strip("\r\n")
 
