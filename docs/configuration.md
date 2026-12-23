@@ -1011,7 +1011,7 @@ To keep the group chat compact while still allowing readers to browse the full b
 }
 ```
 
-With this layout, Horizon sends one interactive card containing the overview and one collapsed panel per selected item. Each panel can be expanded in Feishu to read the full item detail. The regular `request_body` template is ignored for this rendered card.
+With this layout, Horizon sends one interactive card containing the overview and one collapsed panel per selected item. Each panel can be expanded in Feishu to read the full item detail. The regular `request_body` template is ignored for this rendered card. Failure and manual notifications are sent as a plain card with the message title and text, unless you set `request_body`, which is then used for them.
 
 ```json
 {

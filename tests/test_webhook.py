@@ -367,6 +367,51 @@ class TestWebhookPreview:
         del os.environ[_TEST_URL_ENV]
 
 
+class TestCollapsibleLayoutOtherMessages:
+    @pytest.mark.parametrize("platform", ["feishu", "lark"])
+    def test_failure_notification_posts_card_without_request_body(
+        self, platform, monkeypatch
+    ):
+        """The documented collapsible config has no request_body."""
+        monkeypatch.setenv(_TEST_URL_ENV, _TEST_URL)
+        notifier = WebhookNotifier(
+            WebhookConfig(
+                enabled=True,
+                url_env=_TEST_URL_ENV,
+                platform=platform,
+                layout="collapsible",
+            )
+        )
+        request = AsyncMock(return_value=httpx.Response(200, json={"code": 0}))
+        monkeypatch.setattr("src.services.webhook.safe_request", request)
+
+        asyncio.run(notifier.send_failure("2026-04-24", 'boom "quoted"'))
+
+        assert request.call_args.args[1] == "POST"
+        body = json.loads(request.call_args.kwargs["content"])
+        assert body["msg_type"] == "interactive"
+        assert body["card"]["header"]["title"]["content"] == "Horizon generation failed"
+        assert body["card"]["body"]["elements"] == [
+            {"tag": "markdown", "content": 'generation failed: boom "quoted"'}
+        ]
+
+    def test_configured_request_body_still_used_without_override(self, monkeypatch):
+        monkeypatch.setenv(_TEST_URL_ENV, _TEST_URL)
+        notifier = WebhookNotifier(
+            WebhookConfig(
+                enabled=True,
+                url_env=_TEST_URL_ENV,
+                platform="feishu",
+                layout="collapsible",
+                request_body={"content": "#{summary}"},
+            )
+        )
+
+        preview = notifier.build_preview({"summary": "hello"})
+
+        assert json.loads(preview["body"]) == {"content": "hello"}
+
+
 # ── JSON prefix detection ──
 
 

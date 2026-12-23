@@ -35,6 +35,19 @@ def _collapsible_panel(title: str, content: str) -> dict[str, Any]:
     }
 
 
+# Card for messages that are not a daily summary; placeholders are filled by
+# the webhook renderer.
+TEXT_CARD_TEMPLATE: dict[str, Any] = {
+    "msg_type": "interactive",
+    "card": {
+        "schema": "2.0",
+        "config": {"wide_screen_mode": True},
+        "header": {"title": _text("#{message_title}"), "template": "blue"},
+        "body": {"elements": [_markdown("#{summary}")]},
+    },
+}
+
+
 def _overview(
     labels: dict[str, str], date: str, item_count: int, all_items_count: int
 ) -> str:
