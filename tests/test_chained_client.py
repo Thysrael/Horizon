@@ -8,7 +8,10 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from anthropic import APIConnectionError as AnthropicConnectionError
+from anthropic import APIStatusError as AnthropicStatusError
+from google.genai.errors import ServerError as GeminiServerError
 from openai import APIConnectionError as OpenAIConnectionError
+from openai import APIStatusError as OpenAIStatusError
 
 from src.ai.client import ChainedAIClient, _create_chained_client, _OpenAIChatClient, create_ai_client
 from src.models import AIConfig, AIProvider, AI_PROVIDER_DEFAULTS, Config
@@ -173,6 +176,47 @@ def test_fallback_on_transport_errors(provider_error):
     assert result == "fallback ok"
     assert len(client1.calls) == 1
     assert len(client2.calls) == 1
+
+
+def _status_error(error_type, status, message):
+    request = httpx.Request("POST", "https://example.com/v1")
+    return error_type(message, response=httpx.Response(status, request=request), body=None)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        # DeepSeek's answer when the account has no balance left.
+        _status_error(OpenAIStatusError, 402, "Insufficient Balance"),
+        _status_error(OpenAIStatusError, 500, "Internal Server Error"),
+        _status_error(OpenAIStatusError, 504, "Gateway Timeout"),
+        _status_error(AnthropicStatusError, 529, "Overloaded"),
+        GeminiServerError(500, {"error": {"code": 500, "status": "INTERNAL"}}),
+    ],
+    ids=["openai-402", "openai-500", "openai-504", "anthropic-529", "gemini-500"],
+)
+def test_fallback_on_billing_and_server_errors(error):
+    configs = [_make_config(AIProvider.DEEPSEEK), _make_config(AIProvider.OPENAI)]
+    primary = _DummyClient(exc=error)
+    backup = _DummyClient(result="fallback ok")
+
+    chained = ChainedAIClient(configs, clients=[primary, backup])
+
+    assert asyncio.run(chained.complete("sys", "usr")) == "fallback ok"
+    assert backup.calls == [("sys", "usr", None, None)]
+
+
+@pytest.mark.parametrize("status", [400, 404, 422])
+def test_no_fallback_on_request_errors(status):
+    configs = [_make_config(AIProvider.DEEPSEEK), _make_config(AIProvider.OPENAI)]
+    primary = _DummyClient(exc=_status_error(OpenAIStatusError, status, "Bad request"))
+    backup = _DummyClient(result="fallback ok")
+
+    chained = ChainedAIClient(configs, clients=[primary, backup])
+
+    with pytest.raises(OpenAIStatusError):
+        asyncio.run(chained.complete("sys", "usr"))
+    assert backup.calls == []
 
 
 def test_fallback_on_quota_exceeded():
