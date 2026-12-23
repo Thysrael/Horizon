@@ -696,8 +696,9 @@ class ChainedAIClient(AIClient):
             return True
         # OpenAI, Anthropic and LiteLLM errors have status_code; google-genai has code.
         status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
-        if isinstance(status, int) and (status in {401, 402, 403, 429} or status >= 500):
-            return True
+        if isinstance(status, int) and 100 <= status <= 599:
+            return status in {401, 402, 403, 429} or status >= 500
+        # No HTTP status, so go by the error text.
         msg = str(exc).lower()
         if "429" in msg or "rate limit" in msg:
             return True

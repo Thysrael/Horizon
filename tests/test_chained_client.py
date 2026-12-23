@@ -206,10 +206,20 @@ def test_fallback_on_billing_and_server_errors(error):
     assert backup.calls == [("sys", "usr", None, None)]
 
 
-@pytest.mark.parametrize("status", [400, 404, 422])
-def test_no_fallback_on_request_errors(status):
+@pytest.mark.parametrize(
+    "status, message",
+    [
+        (400, "Bad request"),
+        # The status decides, although "exceeded" in the text means quota elsewhere.
+        (400, "context_length_exceeded: maximum context length is 65536 tokens"),
+        (404, "Model not found"),
+        (422, "Invalid parameters"),
+        (600, "Not an HTTP status"),
+    ],
+)
+def test_no_fallback_on_request_errors(status, message):
     configs = [_make_config(AIProvider.DEEPSEEK), _make_config(AIProvider.OPENAI)]
-    primary = _DummyClient(exc=_status_error(OpenAIStatusError, status, "Bad request"))
+    primary = _DummyClient(exc=_status_error(OpenAIStatusError, status, message))
     backup = _DummyClient(result="fallback ok")
 
     chained = ChainedAIClient(configs, clients=[primary, backup])
