@@ -905,4 +905,10 @@ class HorizonOrchestrator:
             throttle_sec=self.config.ai.throttle_sec,
         )
 
-        return await analyzer.analyze_batch(items)
+        analyzed = await analyzer.analyze_batch(items)
+        # Zero is a valid score; only missing scores indicate failed analysis.
+        if items and not any(filtering.score_of(item) >= 0 for item in analyzed):
+            raise RuntimeError(
+                f"AI analysis failed for all {len(items)} items: no valid scores returned."
+            )
+        return analyzed

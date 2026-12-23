@@ -411,7 +411,6 @@ def test_create_chained_client_rejects_unknown_provider():
 
 def test_pipeline_preserves_batch_settings_with_provider_chain(tmp_path, monkeypatch):
     from pathlib import Path
-    from src.ai.analyzer import ContentAnalyzer
     from src.ai.enricher import ContentEnricher
     from src.models import Config, ContentItem, SourceType
     from src.orchestrator import HorizonOrchestrator
@@ -429,7 +428,7 @@ def test_pipeline_preserves_batch_settings_with_provider_chain(tmp_path, monkeyp
     profiles = ProfileRegistry.load(Path(__file__).resolve().parents[1] / "profiles", "tech-news")
     orchestrator = HorizonOrchestrator(config, StorageManager(str(tmp_path)), profiles=profiles)
     items = [ContentItem(
-        id=f"rss:test:{i}", source_type=SourceType.RSS, title=f"Story {i}",
+        id=f"rss:test:{i}", source_type=SourceType.RSS, title=f"Story {i}", profile="tech-news",
         url=f"https://example.com/{i}", published_at=datetime.now(timezone.utc),
     ) for i in range(5)]
     active = {"analysis": 0, "enrichment": 0}
@@ -449,14 +448,15 @@ def test_pipeline_preserves_batch_settings_with_provider_chain(tmp_path, monkeyp
         await sleep(0)
         active[stage] -= 1
 
-    async def analyze(self, item):
-        await process("analysis", self.client)
+    async def analyze(self, **kwargs):
+        await process("analysis", self)
+        return '{"score": 8, "reason": "test", "summary": "test"}'
 
     async def enrich(self, item):
         await process("enrichment", self.client)
 
     monkeypatch.setattr(asyncio, "sleep", record_sleep)
-    monkeypatch.setattr(ContentAnalyzer, "_analyze_item", analyze)
+    monkeypatch.setattr(ChainedAIClient, "complete", analyze)
     monkeypatch.setattr(ContentEnricher, "_enrich_item", enrich)
     asyncio.run(orchestrator.analyze_items(items))
     enriched = asyncio.run(orchestrator.enrich_items(items))
