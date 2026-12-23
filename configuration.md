@@ -682,9 +682,13 @@ digest limits:
   `categories` lists then contain profile IDs.
 - `default_group`: Group key for items whose category (or profile, with
   `group_by: "profile"`) does not match any configured group. Default is
-  `other`.
-- `default_group_limit`: Optional positive limit for unmatched items. If omitted,
-  unmatched items are unlimited except for `max_items`.
+  `other`. Use a different key, such as `uncategorized`, if `category_groups`
+  already defines an `other` quota and you want unmatched items counted
+  separately. Reusing a key makes matched and unmatched items share that
+  configured group's limit.
+- `default_group_limit`: Optional positive limit for unmatched items. It applies
+  only when `default_group` is not a key in `category_groups`. In that case, if
+  this limit is omitted, unmatched items are unlimited except for `max_items`.
 
 Balanced digest filtering runs after configured profile filtering and topic
 deduplication, but before enrichment. This reduces enrichment calls to only the
