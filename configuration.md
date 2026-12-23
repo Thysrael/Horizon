@@ -188,9 +188,10 @@ single-model and `provider_chain` configurations still work without changes.
 ```
 
 Replace the example URL with your own OpenAI-compatible endpoint. Each request
-starts at the first entry. On an empty response, rate limit, connection failure
-or other supported fallback error, Horizon sends the same prompts to the next
-entry. The first nonblank response wins. Other errors stop the request.
+starts at the first entry. On an empty response, rate limit, billing error
+(HTTP 402), server error (HTTP 5xx), connection failure or other supported
+fallback error, Horizon sends the same prompts to the next entry. The first
+nonblank response wins. Other errors stop the request.
 
 The list must contain at least one entry. Providers may repeat. Set connection
 options and `extra_body` on each entry; keep `temperature`, `max_tokens`,
