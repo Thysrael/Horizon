@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 import asyncio
 import httpx
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 
 from .base import BaseScraper, FetchResult
 from ..models import Comment, ContentItem, SourceType, HackerNewsConfig
@@ -17,15 +17,23 @@ TOP_COMMENTS_LIMIT = 5
 def _html_text(value: str) -> str:
     """Decode HN HTML while retaining paragraph, line, and code boundaries."""
     soup = BeautifulSoup(value, "html.parser")
-    for br in soup.find_all("br"):
-        br.replace_with("\n")
     blocks = ("p", "div", "li", "pre", "blockquote")
     for block in soup.find_all(blocks):
-        # HN often separates paragraphs with just <p>, which html.parser nests.
         previous = block.previous_sibling
-        if previous is not None and previous.name not in blocks:
+        if (
+            isinstance(previous, NavigableString)
+            and previous.isspace()
+            and getattr(previous.previous_sibling, "name", None) in blocks
+            and block.find_parent("pre") is None
+        ):
+            # The preceding block already supplies the paragraph break.
+            previous.extract()
+        elif previous is not None and previous.name not in blocks:
+            # HN often separates paragraphs with just <p>, which html.parser nests.
             block.insert_before("\n\n")
         block.append("\n\n")
+    for br in soup.find_all("br"):
+        br.replace_with("\n")
     return soup.get_text().strip("\r\n")
 
 
