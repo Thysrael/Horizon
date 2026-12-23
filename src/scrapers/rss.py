@@ -96,14 +96,23 @@ def _rate_limit_delay(response: httpx.Response, attempt: int) -> float:
 
 
 def _link_entries(response: httpx.Response, base_url: str, entries: list) -> list:
-    """Resolves xml:base without changing the entries used for identity and content."""
-    # Account for UTF-16 and UTF-32 feeds when checking for the attribute.
-    if b"xml:base" not in response.content.replace(b"\x00", b""):
-        return entries
+    """Resolve relative document bases without changing entry identity or content."""
+    location = response.headers.get("content-location", "")
+    if location:
+        # With an absolute Content-Location, feedparser already resolved xml:base.
+        if urlsplit(location).scheme:
+            return entries
+    else:
+        # Only strip padding for UTF-16/32 feeds.
+        data = response.content
+        if b"\x00" in data:
+            data = data.replace(b"\x00", b"")
+        if b"xml:base" not in data:
+            return entries
 
     # Supply the document URL before feedparser normalizes away leading ../ segments.
     headers = dict(response.headers)
-    headers["content-location"] = urljoin(base_url, headers.get("content-location", ""))
+    headers["content-location"] = urljoin(base_url, location)
     resolved = feedparser.parse(response.content, response_headers=headers)
     return resolved.entries if len(resolved.entries) == len(entries) else entries
 

@@ -347,6 +347,27 @@ def test_relative_links_use_final_feed_url_for_item_and_extractor(feed, link, ex
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("headers,expected", [
+    ({}, "https://news.example/a/b/posts/1"),
+    ({"Content-Location": "../archive/"}, "https://news.example/a/archive/posts/1"),
+    ({"Content-Location": "https://blog.example/news/"}, "https://blog.example/news/posts/1"),
+])
+def test_relative_links_without_redirect(headers, expected) -> None:
+    source = RSSSourceConfig(
+        name="Test", url="https://news.example/a/b/feed.xml", content_extractor="my-ext"
+    )
+    client = _make_feed_client(_FEED.replace("https://example.com/item-1", "posts/1"))
+    client.get.return_value.headers = httpx.Headers(headers)
+    extractor = AsyncMock()
+    extractor.extract.return_value = None
+    scraper = RSSScraper([source], client, extractors=_make_registry("my-ext", extractor))
+
+    item, = asyncio.run(scraper.fetch(_SINCE)).items
+
+    assert str(item.url) == expected
+    extractor.extract.assert_awaited_once_with(expected, client)
+
+
 @pytest.mark.parametrize("feed,expected_hash", [
     (_FEED, "bacf019a9460131b"),
     (_FULL_ATOM_FEED, "bacf019a9460131b"),
