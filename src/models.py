@@ -161,7 +161,7 @@ AI_PROVIDER_DEFAULTS = {
         "base_url": None,
     },
     AIProvider.OPENAI: {
-        "model": "gpt-4",
+        "model": "gpt-5.6-sol",
         "api_key_env": "OPENAI_API_KEY",
         "base_url": None,
     },

@@ -1,7 +1,7 @@
 {
   "ai": {
     "provider": "openai",
-    "model": "gpt-4",
+    "model": "gpt-5.6-sol",
     "api_key_env": "OPENAI_API_KEY",
     "temperature": 0.3,
     "max_tokens": 4096,

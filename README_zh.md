@@ -206,7 +206,7 @@ cp data/config.example.json data/config.json  # 自定义信息源
 {
   "ai": {
     "provider": "openai",
-    "model": "gpt-4",
+    "model": "gpt-5.6-sol",
     "api_key_env": "OPENAI_API_KEY"
   },
   "sources": {

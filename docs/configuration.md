@@ -223,7 +223,7 @@ temperature in the same call, with at most one retry per parameter.
 {
   "ai": {
     "provider": "openai",
-    "model": "gpt-4",
+    "model": "gpt-5.6-sol",
     "api_key_env": "OPENAI_API_KEY",
     "throttle_sec": 0
   }
