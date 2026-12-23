@@ -32,6 +32,7 @@ def _make_feed_client(feed_text: str) -> AsyncMock:
     response.text = feed_text
     response.content = feed_text.encode("utf-8")
     response.headers = {}
+    response.history = []
     response.raise_for_status.return_value = None
     client = AsyncMock()
     client.get.return_value = response
@@ -316,7 +317,12 @@ _FULL_ATOM_FEED = f"""<?xml version="1.0" encoding="UTF-8"?>
     (_FEED, "/articles/1", "https://news.example/articles/1"),
     (_FULL_ATOM_FEED, "posts/1", "https://news.example/daily/posts/1"),
     (_FEED, "//blog.example/post", "https://blog.example/post"),
-], ids=["root-relative", "path-relative", "protocol-relative"])
+    (
+        _FEED.replace("<item>", '<item xml:base="../archive/">'),
+        "posts/1",
+        "https://news.example/archive/posts/1",
+    ),
+], ids=["root-relative", "path-relative", "protocol-relative", "xml-base"])
 def test_relative_links_use_final_feed_url_for_item_and_extractor(feed, link, expected) -> None:
     source = RSSSourceConfig(
         name="Test", url="https://example.com/feed", content_extractor="my-ext"
@@ -339,6 +345,29 @@ def test_relative_links_use_final_feed_url_for_item_and_extractor(feed, link, ex
             extractor.extract.assert_awaited_once_with(expected, client)
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("feed,expected_hash", [
+    (_FEED, "bacf019a9460131b"),
+    (_FULL_ATOM_FEED, "bacf019a9460131b"),
+    (_FEED.replace("<guid>entry-1</guid>", ""), "14f613e61f33849b"),
+], ids=["rss-guid", "atom-id", "link-as-id"])
+def test_relative_xml_base_preserves_entry_id(feed, expected_hash) -> None:
+    feed = feed.replace("<channel>", '<channel xml:base="../archive/">')
+    feed = feed.replace("<entry>", '<entry xml:base="../archive/">')
+    client = _make_feed_client(feed.replace("https://example.com/item-1", "posts/1"))
+    source = RSSSourceConfig(
+        name="Test", url="https://news.example/daily/feed.xml", content_extractor="my-ext"
+    )
+    extractor = AsyncMock()
+    extractor.extract.return_value = None
+    scraper = RSSScraper([source], client, extractors=_make_registry("my-ext", extractor))
+
+    item, = asyncio.run(scraper.fetch(_SINCE)).items
+
+    assert item.id == f"rss:news.example_daily_feed.xml:{expected_hash}"
+    assert str(item.url) == "https://news.example/archive/posts/1"
+    extractor.extract.assert_awaited_once_with(str(item.url), client)
 
 
 @pytest.mark.parametrize("feed", [_FULL_RSS_FEED, _FULL_ATOM_FEED], ids=["rss", "atom"])
