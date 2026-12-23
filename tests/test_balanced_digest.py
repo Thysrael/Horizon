@@ -108,6 +108,18 @@ def test_category_groups_apply_limits_and_default_group_limit() -> None:
     assert result.group_counts == {"other": 1, "ai": 2, "finance": 1}
 
 
+def test_shared_default_group_logs_only_the_effective_quota() -> None:
+    orchestrator = make_orchestrator(DigestConfig(
+        category_groups={"other": CategoryGroupConfig(limit=1, categories=["world"])},
+        default_group_limit=2,
+    ))
+    orchestrator.apply_balanced_digest([make_item("unmatched", 9.0, None)])
+
+    output = orchestrator.console.export_text()
+    assert output.count("other:") == 1
+    assert "other: 1/1" in output
+
+
 def test_max_items_applies_after_group_limits() -> None:
     filtering = DigestConfig(
         max_items=2,

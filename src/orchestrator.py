@@ -770,7 +770,7 @@ class HorizonOrchestrator:
                     f"      {self.icons['detail']} {label}: "
                     f"{final_counts.get(group_key, 0)}/{group.limit}"
                 )
-            if (
+            if default_group not in digest.category_groups and (
                 final_counts.get(default_group, 0)
                 or digest.default_group_limit is not None
             ):
