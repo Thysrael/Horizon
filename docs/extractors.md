@@ -10,7 +10,7 @@ Extractors fetch and parse the full text of a linked article, replacing the brie
 ## How it works
 
 1. The RSS scraper parses the feed as usual.
-2. For each entry whose source has `content_extractor` set, the scraper calls the named extractor with the entry's link URL.
+2. For each entry whose source has `content_extractor` set, the scraper calls the named extractor with the entry's link URL. Relative links use the feed URL after redirects as the document base and respect inherited `xml:base` attributes.
 3. If the extractor returns text, it replaces the feed-provided content. If extraction fails for any reason, the feed content is used as a fallback.
 
 Extractors are defined under the top-level `extractors` section of `config.json` and referenced by name from individual RSS sources.
