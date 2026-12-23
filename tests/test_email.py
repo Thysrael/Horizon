@@ -193,12 +193,14 @@ def test_send_daily_summary_does_not_double_escape_summary_text(monkeypatch):
     manager = EmailManager(_email_config())
     manager.send_daily_summary(summary, "Daily", ["user@example.com"])
 
-    html_part = FakeSMTP.instances[0].messages[0].get_payload()[1]
+    text_part, html_part = FakeSMTP.instances[0].messages[0].get_payload()
+    text_body = text_part.get_payload(decode=True).decode()
+    assert "Anthropic's \"memory\" post: R&amp;D" in text_body
     html_body = html_part.get_payload(decode=True).decode()
     assert "&amp;#x27;" not in html_body
     assert "&amp;quot;" not in html_body
     assert "&amp;amp;" not in html_body
-    assert "Anthropic&#x27;s &quot;memory&quot; post: R&amp;D" in html_body
+    assert "Anthropic's \"memory\" post: R&amp;D" in html_body
     assert "<script>" not in html_body
     assert "<blockquote>\n<p>From 9 items</p>\n</blockquote>" in html_body
     assert "&gt; not a quote" in html_body

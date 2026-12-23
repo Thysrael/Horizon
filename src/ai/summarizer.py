@@ -21,7 +21,9 @@ _URL_SAFE_CHARS = ":/?#[]@!$&'*,;=~%+"
 
 def _escape_markdown(value: object) -> str:
     """Render untrusted text literally while retaining its readable content."""
-    escaped = html.escape(str(value), quote=True)
+    # Leave quotes alone: this text never goes into an HTML attribute, and
+    # escaping "#" below would turn "&#x27;" into a visible "&\#x27;".
+    escaped = html.escape(str(value), quote=False)
     escaped = _MARKDOWN_SPECIAL.sub(r"\\\1", escaped)
     escaped = _MARKDOWN_BLOCK_START.sub(r"\1\\\2", escaped)
     return _MARKDOWN_ORDERED_START.sub(r"\1\\\2", escaped)
