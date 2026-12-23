@@ -223,22 +223,17 @@ AI_PROVIDER_DEFAULTS = {
 }
 
 
-class AIConfig(BaseModel):
-    """AI client configuration."""
+class AIModelConfig(BaseModel):
+    """Connection and request options for one model."""
+
+    model_config = ConfigDict(extra="forbid")
 
     provider: AIProvider
-    provider_chain: Optional[str] = None
     model: str
     base_url: Optional[str] = None
     api_key_env: str
     chatgpt_account: Optional[str] = None
     extra_body: Optional[Dict[str, Any]] = None
-    temperature: float = 0.3
-    max_tokens: int = 4096
-    throttle_sec: float = 0.0
-    analysis_concurrency: int = 1
-    enrichment_concurrency: int = 1
-    languages: List[str] = Field(default_factory=lambda: ["en"])
     # Azure OpenAI specific; required when provider == AZURE
     azure_endpoint_env: Optional[str] = None
     api_version: Optional[str] = None
@@ -253,9 +248,6 @@ class AIConfig(BaseModel):
 
     @model_validator(mode="after")
     def validate_chatgpt_settings(self) -> "AIConfig":
-        chain = [name.strip() for name in (self.provider_chain or "").split(",")]
-        if "openai-chatgpt" in chain and self.provider != AIProvider.OPENAI_CHATGPT:
-            raise ValueError("ChatGPT in provider_chain requires ai.provider=openai-chatgpt and its account-specific model")
         if self.provider == AIProvider.OPENAI_CHATGPT:
             if not self.model.strip():
                 raise ValueError("Choose a ChatGPT model using horizon-chatgpt models")
@@ -266,6 +258,15 @@ class AIConfig(BaseModel):
             if self.api_key_env:
                 raise ValueError("openai-chatgpt uses OAuth; leave api_key_env empty")
         return self
+
+
+class AISettings(BaseModel):
+    temperature: float = 0.3
+    max_tokens: int = 4096
+    throttle_sec: float = 0.0
+    analysis_concurrency: int = 1
+    enrichment_concurrency: int = 1
+    languages: List[str] = Field(default_factory=lambda: ["en"])
 
     @field_validator("languages")
     @classmethod
@@ -279,6 +280,42 @@ class AIConfig(BaseModel):
         if len(language_keys) != len(set(language_keys)):
             raise ValueError("output languages must be unique")
         return languages
+
+
+class AIConfig(AISettings, AIModelConfig):
+    """Single model, optionally with the legacy provider chain."""
+
+    model_config = ConfigDict(extra="ignore")
+    provider_chain: Optional[str] = None
+
+    @model_validator(mode="after")
+    def validate_chatgpt_chain(self):
+        chain = [name.strip() for name in (self.provider_chain or "").split(",")]
+        if "openai-chatgpt" in chain and self.provider != AIProvider.OPENAI_CHATGPT:
+            raise ValueError("ChatGPT in provider_chain requires ai.provider=openai-chatgpt and its account-specific model")
+        return self
+
+
+class AIModelList(AISettings):
+    """Ordered alternatives sharing the same generation settings."""
+
+    model_config = ConfigDict(extra="forbid")
+    models: List[AIModelConfig] = Field(min_length=1)
+
+    @field_validator("models")
+    @classmethod
+    def validate_models(cls, models: List[AIModelConfig]) -> List[AIModelConfig]:
+        if any(not entry.model.strip() for entry in models):
+            raise ValueError("Each ai.models entry needs a non-empty model name")
+        return models
+
+    def client_configs(self) -> List[AIConfig]:
+        shared = self.model_dump(exclude={"models"})
+        return [AIConfig(**shared, **entry.model_dump()) for entry in self.models]
+
+
+def configured_models(ai: AIConfig | AIModelList) -> List[AIModelConfig]:
+    return ai.models if isinstance(ai, AIModelList) else [ai]
 
 
 class GitHubSourceConfig(BaseModel):
@@ -674,7 +711,8 @@ class Config(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    ai: AIConfig
+    ai: AIConfig | AIModelList
+
     sources: SourcesConfig
     collection: CollectionConfig = Field(default_factory=CollectionConfig)
     digest: DigestConfig = Field(default_factory=DigestConfig)
@@ -684,3 +722,12 @@ class Config(BaseModel):
     email: Optional[EmailConfig] = None
     webhook: Optional[WebhookConfig] = None
     wechat: Optional[WeChatConfig] = None
+
+    @field_validator("ai", mode="before")
+    @classmethod
+    def parse_ai(cls, value: Any) -> Any:
+        # Do not let the permissive legacy parser silently discard a model list.
+        if isinstance(value, dict):
+            schema = AIModelList if "models" in value else AIConfig
+            return schema.model_validate(value)
+        return value

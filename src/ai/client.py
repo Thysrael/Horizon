@@ -22,7 +22,7 @@ from google.genai import types
 
 import logging
 
-from ..models import AIConfig, AIProvider, AI_PROVIDER_DEFAULTS
+from ..models import AIConfig, AIModelList, AIProvider, AI_PROVIDER_DEFAULTS
 from .tokens import record_usage
 from .errors import AIProviderUnavailableError
 
@@ -755,7 +755,7 @@ def _create_chained_client(config: AIConfig) -> ChainedAIClient:
     return ChainedAIClient(chain_configs)
 
 
-def create_ai_client(config: AIConfig) -> AIClient:
+def create_ai_client(config: AIConfig | AIModelList) -> AIClient:
     """Factory function to create appropriate AI client.
 
     Args:
@@ -767,6 +767,11 @@ def create_ai_client(config: AIConfig) -> AIClient:
     Raises:
         ValueError: If provider is not supported
     """
+    if isinstance(config, AIModelList):
+        configs = config.client_configs()
+        if len(configs) > 1:
+            return ChainedAIClient(configs)
+        return _create_single_client(configs[0])
     if config.provider_chain:
         return _create_chained_client(config)
     return _create_single_client(config)

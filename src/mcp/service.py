@@ -15,7 +15,7 @@ from rich.console import Console
 from ..ai.summarizer import DailySummarizer
 from ..ai.errors import AIProviderUnavailableError
 from ..collection_window import collection_hours
-from ..models import AIProvider, Config, ContentItem
+from ..models import AIProvider, Config, ContentItem, configured_models
 from ..orchestrator import HorizonOrchestrator
 from ..processing import ProfileRegistry
 from .errors import HorizonMcpError
@@ -244,26 +244,26 @@ class HorizonPipelineService:
         warnings: list[str] = []
         missing_env: list[str] = []
         auth_status: dict | None = None
+        models = configured_models(ctx.config.ai)
+        primary = models[0]
 
         if check_env:
-            required = []
-            if ctx.config.ai.provider == AIProvider.OPENAI_CHATGPT:
+            if primary.provider == AIProvider.OPENAI_CHATGPT:
                 from ..ai.chatgpt_auth import ChatGPTAuth
                 try:
-                    auth_status = ChatGPTAuth().status(ctx.config.ai.chatgpt_account)
+                    auth_status = ChatGPTAuth().status(primary.chatgpt_account)
                 except (AIProviderUnavailableError, OSError) as exc:
                     auth_status = {"connected": False, "plan_usage": False}
                     warnings.append(str(exc))
                 if not auth_status["plan_usage"]:
                     warnings.append("ChatGPT plan usage is not connected; run horizon-chatgpt login.")
-            elif ctx.config.ai.provider == AIProvider.LITELLM:
-                # Optional: without it LiteLLM uses the upstream provider's env vars.
-                if ctx.config.ai.api_key_env:
-                    required.append(ctx.config.ai.api_key_env)
-            elif ctx.config.ai.provider != AIProvider.OLLAMA:
-                required.append(ctx.config.ai.api_key_env)
-            for key in required:
-                if not os.getenv(key):
+            for model in models:
+                if model.provider in {AIProvider.OLLAMA, AIProvider.OPENAI_CHATGPT}:
+                    continue
+                key = model.api_key_env
+                if model.provider == AIProvider.LITELLM and not key:
+                    continue
+                if key not in missing_env and not os.getenv(key):
                     missing_env.append(key)
 
             if ctx.config.sources.github and not os.getenv("GITHUB_TOKEN"):
@@ -282,10 +282,10 @@ class HorizonPipelineService:
             "horizon_path": str(ctx.horizon_path),
             "config_path": str(ctx.config_path),
             "ai": {
-                "provider": ctx.config.ai.provider.value,
-                "model": ctx.config.ai.model,
+                "provider": primary.provider.value,
+                "model": primary.model,
                 "languages": list(ctx.config.ai.languages),
-                "api_key_env": ctx.config.ai.api_key_env,
+                "api_key_env": primary.api_key_env,
                 **({"auth": auth_status} if auth_status is not None else {}),
             },
             "collection": {
@@ -734,15 +734,16 @@ class HorizonPipelineService:
 
     def _bind_chatgpt_account(self, ctx: PipelineContext, run_id: str) -> None:
         """Persist only the selected registration ID across separate MCP stages."""
-        if ctx.config.ai.provider != AIProvider.OPENAI_CHATGPT:
+        primary = configured_models(ctx.config.ai)[0]
+        if primary.provider != AIProvider.OPENAI_CHATGPT:
             return
         from ..ai.chatgpt_auth import ChatGPTAuth
         meta = self.run_store.load_meta(run_id)
-        account = meta.get("chatgpt_account") or ctx.config.ai.chatgpt_account
+        account = meta.get("chatgpt_account") or primary.chatgpt_account
         session = ChatGPTAuth().status(account)
         if not session["plan_usage"]:
             raise AIProviderUnavailableError("ChatGPT plan usage is not connected. Run horizon-chatgpt login.")
-        ctx.config.ai.chatgpt_account = session["client_id"]
+        primary.chatgpt_account = session["client_id"]
         if not meta.get("chatgpt_account"):
             self.run_store.update_meta(run_id, {"chatgpt_account": session["client_id"]})
 

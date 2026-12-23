@@ -154,6 +154,48 @@ Common API key variable names:
 | DeepSeek | `DEEPSEEK_API_KEY` |
 | Atlas Cloud | `ATLASCLOUD_API_KEY` |
 
+**Ordered model fallback**:
+
+Use `ai.models` instead of top-level `provider`, `model`, `api_key_env` or
+`provider_chain` to choose each model and endpoint explicitly. Existing
+single-model and `provider_chain` configurations still work without changes.
+
+```json
+{
+  "ai": {
+    "models": [
+      {
+        "provider": "deepseek",
+        "model": "deepseek-v4-flash",
+        "api_key_env": "DEEPSEEK_API_KEY"
+      },
+      {
+        "provider": "openai",
+        "model": "gpt-5-mini",
+        "api_key_env": "OPENAI_API_KEY"
+      },
+      {
+        "provider": "openai",
+        "model": "qwen3.5",
+        "base_url": "https://example.com/v1",
+        "api_key_env": "QWEN_API_KEY"
+      }
+    ],
+    "temperature": 0.3,
+    "languages": ["zh"]
+  }
+}
+```
+
+Replace the example URL with your own OpenAI-compatible endpoint. Each request
+starts at the first entry. On an empty response, rate limit, connection failure
+or other supported fallback error, Horizon sends the same prompts to the next
+entry. The first nonblank response wins. Other errors stop the request.
+
+The list must contain at least one entry. Providers may repeat. Set connection
+options and `extra_body` on each entry; keep `temperature`, `max_tokens`,
+`languages`, throttling and concurrency settings on `ai`.
+
 **Anthropic Claude**:
 
 ```json
