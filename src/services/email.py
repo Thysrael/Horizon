@@ -26,9 +26,7 @@ from ..models import EmailConfig
 
 logger = logging.getLogger(__name__)
 
-# The summarizer HTML-escapes untrusted text and then Markdown-escapes it,
-# which turns "&#x27;" into "&\#x27;". These helpers undo that once for email.
-_ESCAPED_ENTITY_RE = re.compile(r"&\\#(x?[0-9A-Fa-f]+);")
+# Undoes the summarizer's Markdown escapes inside code spans.
 _MARKDOWN_BACKSLASH_RE = re.compile(r"\\([\\`*_{}\[\]()<>#!|+.-])")
 _LIST_ITEM = r"[ \t]*(?:\d+[.)]|[-*+])[ \t]"
 _LIST_AFTER_TEXT_RE = re.compile(rf"(?m)^((?!{_LIST_ITEM}).*\S.*)\n(?={_LIST_ITEM})")
@@ -37,7 +35,7 @@ _LIST_AFTER_TEXT_RE = re.compile(rf"(?m)^((?!{_LIST_ITEM}).*\S.*)\n(?={_LIST_ITE
 def _escape_email_text(value: str) -> str:
     """Block raw HTML without escaping the summarizer's entities a second time.
 
-    Escaping < is enough to stop raw HTML. Existing entities such as &#x27;
+    Escaping < is enough to stop raw HTML. Existing entities such as &lt;
     are left for Markdown to pass through, and bare & is escaped by Markdown.
     > is left alone so the app's own blockquotes still work; untrusted text
     reaches here as &gt;, so it can't start one. Python-Markdown doesn't treat
@@ -50,9 +48,8 @@ def _prepare_email_markdown(value: str) -> str:
     """Make summary Markdown render cleanly, and safely, as email HTML.
 
     Summary text is already HTML-escaped by the summarizer, so escaping it
-    again here showed entities such as &#x27; and &quot; in the email.
+    again here would show entities such as &lt; and &amp; in the email.
     """
-    value = _ESCAPED_ENTITY_RE.sub(r"&#\1;", value)
     # Python-Markdown needs a blank line before a list that follows text.
     return _LIST_AFTER_TEXT_RE.sub(r"\1\n\n", _escape_email_text(value))
 

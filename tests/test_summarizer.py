@@ -538,3 +538,39 @@ def test_escape_markdown_keeps_line_start_markers_literal(text):
     soup = BeautifulSoup(rendered, "html.parser")
     assert soup.find(["ol", "ul"]) is None
     assert soup.get_text() == text.lstrip()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "OpenAI's \"open\" model isn't small",
+        "R&D <b>isn't</b> free",
+        "Type &#x27; or &quot; in HTML",
+        "\"><img src=x onerror='alert(1)'>",
+    ],
+)
+def test_escape_markdown_keeps_quotes_plain_and_html_literal(text):
+    escaped = _escape_markdown(text)
+
+    assert escaped.count("'") == text.count("'")
+    assert escaped.count('"') == text.count('"')
+    soup = BeautifulSoup(markdown.markdown(escaped), "html.parser")
+    assert soup.find(["b", "img"]) is None
+    assert soup.get_text() == text
+
+
+def test_digest_and_webhook_messages_show_plain_quotes():
+    item = _make_item(1)
+    artifact = item.processing.artifacts["en"]
+    artifact.title = "OpenAI's \"R&D\" model"
+    artifact.blocks[0].content = "It isn't small."
+    summarizer = DailySummarizer()
+
+    digest = _run_async(summarizer.generate_summary([item], "2026-04-25", 1))
+    overview = summarizer.generate_webhook_overview([item], "2026-04-25", 1)
+    detail = summarizer.generate_webhook_item(item, language="en", index=1, total=1)
+
+    for output in (digest, overview, detail):
+        assert "[OpenAI's \"R&amp;D\" model](" in output
+    for output in (digest, detail):
+        assert "It isn't small." in output
