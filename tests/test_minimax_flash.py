@@ -12,7 +12,7 @@ from anthropic import AsyncAnthropic
 from openai import AsyncOpenAI
 
 from src.ai.client import create_ai_client
-from src.models import AIConfig, AIProvider
+from src.models import AI_PROVIDER_DEFAULTS, AIConfig, AIProvider
 from src.setup import wizard
 
 
@@ -151,11 +151,11 @@ def test_existing_image_content_passthrough(monkeypatch, protocol):
 
 def test_fallback_uses_flash_without_changing_primary_provider(monkeypatch):
     monkeypatch.setenv("MINIMAX_API_KEY", "test-key")
-    config = AIConfig(provider="openai", model="gpt-4", api_key_env="OPENAI_API_KEY",
+    config = AIConfig(provider="openai", model="custom-primary-model", api_key_env="OPENAI_API_KEY",
                       provider_chain="openai,minimax")
     client = create_ai_client(config)
     assert client.configs[0].provider == AIProvider.OPENAI
-    assert client.configs[0].model == "gpt-4"
+    assert client.configs[0].model == AI_PROVIDER_DEFAULTS[AIProvider.OPENAI]["model"]
     assert client.configs[1].model == "MiniMax-M3.1-Flash"
     assert client.configs[1].base_url == "https://api.minimax.io/v1"
     requests = []
