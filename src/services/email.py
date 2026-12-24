@@ -21,6 +21,7 @@ except ImportError:
 
 from rich.console import Console
 
+from ..ai.localization import is_rtl
 from ..ai.markdown_utils import MARKDOWN_BACKSLASH_RE, clean_app_summary_markdown
 from ..models import EmailConfig
 
@@ -221,8 +222,10 @@ class EmailManager:
             raise
         return server
 
-    def send_daily_summary(self, summary_md: str, subject: str, subscribers: List[str]):
-        """Sends the daily summary to all subscribers."""
+    def send_daily_summary(
+        self, summary_md: str, subject: str, subscribers: List[str], language: str = "en"
+    ):
+        """Sends the daily summary, written in ``language``, to all subscribers."""
         if not self.config.enabled or not subscribers:
             return
 
@@ -233,6 +236,11 @@ class EmailManager:
             if markdown
             else f"<pre>{safe_summary}</pre>"
         )
+        # The footer below is English, so only the summary is laid out right to left.
+        if is_rtl(language):
+            html_content = (
+                f'<div class="rtl" dir="rtl" lang="{html.escape(language)}">{html_content}</div>'
+            )
 
         html_body = f"""
         <!DOCTYPE html>
@@ -245,6 +253,7 @@ class EmailManager:
                 code {{ background-color: #f4f4f4; padding: 2px 5px; border-radius: 3px; font-family: monospace; }}
                 pre {{ background-color: #f4f4f4; padding: 15px; border-radius: 5px; overflow-x: auto; }}
                 blockquote {{ border-left: 4px solid #ddd; padding-left: 15px; color: #777; }}
+                .rtl blockquote {{ border-left: 0; border-right: 4px solid #ddd; padding-left: 0; padding-right: 15px; }}
                 .footer {{ margin-top: 40px; font-size: 12px; color: #888; text-align: center; border-top: 1px solid #eee; padding-top: 20px; }}
             </style>
         </head>

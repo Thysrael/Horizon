@@ -27,8 +27,8 @@
     paragraphs.forEach(function (p) {
       var text = p.textContent.trim();
 
-      // Tag line: starts with Tags or 标签 (bold prefix rendered by Markdown)
-      if (/^(Tags|标签)\s*:/.test(text)) {
+      // Tag line: starts with Tags, 标签 or الوسوم (bold prefix rendered by Markdown)
+      if (/^(Tags|标签|الوسوم)\s*:/.test(text)) {
         p.classList.add('tag-line');
         return;
       }

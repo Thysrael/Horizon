@@ -3,7 +3,8 @@
   "name": "Technology Blog",
   "display_names": {
     "zh": "科技博客",
-    "ru": "Блоги о технологиях"
+    "ru": "Блоги о технологиях",
+    "ar": "المدونات التقنية"
   },
   "match": "match.md",
   "analysis": "analysis.md",

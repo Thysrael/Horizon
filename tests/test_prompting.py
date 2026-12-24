@@ -48,6 +48,12 @@ def test_enrichment_prompts_name_russian_as_the_target_language():
     )
 
 
+def test_enrichment_prompts_name_arabic_as_the_target_language():
+    assert artifact_language_suffix("ar").endswith(
+        "Write the complete artifact in Modern Standard Arabic (language tag `ar`)."
+    )
+
+
 def test_enrichment_context_uses_profile_content_budget():
     profile = PROFILES.get("tech-blog")
     item = ContentItem(

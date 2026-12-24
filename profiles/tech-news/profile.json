@@ -3,7 +3,8 @@
   "name": "Technology News",
   "display_names": {
     "zh": "科技新闻",
-    "ru": "Новости технологий"
+    "ru": "Новости технологий",
+    "ar": "أخبار التقنية"
   },
   "match": "match.md",
   "analysis": "analysis.md",
