@@ -2,7 +2,7 @@
 
 Notable changes for Horizon users and contributors.
 
-## 2.0.0 (Unreleased)
+## 2.0.0 - 2026-12-24
 
 **Upgrading to Horizon 2.0?** Read the [migration guide](docs/upgrading.md)
 before running your next digest. The old `filtering` section is no longer valid.

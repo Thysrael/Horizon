@@ -10,6 +10,10 @@ on:
         type: choice
         options: [patch, minor, major]
         required: true
+      title:
+        description: Optional headline for minor/major What's New (auto-drafted from feat commits if blank)
+        type: string
+        required: false
       highlights:
         description: Optional introduction for the GitHub Release
         type: string
@@ -18,6 +22,8 @@ on:
     workflows: [CI]
     branches: [main]
     types: [completed]
+  release:
+    types: [published]
 
 permissions: {}
 
@@ -56,13 +62,16 @@ jobs:
           version: "0.13.10"
           python-version: "3.12"
           enable-cache: false
-      - name: Prepare version, lockfile and changelog
+      - name: Prepare version, lockfile, changelog and What's New
         env:
           BUMP: ${{ inputs.bump }}
-        run: python3 scripts/release.py prepare "$BUMP"
+          TITLE: ${{ inputs.title }}
+        run: python3 scripts/release.py prepare "$BUMP" --title "$TITLE"
       - name: Open release PR
         env:
           GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+          TITLE: ${{ inputs.title }}
           HIGHLIGHTS: ${{ inputs.highlights }}
         run: |
           existing=$(gh pr list --base main --state open --json headRefName \
@@ -74,17 +83,22 @@ jobs:
           tag="v$(uv version --short)"
           branch="release/$tag-${GITHUB_SHA:0:12}"
           title="chore(release): $tag"
+          note=""
+          if [[ "$BUMP" != "patch" && -z "${TITLE// /}" ]]; then
+            note="@${GITHUB_REPOSITORY_OWNER} — What's New title in \`README*.md\` was auto-drafted from commits; keep it or edit it on this branch before merging."
+          fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add pyproject.toml uv.lock CHANGELOG.md
+          git add pyproject.toml uv.lock CHANGELOG.md README.md README_zh.md README_ja.md
           git diff --cached --check
           git commit -m "$title"
           gh auth setup-git
           git push origin "HEAD:refs/heads/$branch"
-          gh pr create --base main --head "$branch" --title "$title" --body "$HIGHLIGHTS
+          gh pr create --base main --head "$branch" --title "$title" --assignee "${GITHUB_REPOSITORY_OWNER}" --body "$HIGHLIGHTS
 
           <!-- release-checklist -->
-          Review the changelog and version files. Text above the marker becomes the release introduction.
+          ${note:+$note
+          }Review the changelog, What's New (for minor/major), and version files. Text above the marker becomes the release introduction.
           Squash and merge after CI passes. Keep the release title. If main advances, close this PR and prepare a fresh one."
 
   publish:
@@ -109,3 +123,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/release.py publish
+
+  sync-whats-new:
+    if: >-
+      github.event_name == 'release' &&
+      github.event.action == 'published' &&
+      !github.event.release.draft &&
+      !github.event.release.prerelease &&
+      endsWith(github.event.release.tag_name, '.0') &&
+      github.repository == 'Thysrael/Horizon'
+    runs-on: ubuntu-latest
+    concurrency: sync-whats-new-${{ github.event.release.tag_name }}
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open What's New PR if manual minor/major release is missing from README
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py sync-whats-new

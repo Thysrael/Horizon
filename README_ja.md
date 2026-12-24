@@ -9,6 +9,7 @@
 <a href="https://hellogithub.com/repository/Thysrael/Horizon" target="_blank"><img src="https://abroad.hellogithub.com/v1/widgets/recommend.svg?rid=7a4b606e28e4477998d35851cf4fdddf&claim_uid=rtjnLkYT7ziQJUG" alt="Featured｜HelloGitHub" style="width: 250px; height: 54px;" width="250" height="54" /></a>
 <br>
 
+[![最新リリース](https://img.shields.io/github/v/release/Thysrael/Horizon?label=Version&style=for-the-badge&logo=github&logoColor=white)](https://github.com/Thysrael/Horizon/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Tool uv](https://img.shields.io/badge/Tool-uv-4B275F?style=for-the-badge&logo=uv&logoColor=white)](https://github.com/astral-sh/uv)
 [![Website](https://img.shields.io/badge/Website-Horizon-263238?style=for-the-badge&logo=homepage&logoColor=white)](https://www.horizon1123.top/)
@@ -28,7 +29,7 @@
 
 📡 あなた専用のAI搭載ニュースレーダー。英語と中国語で日次ブリーフィングを生成します。 | 构建你专属的 AI 新闻雷达
 
-[📖 ライブデモ](https://thysrael.github.io/Horizon/) · [📋 設定ガイド](https://thysrael.github.io/Horizon/configuration) · [💬 QQグループ](#コミュニティ) · [English](README.md) · [简体中文](README_zh.md)
+[📖 ライブデモ](https://thysrael.github.io/Horizon/) · [✨ 新着情報](#新着情報) · [📋 設定ガイド](https://thysrael.github.io/Horizon/configuration) · [💬 QQグループ](#コミュニティ) · [English](README.md) · [简体中文](README_zh.md)
 
 </div>
 
@@ -74,32 +75,40 @@
 </table>
 </details>
 
+## 新着情報
+
+<!-- whats-new:start -->
+- **[v2.0.0 — Custom Processing Profiles](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
+<!-- whats-new:end -->
+
+[すべてのリリース →](https://github.com/Thysrael/Horizon/releases) · [変更履歴](CHANGELOG.md)
+
 ## なぜHorizonなのか？
 
-読みたい記事はフィードやコミュニティ、タイムラインに散らばっています。でも、読める時間は限られています。Horizonが収集・選別・重複排除を引き受け、読む価値のある内容を背景や議論とともに届けます。
+読みたい記事はフィードやコミュニティ、タイムラインに散らばっていますが、読める時間は限られています。Horizonが収集・選別・重複排除を引き受け、読む価値のある内容を背景や議論とともに届けます。
 
-何を読むかも、何を読み取るかも、人それぞれ。ニュースなら「なぜ重要か」、技術記事なら「何を活かせるか」。Horizonの**プロファイル**なら、内容に合わせて評価基準とまとめ方を変えられます。自分で選び抜いたような日報へ。
-
-## 機能
+何を読むかも、何を読み取るかも人それぞれです。速報ニュースなら「なぜ重要か」、技術の深掘り記事なら「何を自分の仕事に活かせるか」。Horizonの**処理プロファイル（Profiles）**なら、内容ごとに評価基準とまとめ方をカスタマイズでき、自分で選び抜いたような日報を作れます。
 
 - **📡 気になる情報を一か所に** — RSS、Hacker News、Reddit、Telegram、X、GitHub、金融ニュースなどをまとめて収集。
-- **🎯 読む価値は、自分の基準で** — プロファイルごとに評価基準としきい値を設定し、同じプロファイル内の重複した話題を統合。
-- **🧩 ニュースには背景を、技術記事には学びを** — MarkdownのプロンプトとJSONで、要約・背景・解決策・学びなどの出力を定義。
-- **💬 見出しの先まで読む** — 必要に応じてWebで背景を調べ、コミュニティの議論も読み解く。
-- **⚖️ 読み切れる量に整える** — 日報の総件数とカテゴリ別の枠を指定。話題の多い分野に、ほかの関心を埋もれさせない。
-- **📬 いつもの場所で読む** — 英語・中国語の日報をMarkdownに保存し、Pagesで公開、メールやWebhookで配信。
+- **🎯 読む価値は、自分の基準で** — プロファイルごとに0–10の評価基準としきい値を設定し、同じプロファイル内の重複した話題を統合。
+- **🧩 ニュースには背景を、技術記事には学びを** — MarkdownのプロンプトとJSONで、要約・背景・解決策・学びなどの出力セクションを定義。
+- **💬 見出しの先まで読む** — 過去の日報検索（`history_search`）、Web背景調査、コミュニティの議論を必要に応じて付加。
+- **⚖️ 読み切れる量に整える** — 日報の総件数とカテゴリ・プロファイル別の枠を指定し、話題の多い分野が他を埋め尽くすのを防止。
+- **📬 いつもの場所で読む** — 多言語のMarkdown保存、GitHub Pagesでの公開、メール・WeChat・Webhookでの配信に対応。
 
 ### ひとつの日報に、内容に合った読み方を
 
-プロファイルは、**何を対象にし、何を残し、どうまとめるか**を定める再利用可能なルールです。組み込みの例：
+プロファイルは、**何を対象にし、何を残し、どうまとめるか**を定める再利用可能なルールです。
 
-| 読みたいもの | プロファイル | 得られるもの |
+| 読みたいもの | 組み込みプロファイル | 得られるもの |
 |---|---|---|
-| テクノロジーニュース | `tech-news` | 出来事と背景、必要に応じて影響やコミュニティの議論 |
-| 技術の深掘り記事 | `tech-blog` | 背景、解決策、実践に活かせる学び |
+| テクノロジーニュース | `tech-news` | 具体的な出来事と背景、必要に応じて過去の経緯・影響・コミュニティの議論 |
+| 技術の深掘り記事 | `tech-blog` | 課題の背景、解決策、実践に活かせる学び |
+| 金融・経済ニュース | `finance-news` | 市場・企業動向の要約と背景、必要に応じた直接的な影響 |
 | AI関連の創作素材 | `ai-creator` | 要約、必要に応じて今取り上げる理由や企画の切り口 |
+| フライトシム情報 | `flightsim-news` | リリースと背景、シマーにとっての意味とコミュニティの議論 |
 
-情報源にプロファイルを指定することも、AIに選ばせることもできます。自分好みに変えるなら既存のプロファイルから。通常、Pythonの変更は不要です。[プロファイルをカスタマイズ →](docs/profiles.md)
+情報源にプロファイルを固定することも、候補リストを渡すことも、AIに自動選択させることもできます。自分好みに変えるなら既存のプロファイルをコピーしてMarkdownを編集するだけ。Pythonの変更は不要です。[プロファイルをカスタマイズ →](docs/profiles.md)
 
 ## 仕組み
 
@@ -107,13 +116,37 @@
 
 [編集可能なOmniGraffleファイル](docs/assets/architecture.graffle)
 
-**プロファイルで処理のルールを、実行設定で読書の好みを。** 各記事をひとつのプロファイルに振り分け、分析・選別・重複排除を経た記事に内容ブロックを生成。プロファイルごとにまとめて日報にします。
+**プロファイルが編集ルールを、`config.json`が個人の好みを担います。** 各記事はひとつのプロファイルに振り分けられ、スコアリング・しきい値選別・重複排除・枠調整を経た記事に多言語ブロックが生成され、プロファイル別に日報として出力されます。CLIから全体を実行できるほか、[MCP](src/mcp/README.md)（[クライアント設定](src/mcp/integration.md)）経由でAIアシスタントから各段階を呼び出せます。
 
-CLIから全体を実行するほか、[MCP](src/mcp/README.md)を通じてAIアシスタントから収集・分析・生成などの各段階を呼び出せます。
+### サポートされている情報源
 
-## Agent Skill
+| 情報源 | 取得する内容 | コメント |
+|--------|----------------|----------|
+| **Hacker News** | スコア順のトップ記事 | あり（上位N件のコメント） |
+| **RSS / Atom** | 任意のRSSまたはAtomフィード（全文抽出に対応） | — |
+| **Reddit** | サブレディット + ユーザー投稿 | あり（上位N件のコメント） |
+| **Telegram** | 公開チャンネルのメッセージ | — |
+| **Twitter / X** | ユーザーの投稿 + キーワード検索（Apify） | あり（上位N件の返信） |
+| **GitHub** | ユーザーイベント & リポジトリのリリース | — |
+| **OpenBB** | ウォッチリスト/プロバイダー別の企業金融ニュース | — |
+| **GDELT** | クエリに一致するニュース | — |
+| **Google News** | RSSによるニュース検索 | — |
 
-AIアシスタントに情報源の設定、プロファイルのカスタマイズ、日報の生成を任せられます。
+### ブリーフィングの届け先
+
+| チャネル | 内容 |
+|---------|--------------|
+| **Markdownアーカイブ** | 生成された多言語ブリーフィングを`data/summaries/`に保存 |
+| **GitHub Pages 日次サイト** | 生成されたMarkdownを`docs/`にコピーし、毎日更新される静的サイトとして公開 |
+| **メール購読** | SMTP/IMAPを通じて購読者への配信および購読・解除リクエストを自動処理 |
+| **Webhook通知** | 成功・失敗の結果をFeishu/Lark、DingTalk、Slack、Discord、または任意のWebhookへプッシュ |
+| **WeChat通知** | QRログイン後にボットへメッセージを送り、iLink Bot経由で日報を受信（WeChatの返信制限あり） |
+
+## クイックスタート
+
+### 方法A: AIアシスタントでセットアップ（Agent Skill）
+
+Node.js 22.20+ 環境で、Claude Code、Codex、OpenCode、OpenClaw向けにHorizon Skillを追加できます。
 
 ```bash
 npx skills add Thysrael/Horizon --skill horizon -g
@@ -121,43 +154,45 @@ npx skills add Thysrael/Horizon --skill horizon -g
 
 [インストールと使い方](docs/agent-skill.md) · [Skill ZIPをダウンロード](https://thysrael.github.io/Horizon/downloads/horizon-skill.zip)
 
-インストールコマンドにはNode.js 22.20+が必要です。Skillを追加したら、AIアシスタントにHorizonのインストールと設定を依頼するか、以下の手順で手動インストールできます。
+追加後は、AIアシスタントにHorizonのインストールや設定、カスタムプロファイルの作成をそのまま依頼できます。
 
-## クイックスタート
+### 方法B: CLIで3ステップ実行
 
-### 1. インストール
-
-**オプションA: ローカルインストール**
+**1. インストール**（Python 3.11.5+、[`uv`](https://github.com/astral-sh/uv) 推奨）
 
 ```bash
 git clone https://github.com/Thysrael/Horizon.git
 cd Horizon
-
-# uvでインストール（推奨）
 uv sync
-
-# 必要に応じてテスト/開発用の追加依存をインストール
-uv sync --extra dev
-
-# またはpipで
-pip install -e .
 ```
 
-`dev`は現在`pyproject.toml`でオプションのextraとして定義されているため、pytestやその他の開発用依存には`uv sync --extra dev`を使用してください。
-
-オプションのOpenBB金融ニュース情報源が必要な場合は、そのextraもインストールしてください。
+**2. 設定**
 
 ```bash
-uv sync --extra openbb
+uv run horizon-wizard
 ```
 
-`openbb`がお使いの環境でwheelのないパッケージを取得する場合は、バイナリのみでSDKを手動インストールしてください。
+対話式ウィザードが興味のある分野（例: `"LLM inference"`、`"嵌入式"`、`"web security"`）を尋ね、`data/config.json`を自動生成します。対象のChatGPTプラン契約者は`openai-chatgpt`を選び、[公式ログイン認証](docs/chatgpt.md)でAPIキーなしに利用できます。詳細は[対話式ウィザード](docs/configuration.md#interactive-wizard)を参照してください。
+
+**3. 実行**
 
 ```bash
-uv pip install --only-binary=:all: openbb openbb-benzinga
+uv run horizon [OPTIONS]
 ```
 
-**オプションB: Docker**
+| オプション | デフォルト | 説明 |
+|--------|---------|-------------|
+| `--hours N` | `24` | 過去N時間から取得 |
+| `-d`, `--data-dir PATH` | `data` | 状態ディレクトリのパス（サマリー、購読者、デフォルト`<data-dir>/config.json`） |
+| `-c`, `--config PATH` | `<data-dir>/config.json` | 状態ディレクトリを変更せずに設定ファイルのみ指定 |
+| `-l`, `--log-level LEVEL` | `WARNING` | ログレベル（`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`） |
+
+生成された日報は`data/summaries/`（または`<data-dir>/summaries/`）に保存されます。パスの使い分けは[設定パス](docs/configuration.md#configuration-paths)を参照してください。**GitHub Actions**で定期実行する場合は、[`.github/workflows/daily-summary.yml.disabled`](.github/workflows/daily-summary.yml.disabled)を設定して`daily-summary.yml`にリネームします。
+
+<details>
+<summary><strong>Docker・オプション依存関係（OpenBB、pip、開発用）</strong></summary>
+
+**Docker**
 
 ```bash
 git clone https://github.com/Thysrael/Horizon.git
@@ -165,30 +200,40 @@ cd Horizon
 
 # オプション: 初回実行前にカンマ区切りのextrasを含めてビルド
 docker compose build --build-arg EXTRAS=openbb horizon
+
+# 実行
+docker compose run --rm horizon [OPTIONS]
 ```
 
-`trafilatura`による全文抽出は基本インストールに含まれます。`twitter` extraにはPlaywrightブラウザとシステムパッケージも必要ですが、現在のDockerfileはそれらをインストールしません。
+`trafilatura`による全文抽出は基本インストールに含まれます。`twitter` extraにはPlaywrightブラウザとシステムパッケージが必要ですが、デフォルトの`Dockerfile`には含まれません。
 
-### 2. 設定
-
-**オプションA: 対話式ウィザード（推奨）**
+**オプションのPython extras & `pip`**
 
 ```bash
-uv run horizon-wizard
+# OpenBB金融ニュース情報源を有効化
+uv sync --extra openbb
+
+# 環境によってopenbbがビルド済みwheelのない依存を引く場合:
+uv pip install --only-binary=:all: openbb openbb-benzinga
+
+# テスト・開発用の依存関係（pytest等）
+uv sync --extra dev
+
+# pipでのインストール
+pip install -e .
 ```
 
-ウィザードはあなたの興味（例: 「LLM inference」「嵌入式」「web security」）について質問し、`data/config.json`を自動生成します。CLIオプションは[対話式ウィザード](docs/configuration.md#interactive-wizard)を参照してください。
+</details>
 
-対象のChatGPTサブスクリプションをお持ちの方は、`openai-chatgpt`を選び、[公式ログイン認証](docs/chatgpt.md)でプランの利用枠を使用できます。OpenAI APIキーは不要です。
-
-**オプションB: 手動設定**
+<details>
+<summary><strong>手動設定・バランス調整ダイジェストの例</strong></summary>
 
 ```bash
-cp .env.example .env          # APIキーを追加
+cp .env.example .env                          # APIキーを追加
 cp data/config.example.json data/config.json  # 情報源をカスタマイズ
 ```
 
-最小限の手動設定:
+最小限の`data/config.json`:
 
 ```jsonc
 {
@@ -219,16 +264,11 @@ cp data/config.example.json data/config.json  # 情報源をカスタマイズ
 }
 ```
 
-情報源で`profile`を明示すると、そのプロファイルを直接使用します。省略するか
-`"auto"`を指定すると、AIが利用可能なプロファイルから選択します。
-`["tech-news", "finance-news"]`のような配列で候補を絞ることもでき、記事ごとにひとつが選ばれます。構造と動作は
-[処理プロファイル](docs/profiles.md)を参照してください。スコアしきい値やトピック
-重複排除などのユーザー設定は、プロファイルファイルではなく
-`processing.profile_settings`に記述します。
+- `api_key_env`にはシークレット自体ではなく**環境変数名**を指定し、実際のキーは`.env`に記述します（例: `OPENAI_API_KEY=sk-your-key`、Geminiの場合は`"provider": "gemini"`、`"model": "gemini-2.0-flash"`、`"api_key_env": "GOOGLE_API_KEY"`）。
+- `data/config.json`内の任意の文字列は`${VAR_NAME}`で環境変数を参照できます（`ai.base_url`、非公開RSS URL、webhookエンドポイント、カスタムヘッダー等に便利）。
+- 情報源で`"profile"`を明示するとそのプロファイルを直接使用し、省略または`"auto"`で全プロファイルから自動選択、`["tech-news", "finance-news"]`のような配列で候補を絞れます。
 
-**バランス調整されたダイジェスト（オプション）**
-
-最終的なダイジェストのサイズを制限し、1つのカテゴリが結果を支配しないようにします。カテゴリは`sources.rss[].category`などの情報源設定から取得されます。
+**バランス調整されたダイジェスト（オプション）**: 総件数とカテゴリ別の枠を制限し、特定の分野が結果を独占しないようにします（プロファイルのフィルタリング後、エンリッチ前に適用）：
 
 ```jsonc
 {
@@ -250,83 +290,22 @@ cp data/config.example.json data/config.json  # 情報源をカスタマイズ
 }
 ```
 
-グループの上限は、プロファイルのフィルタリング後、エンリッチ前に適用されます。`category_groups`、`max_items`、`default_group_limit`を省略した場合、カテゴリ別の上限は適用されません。
+完全なリファレンスは[設定ガイド](docs/configuration.md)を参照してください。
 
-`api_key_env`はAPIキーそのものではなく、環境変数の名前でなければなりません。実際のシークレットは`.env`に記述してください。
+</details>
 
-```bash
-OPENAI_API_KEY=sk-your-key
-```
+## ドキュメント
 
-Geminiの場合は`GOOGLE_API_KEY`を使用します。
-
-```jsonc
-{
-  "ai": {
-    "provider": "gemini",
-    "model": "gemini-2.0-flash",
-    "api_key_env": "GOOGLE_API_KEY"
-  }
-}
-```
-
-`data/config.json`内の任意の文字列値は、`${VAR_NAME}`で環境変数を参照できます。これは`ai.base_url`、非公開のRSSフィードURL、webhookエンドポイント、カスタムヘッダーテンプレートなどの値に便利です。
-
-完全なリファレンスについては、[設定ガイド](docs/configuration.md)を参照してください。
-
-### 3. 実行
-
-**A. ローカルインストール**
-
-```bash
-uv run horizon [OPTIONS]
-```
-
-**B. Docker**
-
-```bash
-docker compose run --rm horizon [OPTIONS]
-```
-
-| オプション | デフォルト | 説明 |
-|--------|---------|-------------|
-| `--hours N` | 24 | 過去N時間から取得 |
-| `-d`, `--data-dir PATH` | `data` | データディレクトリのパス |
-| `-c`, `--config PATH` | `<data-dir>/config.json` | 設定ファイルのパス |
-| `-l`, `--log-level LEVEL` | `WARNING` | ログレベル（DEBUG/INFO/WARNING/ERROR/CRITICAL）|
-
-`--data-dir`は、サマリー、購読者ファイル、デフォルト設定の場所を含む状態ディレクトリを変更します。`--config`は設定ファイルだけを変更します。生成されたレポートは`data/summaries/`に保存されます（`--data-dir`を指定した場合は`<data-dir>/summaries/`）。両方の場所を変更する場合やカスタム設定の初期化については、[設定パス](docs/configuration.md#configuration-paths)を参照してください。
-
-### 4. 自動化（オプション）
-
-**GitHub Actions**でHorizonを定期実行できます。[日次ワークフローのテンプレート](.github/workflows/daily-summary.yml.disabled)は現在無効です。環境に合わせて設定し、`daily-summary.yml`に名前を変更すると有効になります。
-
-## サポートされている情報源
-
-| 情報源 | 取得する内容 | コメント |
-|--------|----------------|----------|
-| **Hacker News** | スコア順のトップ記事 | あり（上位N件のコメント） |
-| **RSS / Atom** | 任意のRSSまたはAtomフィード | — |
-| **Reddit** | サブレディット + ユーザー投稿 | あり（上位N件のコメント） |
-| **Telegram** | 公開チャンネルのメッセージ | — |
-| **Twitter / X** | ユーザーの投稿 + キーワード検索（Apify） | あり（上位N件の返信） |
-| **GitHub** | ユーザーイベント & リポジトリのリリース | — |
-| **OpenBB** | ウォッチリスト/プロバイダー別の企業金融ニュース | — |
-| **GDELT** | クエリに一致するニュース | — |
-| **Google News** | RSSによるニュース検索 | — |
-
-## ブリーフィングの届け先
-
-Horizonは、生成されたブリーフィングをいくつかの方法で公開・配信できます。
-
-| チャネル | 内容 |
-|---------|--------------|
-| **GitHub Pages 日次サイト** | 生成されたMarkdownを`docs/`にコピーし、GitHub Pagesが毎日更新されるブリーフィングサイトを公開できるようにします |
-| **メール購読** | 日次ブリーフィングを購読者に送信し、SMTP/IMAPを通じて購読・購読解除リクエストを処理します |
-| **Webhook通知** | 成功または失敗の結果をFeishu/Lark、DingTalk、Slack、Discord、または任意のカスタムWebhookエンドポイントへプッシュします |
-| **WeChat通知** | QRログイン後にボットへメッセージを送り、iLink Bot経由で日報を受信。WeChatの返信数制限が適用されます |
-
-配信の設定は[設定ガイド](docs/configuration.md)を参照してください。AIアシスタントから各段階を呼び出すには**MCPサーバー**を利用できます：[ツール一覧](src/mcp/README.md)・[クライアント設定](src/mcp/integration.md)。
+| ガイド | 説明 |
+|-------|-------------|
+| [設定](docs/configuration.md) | AIプロバイダー、モデルフォールバック、情報源、プロファイル、枠制限、メール、webhook、WeChat、Pages、MCPのセットアップ |
+| [処理プロファイル](docs/profiles.md) | 組み込みプロファイル、カスタムプロンプト、振り分けルール、エンリッチブロック、ツール |
+| [2.0へのアップグレード](docs/upgrading.md) | 旧バージョン（`1.x`）の設定からHorizon 2.0へ移行する手順 |
+| [スコアリング](docs/scoring.md) | Horizonが0–10スケールで記事を評価・ランク付けする方法 |
+| [スクレイパー](docs/scrapers.md) | 情報源スクレイパーの詳細と拡張ノート |
+| [コンテンツエクストラクター](docs/extractors.md) | RSS情報源の全文抽出（`trafilatura`、Firecrawl、Outcrawl、SpecStream） |
+| [MCPツール](src/mcp/README.md) | MCP互換クライアント向けのツールリファレンス |
+| [Agent Skill](docs/agent-skill.md) | AIアシスタントによるHorizonの設定、実行、カスタマイズ、定期配信、拡張 |
 
 ## サポーター
 
@@ -338,19 +317,7 @@ Horizonは余暇に運営されているオープンソースプロジェクト�
 | [<img src="docs/assets/compshare-logo.png" alt="Compshare / 优云智算" width="220" />](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon) | Compshareは現在Horizonをサポートしています。CompshareはUCloudのAIクラウドプラットフォームで、月額49人民元から始まるコスト効率の良い月額・従量課金の国内モデルエージェントプランや、安定した公式リレーの海外モデルを提供しています。Claude Code、Codex、APIの利用に対応し、エンタープライズグレードの高同時実行、24時間365日の技術サポート、セルフサービスの請求書発行を備えています。<br><br>彼らの[リンク](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon)から登録すると、無料で5人民元のトライアルクレジットを受け取れます。 |
 | [<img src="docs/assets/ofoxai-logo.svg" alt="OfoxAI" width="220" />](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) | OfoxAIは、複数のプロバイダーのテキスト・画像・動画モデルを集約した統合AI APIプラットフォームです。OpenAI互換インターフェースに加え、AnthropicとGeminiのネイティブインターフェースにも対応しています。開発者はひとつのプラットフォームを通じて、AIアプリケーション、エージェント、コンテンツ制作にモデルを組み込み、タスクに適した機能を選択できます。<br><br>[OfoxAIのモデルとAPIを見る →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) |
 | [<img src="docs/assets/astraflow-logo.png" alt="AstraFlow" width="100" />](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon) | Horizonをご支援いただいているAstraFlowに感謝します！AstraFlowはUCloudが提供するモデルプラットフォームで、200以上の主要AIモデルや動画生成モデルを集約し、テキストと動画の生成をひとつのプラットフォームで利用できます。キー単位の課金と詳細な利用履歴の確認に対応しています。<br><br>Horizonユーザー向け特典：[専用リンクから50人民元分のコンピューティングクレジットを受け取る](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon)。モデルAPIやコンテンツ制作をお試しいただけます。 |
-| <a href="https://apixo.ai/ja?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention" target="_blank"><img src="docs/assets/apixo-ai-stacked-on-black.png" width="90" alt="APIXO AI: オールインワン AI 動画生成・マルチモーダル創作プラットフォーム"></a> | **[APIXO AI](https://apixo.ai/ja?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention): オールインワン AI 動画生成・マルチモーダル創作プラットフォーム**<br>高品質な4K動画・画像をWebで素早く生成。エンタープライズAPI経由の自動化ワークフローにも対応。<br>🔥 **[Seedream 5.5](https://apixo.ai/ja/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=seedream_5_5) 画像生成API 公式価格の30%OFF、1枚わずか $0.014 から！**<br>👉 **[APIXO ブラックフライデー特別セールを見る →](https://apixo.ai/ja/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=black_friday)** |
-
-## ドキュメント
-
-| ガイド | 説明 |
-|-------|-------------|
-| [設定](docs/configuration.md) | AIプロバイダー、情報源、処理プロファイル、フィルタリング、メール、webhook、WeChat、GitHub Pages、MCPのセットアップ |
-| [処理プロファイル](docs/profiles.md) | プロファイルの振り分け、プロンプト、実行時フィルター設定、エンリッチブロック、ツール |
-| [スコアリング](docs/scoring.md) | Horizonがニュース項目を評価・ランク付けする方法 |
-| [スクレイパー](docs/scrapers.md) | 情報源スクレイパーの詳細と拡張に関する注記 |
-| [コンテンツエクストラクター](docs/extractors.md) | RSS情報源の全文抽出 |
-| [MCPツール](src/mcp/README.md) | MCP互換クライアント向けのツールリファレンス |
-| [Agent Skill](docs/agent-skill.md) | AIアシスタントによるHorizonの設定、実行、カスタマイズ、定期配信、拡張 |
+| <a href="https://apixo.ai/ja?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention" target="_blank"><img src="docs/assets/apixo-ai-stacked-on-black.png" width="90" alt="APIXO AI: オールインワン AI 動画生成・マルチモーダル創作プラットフォーム"></a> | **[APIXO AI](https://apixo.ai/ja?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention): オールインワン AI 動画生成・マルチモーダル創作プラットフォーム**<br>高品質な4K動画・画像をWebで素早く生成。エンタープライズAPI経由の自動化ワークフローにも対応。<br>🔥 **[Seedream 5.5](https://apixo.ai/ja/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=seedream_5_5) 画像生成API 公式価格の30%OFF、1枚わずか $0.014 から！**<br>👉 **[APIXO ブラックフライデー特別セールを見る →](https://apixo.ai/ja/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_content=black_friday)** |
 
 ## コミュニティ
 
@@ -365,18 +332,18 @@ Horizonのユーザー・開発者向けQQグループで、情報源やプロ�
 
 ### コミュニティプロジェクト
 
-Horizon のユーザーが Horizon を中心に作ったプロジェクトです。各作者がメンテナンスしています。
+Horizon のユーザーが Horizon を中心に作ったプロジェクトです。各作者がメンテナンスしています：
 
 - [MastHead](https://github.com/ianewsfr-a11y/masthead)：Horizon のローカル Web コンソール。ドメインの作成と編集、パイプラインの段階的な実行、各記事が残された・統合された・除外された理由の確認ができます。
 - [Hovq](https://github.com/DEGSOL/HorizonManager)：セルフホスト版 Horizon 向けの Android クライアント。SSH で VPS に接続し、Ubuntu Server 24.04 LTS または Debian 12 への Horizon のインストール、情報源とスケジュールの管理、日報の閲覧ができ、新しい日報の準備ができると通知します。
 
-## コントリビューション
-
-コントリビューションを歓迎します。コード、ドキュメント、情報源共有のガイドラインについては[CONTRIBUTING.md](CONTRIBUTING.md)を参照してください。
-
 ### 情報源を共有する
 
-価値のある情報源の発見をHorizonコミュニティと共有したいですか？ ぜひ**[horizon1123.top](https://horizon1123.top)**から投稿してください。
+価値のあるRSSフィード、サブレディット、GitHubリポジトリ、Telegramチャンネルを見つけたら、ぜひ **[horizon1123.top](https://horizon1123.top)** からコミュニティに共有してください。
+
+## コントリビューション
+
+カスタムプロファイル、スクレイパー、エクストラクター、バグ修正などのコントリビューションを歓迎します。ガイドラインは[CONTRIBUTING.md](CONTRIBUTING.md)を参照してください。
 
 ## 謝辞
 

@@ -8,6 +8,7 @@
 <a href="https://hellogithub.com/repository/Thysrael/Horizon" target="_blank"><img src="https://abroad.hellogithub.com/v1/widgets/recommend.svg?rid=7a4b606e28e4477998d35851cf4fdddf&claim_uid=rtjnLkYT7ziQJUG" alt="Featured｜HelloGitHub" style="width: 250px; height: 54px;" width="250" height="54" /></a>
 <br>
 
+[![Latest release](https://img.shields.io/github/v/release/Thysrael/Horizon?label=Version&style=for-the-badge&logo=github&logoColor=white)](https://github.com/Thysrael/Horizon/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Tool uv](https://img.shields.io/badge/Tool-uv-4B275F?style=for-the-badge&logo=uv&logoColor=white)](https://github.com/astral-sh/uv)
 [![Website](https://img.shields.io/badge/Website-Horizon-263238?style=for-the-badge&logo=homepage&logoColor=white)](https://www.horizon1123.top/)
@@ -27,7 +28,7 @@
 
 📡 Your own AI-powered news radar. Generates daily briefings in English & Chinese. | 构建你专属的 AI 新闻雷达
 
-[📖 Live Demo](https://thysrael.github.io/Horizon/) · [📋 Configuration Guide](https://thysrael.github.io/Horizon/configuration) · [💬 QQ Group](#community) · [简体中文](README_zh.md) · [日本語](README_ja.md)
+[📖 Live Demo](https://thysrael.github.io/Horizon/) · [✨ What's New](#whats-new) · [📋 Configuration Guide](https://thysrael.github.io/Horizon/configuration) · [💬 QQ Group](#community) · [简体中文](README_zh.md) · [日本語](README_ja.md)
 
 </div>
 
@@ -73,32 +74,40 @@
 </table>
 </details>
 
+## What's New
+
+<!-- whats-new:start -->
+- **[v2.0.0 — Custom Processing Profiles](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
+<!-- whats-new:end -->
+
+[All releases →](https://github.com/Thysrael/Horizon/releases) · [Changelog](CHANGELOG.md)
+
 ## Why Horizon?
 
-Good reads are scattered across feeds, forums, and timelines. Your attention isn't unlimited. Horizon collects, filters, and deduplicates them, then brings the worthwhile ones to you with context and community discussion.
+Good reads are scattered across feeds, forums, and timelines, while your attention is finite. Horizon collects, filters, and deduplicates them, then brings the worthwhile ones to you with context and community discussion.
 
-Your taste shapes what you read—and what you want from it. A news story calls for “why it matters”; an engineering deep dive calls for “what I can use.” Horizon's **profiles** give each kind of content its own scoring criteria and output, for a briefing that feels handpicked.
+Your taste shapes both what you read and what you want out of it. Breaking news calls for "why it matters"; an engineering deep dive calls for "what I can use." Horizon's **Processing Profiles** give each kind of content its own scoring rubric and output structure, so your daily briefing reads like it was handpicked for you.
 
-## Features
-
-- **📡 Bring Your Sources Together** — Follow RSS, Hacker News, Reddit, Telegram, X, GitHub, financial news, and more.
-- **🎯 Decide What's Worth Reading** — Define scoring rubrics with profiles, set individual thresholds, and merge repeated stories within each profile.
-- **🧩 Give Every Read the Right Treatment** — Choose summaries, context, solutions, or takeaways with Markdown prompts and JSON block definitions.
-- **💬 Go Beyond the Headline** — Add web-researched background and community discussion where they help explain the story.
-- **⚖️ Make Room for All Your Interests** — Cap the briefing's length and each category's share so one busy topic doesn't crowd out the rest.
-- **📬 Read Where You Already Are** — Generate English and Chinese briefings as Markdown, publish to Pages, or deliver by email and webhook.
+- **📡 Bring Your Sources Together** — Follow RSS, Hacker News, Reddit, Telegram, X, GitHub, financial news, and more in one place.
+- **🎯 Decide What's Worth Reading** — Define custom 0–10 rubrics with profiles, set individual score cutoffs, and merge repeated coverage per profile.
+- **🧩 Give Every Read the Right Treatment** — Customize summaries, background, solutions, or takeaways with plain Markdown prompts and JSON block definitions.
+- **💬 Go Beyond the Headline** — Pull in past-briefing context (`history_search`), web background, and community discussion where they add clarity.
+- **⚖️ Make Room for All Your Interests** — Cap total digest length and per-category or per-profile quotas so one noisy topic doesn't crowd out the rest.
+- **📬 Read Where You Already Are** — Generate multilingual Markdown briefings, publish to GitHub Pages, or push to email, WeChat, and webhooks.
 
 ### One Briefing, Different Ways to Read
 
-A profile is a reusable set of editorial rules: **what belongs, what's worth keeping, and what to write.** Built-in examples:
+A profile is a reusable set of editorial rules: **what belongs, what's worth keeping, and what to write.**
 
-| What you follow | Profile | What you get |
+| What you follow | Built-in profile | What you get |
 |---|---|---|
-| Technology news | `tech-news` | Events and context, with impact and community discussion when useful |
-| Engineering deep dives | `tech-blog` | Background, solution, and practical takeaways |
-| AI creator material | `ai-creator` | A summary, with timely hooks and content angles when useful |
+| Technology news | `tech-news` | Concrete events and background, with past coverage, impact, and community discussion when useful |
+| Engineering deep dives | `tech-blog` | Problem background, solution, and transferable takeaways |
+| Financial news | `finance-news` | Market/company summary and background, with direct impact when useful |
+| AI creator material | `ai-creator` | Summary, with timely hooks and content angles when useful |
+| Flight simulation | `flightsim-news` | Releases and background, with what it means for simmers and community discussion |
 
-Assign a profile to a source, or let AI choose. Want a different take? Adapt an existing profile—usually without changing Python. [Make a profile your own →](docs/profiles.md)
+Pin a profile to a source, pass a candidate list, or let AI choose automatically. Want your own criteria? Copy a profile folder and edit Markdown—no Python changes required. [Customize a profile →](docs/profiles.md)
 
 ## How It Works
 
@@ -106,13 +115,37 @@ Assign a profile to a source, or let AI choose. Want a different take? Adapt an 
 
 [Editable OmniGraffle source](docs/assets/architecture.graffle)
 
-**Profiles define the treatment; runtime settings reflect your reading preferences.** Each item routes to one profile. Analysis, filtering, and deduplication happen before enrichment, then the selected items become a briefing grouped by profile.
+**Profiles define editorial treatment; `config.json` holds your personal preferences.** Each collected item routes to one profile, goes through scoring, threshold filtering, topic deduplication, and quota balancing, and is then enriched into localized blocks grouped by profile. Run the full pipeline via the CLI, or invoke individual stages from an AI assistant via [MCP](src/mcp/README.md) ([client setup](src/mcp/integration.md)).
 
-Run the full pipeline through the CLI, or let an AI assistant call its stages through [MCP](src/mcp/README.md).
+### Supported Sources
 
-## Agent Skill
+| Source | What it fetches | Comments |
+|--------|----------------|----------|
+| **Hacker News** | Top stories by score | Yes (top N comments) |
+| **RSS / Atom** | Any RSS or Atom feed (with optional full-text extraction) | — |
+| **Reddit** | Subreddits + user posts | Yes (top N comments) |
+| **Telegram** | Public channel messages | — |
+| **Twitter / X** | User timelines + keyword searches (Apify) | Yes (top N replies) |
+| **GitHub** | User events & repo releases | — |
+| **OpenBB** | Financial company news by watchlist/provider | — |
+| **GDELT** | News matching a search query | — |
+| **Google News** | News search via RSS | — |
 
-Let your AI assistant configure sources, customize Profiles, and run Horizon:
+### Delivery Channels
+
+| Channel | What it does |
+|---------|--------------|
+| **Markdown Archive** | Writes localized daily briefings to `data/summaries/` |
+| **GitHub Pages Daily Site** | Copies generated Markdown into `docs/` so GitHub Pages publishes a daily-updated briefing site |
+| **Email Subscription** | Sends briefings to subscribers and handles subscribe/unsubscribe mail via SMTP/IMAP |
+| **Webhook Notification** | Pushes success or failure cards to Feishu/Lark, DingTalk, Slack, Discord, or custom endpoints |
+| **WeChat Notification** | Delivers briefings through iLink Bot after QR login and an initial message from you (WeChat reply limits apply) |
+
+## Quick Start
+
+### Option A: Set Up with an AI Assistant (Agent Skill)
+
+With Node.js 22.20+, install the Horizon skill for Claude Code, Codex, OpenCode, or OpenClaw:
 
 ```bash
 npx skills add Thysrael/Horizon --skill horizon -g
@@ -120,43 +153,45 @@ npx skills add Thysrael/Horizon --skill horizon -g
 
 [Setup and usage](docs/agent-skill.md) · [Download Skill ZIP](https://thysrael.github.io/Horizon/downloads/horizon-skill.zip)
 
-The command requires Node.js 22.20+. Then ask your assistant to install and configure Horizon, or follow the Quick Start below.
+Then ask your assistant to install Horizon, configure your sources, or draft a custom profile.
 
-## Quick Start
+### Option B: CLI in 3 Steps
 
-### 1. Install
-
-**Option A: Local Installation**
+**1. Install** (Python 3.11.5+, [`uv`](https://github.com/astral-sh/uv) recommended)
 
 ```bash
 git clone https://github.com/Thysrael/Horizon.git
 cd Horizon
-
-# Install with uv (recommended)
 uv sync
-
-# Install test/development extras when needed
-uv sync --extra dev
-
-# Or with pip
-pip install -e .
 ```
 
-`dev` is currently defined as an optional extra in `pyproject.toml`, so use `uv sync --extra dev` for pytest and other development dependencies.
-
-If you want the optional OpenBB financial-news source, install its extra too:
+**2. Configure**
 
 ```bash
-uv sync --extra openbb
+uv run horizon-wizard
 ```
 
-If `openbb` pulls packages without wheels on your machine, install the SDK manually with binaries only:
+The interactive wizard asks about your interests (e.g. `"LLM inference"`, `"嵌入式"`, `"web security"`) and generates `data/config.json`. Eligible ChatGPT subscribers can choose `openai-chatgpt` via [Sign in with ChatGPT](docs/chatgpt.md) without an OpenAI API key. See [Interactive Wizard](docs/configuration.md#interactive-wizard) for options.
+
+**3. Run**
 
 ```bash
-uv pip install --only-binary=:all: openbb openbb-benzinga
+uv run horizon [OPTIONS]
 ```
 
-**Option B: Docker**
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--hours N` | `24` | Fetch from last N hours |
+| `-d`, `--data-dir PATH` | `data` | State directory (summaries, subscribers, and default `<data-dir>/config.json`) |
+| `-c`, `--config PATH` | `<data-dir>/config.json` | Config file path (without changing the state directory) |
+| `-l`, `--log-level LEVEL` | `WARNING` | Logging level (`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`) |
+
+Generated briefings are saved to `data/summaries/` (or `<data-dir>/summaries/`). See [Configuration Paths](docs/configuration.md#configuration-paths) for custom path setups. To schedule automated runs with GitHub Actions, configure and rename [`.github/workflows/daily-summary.yml.disabled`](.github/workflows/daily-summary.yml.disabled) to `daily-summary.yml`.
+
+<details>
+<summary><strong>Docker & Optional Extras (OpenBB, pip, Dev)</strong></summary>
+
+**Docker**
 
 ```bash
 git clone https://github.com/Thysrael/Horizon.git
@@ -164,30 +199,40 @@ cd Horizon
 
 # Optional: build with comma-separated extras before the first run
 docker compose build --build-arg EXTRAS=openbb horizon
+
+# Run
+docker compose run --rm horizon [OPTIONS]
 ```
 
-Full-text extraction with `trafilatura` is included in the base install. The `twitter` extra also requires a Playwright browser and system packages, which the current Dockerfile does not install.
+Full-text extraction with `trafilatura` is included in the base install. The `twitter` extra requires a Playwright browser and system packages not installed in the default `Dockerfile`.
 
-### 2. Configure
-
-**Option A: Interactive wizard (recommended)**
+**Optional Python Extras & `pip`**
 
 ```bash
-uv run horizon-wizard
+# OpenBB financial-news source
+uv sync --extra openbb
+
+# If openbb pulls packages without prebuilt wheels on your machine:
+uv pip install --only-binary=:all: openbb openbb-benzinga
+
+# Test & development dependencies (pytest)
+uv sync --extra dev
+
+# Editable install with pip
+pip install -e .
 ```
 
-The wizard asks about your interests (e.g. "LLM inference", "嵌入式", "web security") and auto-generates `data/config.json`. See [Interactive Wizard](docs/configuration.md#interactive-wizard) for CLI options.
+</details>
 
-Eligible ChatGPT subscribers can choose `openai-chatgpt` to use their plan through [Sign in with ChatGPT](docs/chatgpt.md), without an OpenAI API key.
-
-**Option B: Manual configuration**
+<details>
+<summary><strong>Manual Configuration & Balanced Digest Example</strong></summary>
 
 ```bash
-cp .env.example .env          # Add your API keys
+cp .env.example .env                          # Add your API keys
 cp data/config.example.json data/config.json  # Customize your sources
 ```
 
-Minimal manual configuration:
+Minimal `data/config.json`:
 
 ```jsonc
 {
@@ -218,19 +263,11 @@ Minimal manual configuration:
 }
 ```
 
-An explicit source `profile` uses that profile directly. Omit it or set it to
-`"auto"` to let AI match the item against all available profiles. Set it to an
-array such as `["tech-news", "finance-news"]` to restrict AI matching to those
-profiles. See
-[Processing Profiles](docs/profiles.md) for profile structure and behavior.
-Per-profile user preferences such as score thresholds and topic deduplication
-belong in `processing.profile_settings`, not in the profile files.
+- `api_key_env` is the **name** of an environment variable, not the secret itself. Put the real key in `.env` (e.g. `OPENAI_API_KEY=sk-your-key`). For Gemini, set `"provider": "gemini"`, `"model": "gemini-2.0-flash"`, and `"api_key_env": "GOOGLE_API_KEY"`.
+- Any string in `data/config.json` can reference environment variables via `${VAR_NAME}` (useful for `ai.base_url`, private RSS URLs, webhook endpoints, or custom headers).
+- Set `"profile"` on a source to use it directly, omit it (or set `"auto"`) to match against all profiles, or pass an array like `["tech-news", "finance-news"]` to match among selected candidates.
 
-**Balanced digest (optional)**
-
-Limit the final digest size and prevent one category from dominating the
-results. Categories come from source configuration such as
-`sources.rss[].category`.
+**Balanced digest quotas (optional):** cap total items and prevent a single high-volume category or profile from dominating the briefing (applied after profile filtering and before enrichment):
 
 ```jsonc
 {
@@ -252,86 +289,22 @@ results. Categories come from source configuration such as
 }
 ```
 
-Group limits are applied after profile filtering and before enrichment. If
-`category_groups`, `max_items`, and `default_group_limit` are omitted, no balanced
-digest limits apply.
-
-`api_key_env` must be the name of an environment variable, not the API key
-itself. Put the real secret in `.env`:
-
-```bash
-OPENAI_API_KEY=sk-your-key
-```
-
-For Gemini, use `GOOGLE_API_KEY`:
-
-```jsonc
-{
-  "ai": {
-    "provider": "gemini",
-    "model": "gemini-2.0-flash",
-    "api_key_env": "GOOGLE_API_KEY"
-  }
-}
-```
-
-Any string value in `data/config.json` can reference environment variables with `${VAR_NAME}`. This is useful for values such as `ai.base_url`, private RSS feed URLs, webhook endpoints, or custom header templates.
-
 For the full reference, see the [Configuration Guide](docs/configuration.md).
 
-### 3. Run
+</details>
 
-**A. Local installation**
+## Documentation
 
-```bash
-uv run horizon [OPTIONS]
-```
-
-**B. Docker**
-
-```bash
-docker compose run --rm horizon [OPTIONS]
-```
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--hours N` | 24 | Fetch from last N hours |
-| `-d`, `--data-dir PATH` | `data` | Path to the data directory |
-| `-c`, `--config PATH` | `<data-dir>/config.json` | Path to config file |
-| `-l`, `--log-level LEVEL` | `WARNING` | Logging level (DEBUG/INFO/WARNING/ERROR/CRITICAL) |
-
-`--data-dir` changes the state directory, including summaries, subscribers, and the default config location; `--config` changes only the config file. The generated report is saved to `data/summaries/` (or `<data-dir>/summaries/` if `--data-dir` is set). See [Configuration Paths](docs/configuration.md#configuration-paths) for combining both flags and initializing a custom config location.
-
-### 4. Automate (Optional)
-
-Schedule Horizon with **GitHub Actions** using the [daily workflow template](.github/workflows/daily-summary.yml.disabled). The template is disabled in this repository; configure it for your deployment and rename it to `daily-summary.yml` to enable it.
-
-## Supported Sources
-
-| Source | What it fetches | Comments |
-|--------|----------------|----------|
-| **Hacker News** | Top stories by score | Yes (top N comments) |
-| **RSS / Atom** | Any RSS or Atom feed | — |
-| **Reddit** | Subreddits + user posts | Yes (top N comments) |
-| **Telegram** | Public channel messages | — |
-| **Twitter / X** | User timelines + keyword searches (Apify) | Yes (top N replies) |
-| **GitHub** | User events & repo releases | — |
-| **OpenBB** | Financial company news by watchlist/provider | — |
-| **GDELT** | News matching a search query | — |
-| **Google News** | News search via RSS | — |
-
-## Where Your Briefing Goes
-
-Horizon can publish or deliver the generated briefing in several ways:
-
-| Channel | What it does |
-|---------|--------------|
-| **GitHub Pages Daily Site** | Copies generated Markdown into `docs/` so GitHub Pages can publish a daily-updated briefing site |
-| **Email Subscription** | Sends the daily briefing to subscribers and handles subscribe/unsubscribe requests through SMTP/IMAP |
-| **Webhook Notification** | Pushes success or failure results to Feishu/Lark, DingTalk, Slack, Discord, or any custom webhook endpoint |
-| **WeChat Notification** | Sends briefings through iLink Bot after QR login and a message from you; WeChat reply limits apply |
-
-For delivery setup, see the [Configuration Guide](docs/configuration.md). To run pipeline stages from an AI assistant, use the **MCP Server**: [tools](src/mcp/README.md) · [client setup](src/mcp/integration.md).
+| Guide | Description |
+|-------|-------------|
+| [Configuration](docs/configuration.md) | AI providers, model fallback, sources, profiles, quotas, email, webhook, WeChat, Pages, and MCP setup |
+| [Processing Profiles](docs/profiles.md) | Built-in profiles, custom prompts, routing rules, runtime preferences, blocks, and tools |
+| [Upgrading to 2.0](docs/upgrading.md) | Step-by-step migration guide from pre-profile (`1.x`) configurations |
+| [Scoring](docs/scoring.md) | How Horizon evaluates and ranks items on a 0–10 scale |
+| [Scrapers](docs/scrapers.md) | Source scraper details and extension notes |
+| [Extractors](docs/extractors.md) | Full-text article extraction (`trafilatura`, Firecrawl, Outcrawl, SpecStream) |
+| [MCP Tools](src/mcp/README.md) | Tool reference for MCP-compatible clients |
+| [Agent Skill](docs/agent-skill.md) | Use an AI assistant to configure, run, customize, schedule, and extend Horizon |
 
 ## Supported By
 
@@ -343,19 +316,7 @@ Horizon is an open-source project maintained in spare time. If you'd like to sup
 | [<img src="docs/assets/compshare-logo.png" alt="Compshare / 优云智算" width="220" />](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon) | Compshare currently supports Horizon. Compshare is UCloud's AI cloud platform, offering cost-effective monthly and pay-as-you-go domestic model agent plans starting from RMB 49/month, as well as stable officially relayed overseas models. It supports Claude Code, Codex, and API usage, with enterprise-grade high concurrency, 24/7 technical support, and self-service invoicing.<br><br>Register through their [link](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon) to receive a free RMB 5 trial credit. |
 | [<img src="docs/assets/ofoxai-logo.svg" alt="OfoxAI" width="220" />](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) | OfoxAI is a unified AI API platform bringing together text, image, and video models from multiple providers. With OpenAI-compatible endpoints and native Anthropic and Gemini interfaces, developers can access models for AI applications, agents, and content creation through one platform.<br><br>[Explore OfoxAI models and APIs →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) |
 | [<img src="docs/assets/astraflow-logo.png" alt="AstraFlow" width="100" />](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon) | Thanks to AstraFlow for sponsoring Horizon! AstraFlow is UCloud's model platform, bringing together 200+ leading AI models and video generation models for text and video creation in one place. It offers per-key billing and detailed usage records.<br><br>Exclusive offer for Horizon users: [claim RMB 50 in compute credits](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon) to try model APIs and content creation. |
-| <a href="https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention" target="_blank"><img src="docs/assets/apixo-ai-stacked-on-black.png" width="90" alt="APIXO AI: All-in-One AI Video Maker & Multimodal Creation Platform"></a> | **[APIXO AI](https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention): All-in-One AI Video Maker & Multimodal Creation Platform**<br>Create 4K cinematic videos and high-fidelity visuals easily on the web, or scale via robust enterprise APIs.<br>🔥 **[Seedream 5.5](https://apixo.ai/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=seedream_5_5) Text-to-Image API: 30% OFF official rate, from $0.014/image!**<br>Seamlessly integrated with Seedance 2.5 video generation.<br>👉 **[Explore APIXO Black Friday Deals & Free Credits →](https://apixo.ai/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=black_friday)** |
-
-## Documentation
-
-| Guide | Description |
-|-------|-------------|
-| [Configuration](docs/configuration.md) | AI providers, sources, profiles, filtering, email, webhook, WeChat, GitHub Pages, and MCP setup |
-| [Processing Profiles](docs/profiles.md) | Profile routing, prompts, runtime filtering preferences, enrichment blocks, and tools |
-| [Scoring](docs/scoring.md) | How Horizon evaluates and ranks news items |
-| [Scrapers](docs/scrapers.md) | Source scraper details and extension notes |
-| [Extractors](docs/extractors.md) | Full article extraction for RSS sources |
-| [MCP Tools](src/mcp/README.md) | Tool reference for MCP-compatible clients |
-| [Agent Skill](docs/agent-skill.md) | Use an AI assistant to configure, run, customize, schedule, and extend Horizon |
+| <a href="https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention" target="_blank"><img src="docs/assets/apixo-ai-stacked-on-black.png" width="90" alt="APIXO AI: All-in-One AI Video Maker & Multimodal Creation Platform"></a> | **[APIXO AI](https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention): All-in-One AI Video Maker & Multimodal Creation Platform**<br>Create 4K cinematic videos and high-fidelity visuals easily on the web, or scale via robust enterprise APIs.<br>🔥 **[Seedream 5.5](https://apixo.ai/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=seedream_5_5) Text-to-Image API: 30% OFF official rate, from $0.014/image!**<br>Seamlessly integrated with Seedance 2.5 video generation.<br>👉 **[Explore APIXO Black Friday Deals & Free Credits →](https://apixo.ai/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_content=black_friday)** |
 
 ## Community
 
@@ -370,18 +331,18 @@ Join the Horizon user and developer QQ group to share sources, profiles, and dep
 
 ### Community Projects
 
-Projects built around Horizon by its users, maintained by their own authors.
+Projects built around Horizon by its users, maintained by their own authors:
 
-- [MastHead](https://github.com/ianewsfr-a11y/masthead): a local web console for Horizon. Create and edit domains, run the pipeline stage by stage, and see why each story was kept, merged or dropped.
+- [MastHead](https://github.com/ianewsfr-a11y/masthead): a local web console for Horizon. Create and edit domains, run the pipeline stage by stage, and see why each story was kept, merged, or dropped.
 - [Hovq](https://github.com/DEGSOL/HorizonManager): an Android companion for self-hosted Horizon. Connects to your VPS over SSH, installs Horizon on Ubuntu Server 24.04 LTS or Debian 12, manages sources and schedules, and notifies you when a new digest is ready.
-
-## Contributing
-
-Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for code, documentation, and source-sharing guidelines.
 
 ### Share Sources
 
-Want to share valuable source discoveries with the Horizon community? Please submit them through **[horizon1123.top](https://horizon1123.top)**.
+Found a high-signal RSS feed, subreddit, GitHub repo, or Telegram channel worth following? Share it with the community at **[horizon1123.top](https://horizon1123.top)**.
+
+## Contributing
+
+Contributions—including custom profiles, scrapers, extractors, and bug fixes—are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ## Acknowledgements
 
