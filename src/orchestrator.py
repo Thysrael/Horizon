@@ -849,7 +849,12 @@ class HorizonOrchestrator:
             concurrency=self.config.ai.analysis_concurrency,
             throttle_sec=self.config.ai.throttle_sec,
         )
+        previous = [item.processing.analysis for item in expanded]
         await analyzer.analyze_batch(expanded)
+        # A failed re-analysis leaves no score; keep the one the item already had.
+        for item, analysis in zip(expanded, previous):
+            if item.processing.analysis.score is None:
+                item.processing.analysis = analysis
 
     async def enrich_items(self, items: List[ContentItem]) -> EnrichmentBatchResult:
         """Enrich items with background knowledge (2nd AI pass).

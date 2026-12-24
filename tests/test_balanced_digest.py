@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import ValidationError
@@ -12,6 +13,7 @@ from src.models import (
     AIConfig,
     CategoryGroupConfig,
     ClassificationResult,
+    Comment,
     Config,
     ContentAnalysis,
     ContentItem,
@@ -21,6 +23,7 @@ from src.models import (
     ProfileSettingsConfig,
     SourceType,
     SourcesConfig,
+    TwitterConfig,
 )
 from src.orchestrator import HorizonOrchestrator
 from src.processing import ProfileRegistry
@@ -473,3 +476,40 @@ def test_run_balances_after_twitter_reanalysis(tmp_path, monkeypatch) -> None:
     asyncio.run(orchestrator.run())
 
     assert enriched_ids == ["second"]
+
+
+@pytest.mark.parametrize("response", [RuntimeError("timeout"), "not json"])
+def test_failed_twitter_reanalysis_keeps_the_first_analysis(monkeypatch, response) -> None:
+    orchestrator = make_orchestrator(DigestConfig())
+    orchestrator.config.sources = SimpleNamespace(
+        twitter=TwitterConfig(fetch_reply_text=True)
+    )
+    orchestrator.config.ai = SimpleNamespace(analysis_concurrency=1, throttle_sec=0.0)
+    orchestrator.icons = HorizonOrchestrator.icons
+    orchestrator.profiles = ProfileRegistry.load(Path("profiles"), "tech-news")
+
+    class FailingClient:
+        async def complete(self, **kwargs):  # type: ignore[no-untyped-def]
+            if isinstance(response, Exception):
+                raise response
+            return response
+
+    async def fetch_replies(self, item):  # type: ignore[no-untyped-def]
+        return [Comment(text="a reply", author="someone", source_type=SourceType.TWITTER)]
+
+    orchestrator.ai_client = FailingClient()
+    monkeypatch.setattr(
+        "src.scrapers.twitter.TwitterScraper.fetch_replies_for_item", fetch_replies
+    )
+    # Skip the retry back-off.
+    monkeypatch.setattr("asyncio.sleep", AsyncMock())
+    item = make_item("tweet", 9.0, "ai")
+    item.source_type = SourceType.TWITTER
+
+    result = asyncio.run(
+        orchestrator.select_digest_items([item], topic_dedup=False, log=False)
+    )
+
+    assert result.items == [item]
+    assert item.processing.analysis.score == 9.0
+    assert len(item.comments) == 1
