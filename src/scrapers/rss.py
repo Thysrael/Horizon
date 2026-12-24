@@ -15,13 +15,14 @@ import httpx
 import feedparser
 
 from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
+from .. import __version__
 from ..extractors import ExtractorRegistry
 from ..models import ContentItem, SourceType, RSSSourceConfig
 
 logger = logging.getLogger(__name__)
 
 # Identify feed requests: some publishers reject httpx's default User-Agent.
-RSS_USER_AGENT = "Horizon/0.1.0 (+https://github.com/Thysrael/Horizon)"
+RSS_USER_AGENT = f"Horizon/{__version__} (+https://github.com/Thysrael/Horizon)"
 MAX_CONCURRENT_FEEDS = 3
 
 # Rate-limited feeds (e.g. Reddit RSS answers bursts with 429) are retried with

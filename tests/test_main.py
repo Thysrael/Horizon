@@ -1,9 +1,25 @@
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from src import main as main_module
+
+
+def test_version_matches_project_without_config_or_banner(monkeypatch, capsys, tmp_path):
+    project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    expected = tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["horizon", "--version"])
+
+    with pytest.raises(SystemExit) as exc_info:
+        main_module.main()
+
+    assert exc_info.value.code == 0
+    output = capsys.readouterr()
+    assert output.out == f"Horizon {expected}\n"
+    assert output.err == ""
 
 
 def test_missing_custom_config_reports_requested_path(monkeypatch, tmp_path):
@@ -106,5 +122,4 @@ def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch, tmp_path)
     with pytest.raises(SystemExit):
         main_module.main()
 
-    # The first call is the pre-argparse default; the second reflects the CLI flag.
-    assert logging_calls[-1] == "DEBUG"
+    assert logging_calls == ["DEBUG"]

@@ -9,13 +9,13 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from enum import Enum
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Optional
 
 import httpx
 from rich.console import Console
 
+from .. import __version__
 from .._file_utils import _atomic_write_text
 from ..ai.localization import get_labels
 from ..ai.markdown_utils import clean_app_summary_markdown
@@ -34,10 +34,7 @@ API_TIMEOUT = 15.0
 LONG_POLL_TIMEOUT = 35.0
 CONTEXT_REFRESH_TIMEOUT = 8.0
 
-try:
-    ILINK_BOT_AGENT = f"Horizon/{version('horizon')}"
-except PackageNotFoundError:  # pragma: no cover
-    ILINK_BOT_AGENT = "Horizon/0.1.0"
+ILINK_BOT_AGENT = f"Horizon/{__version__}"
 
 
 def _client_version_number(value: str) -> int:

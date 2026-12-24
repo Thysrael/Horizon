@@ -9,6 +9,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from rich.console import Console
 
+from . import __version__
 from ._cli import add_data_dir_arguments, add_log_level_argument
 from .console_icons import get_icons
 from .logging_config import configure_logging
@@ -47,17 +48,16 @@ def _hours_argument(value: str) -> int:
 
 def main():
     """Main CLI entry point."""
-    configure_logging(console)
-    print_banner()
-    icons = get_icons()
-
     parser = argparse.ArgumentParser(description="Horizon - AI-Driven Information Aggregation System")
+    parser.add_argument("--version", action="version", version=f"Horizon {__version__}")
     parser.add_argument("--hours", type=_hours_argument, help="Force fetch from last N hours")
     add_data_dir_arguments(parser)
     add_log_level_argument(parser)
     args = parser.parse_args()
 
     configure_logging(console, level=args.log_level)
+    print_banner()
+    icons = get_icons()
 
     try:
         # Load environment variables from .env file

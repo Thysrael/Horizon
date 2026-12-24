@@ -13,6 +13,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from .base import BaseScraper, FetchResult
+from .. import __version__
 from ..models import ContentItem, TelegramConfig, TelegramChannelConfig, SourceType
 
 logger = logging.getLogger(__name__)
@@ -23,7 +24,7 @@ TELEGRAM_WEB_BASES = (
     "https://t.me/s",
 )
 TELEGRAM_LINK_BASE = "https://telegram.me"
-USER_AGENT = "Mozilla/5.0 (compatible; Horizon/1.0; +https://github.com/thysrael/horizon)"
+USER_AGENT = f"Mozilla/5.0 (compatible; Horizon/{__version__}; +https://github.com/thysrael/horizon)"
 
 
 class TelegramScraper(BaseScraper):
