@@ -1,0 +1,111 @@
+name: Release
+
+on:
+  schedule:
+    - cron: '17 2 * * 1' # Mondays at 10:17 Beijing time; the script selects alternate weeks.
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version increment
+        type: choice
+        options: [patch, minor, major]
+        required: true
+      highlights:
+        description: Optional introduction for the GitHub Release
+        type: string
+        required: false
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  remind:
+    if: github.event_name == 'schedule' && github.repository == 'Thysrael/Horizon'
+    runs-on: ubuntu-latest
+    concurrency: release-reminder
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Remind the maintainer without starting a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py remind
+
+  prepare:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: prepare-release
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.10"
+          python-version: "3.12"
+          enable-cache: false
+      - name: Prepare version, lockfile and changelog
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: python3 scripts/release.py prepare "$BUMP"
+      - name: Open release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HIGHLIGHTS: ${{ inputs.highlights }}
+        run: |
+          existing=$(gh pr list --base main --state open --json headRefName \
+            --jq '.[] | select(.headRefName | startswith("release/v")) | .headRefName')
+          if [[ -n "$existing" ]]; then
+            echo "::error::Review or close the existing release PR first."
+            exit 1
+          fi
+          tag="v$(uv version --short)"
+          branch="release/$tag-${GITHUB_SHA:0:12}"
+          title="chore(release): $tag"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add pyproject.toml uv.lock CHANGELOG.md
+          git diff --cached --check
+          git commit -m "$title"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --base main --head "$branch" --title "$title" --body "$HIGHLIGHTS
+
+          <!-- release-checklist -->
+          Review the changelog and version files. Text above the marker becomes the release introduction.
+          Squash and merge after CI passes. Keep the release title. If main advances, close this PR and prepare a fresh one."
+
+  publish:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(github.event.workflow_run.head_commit.message, 'chore(release): v')
+    runs-on: ubuntu-latest
+    concurrency: publish-release-${{ github.event.workflow_run.head_sha }}
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Publish only a merged release PR at the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py publish
