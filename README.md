@@ -113,8 +113,6 @@ Pin a profile to a source, pass a candidate list, or let AI choose automatically
 
 ![Horizon architecture: ten sources feed a profile-driven pipeline with history and web search tools, delivering to Markdown, Pages, email, WeChat, and webhooks.](docs/assets/architecture.svg)
 
-[Editable OmniGraffle source](docs/assets/architecture.graffle)
-
 **Profiles define editorial treatment; `config.json` holds your personal preferences.** Each collected item routes to one profile, goes through scoring, threshold filtering, topic deduplication, and quota balancing, and is then enriched into localized blocks grouped by profile. Run the full pipeline via the CLI, or invoke individual stages from an AI assistant via [MCP](src/mcp/README.md) ([client setup](src/mcp/integration.md)).
 
 ### Supported Sources

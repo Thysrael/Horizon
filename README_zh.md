@@ -114,8 +114,6 @@
 
 ![Horizon 架构：十类信息源汇入 Profile 驱动的处理流程，按区块启用历史与网络搜索，再通过 Markdown、Pages、邮件、微信和 Webhook 分发。](docs/assets/architecture.svg)
 
-[OmniGraffle 可编辑图源](docs/assets/architecture.graffle)
-
 **Profile 定义处理规则，`config.json` 掌握个人偏好。** 每条采集到的内容先路由到一个 Profile，完成打分、阈值筛选、主题去重和配额均衡后，再为入选内容生成多语言区块，按 Profile 分组渲染成日报。既可通过 CLI 运行完整流程，也可通过 [MCP](src/mcp/README.md)（[客户端接入](src/mcp/integration.md)）让 AI 助手按阶段调用。
 
 ### 支持的信息源

@@ -114,8 +114,6 @@
 
 ![Horizonの構成：10種類の情報源をプロファイル駆動の処理に集約し、ブロック別に履歴・Web検索を利用。Markdown・Pages・メール・WeChat・Webhookで届けます。](docs/assets/architecture.svg)
 
-[編集可能なOmniGraffleファイル](docs/assets/architecture.graffle)
-
 **プロファイルが編集ルールを、`config.json`が個人の好みを担います。** 各記事はひとつのプロファイルに振り分けられ、スコアリング・しきい値選別・重複排除・枠調整を経た記事に多言語ブロックが生成され、プロファイル別に日報として出力されます。CLIから全体を実行できるほか、[MCP](src/mcp/README.md)（[クライアント設定](src/mcp/integration.md)）経由でAIアシスタントから各段階を呼び出せます。
 
 ### サポートされている情報源
