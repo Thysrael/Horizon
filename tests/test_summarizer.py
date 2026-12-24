@@ -1,6 +1,7 @@
 """Unit tests for daily summary rendering."""
 
 import asyncio
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -479,6 +480,73 @@ def test_generate_summary_escapes_untrusted_text_in_all_output_contexts():
     assert "](data:text/html" not in result
     assert "&lt;script&gt;" in result
     assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in result
+
+
+def test_tags_show_literally_inside_their_code_spans():
+    summarizer = DailySummarizer()
+    item = _make_item(1)
+    item.processing.analysis.tags = [
+        "C#", "AI_agents", "[]", "[ ] `", "F#\n(beta)", "Vec<T>", "a`[x](https://evil.example)", "ends\\", "last",
+        "R&amp;D", "AI\\_tools", "&lt;b&gt;", "&#96;x",
+    ]
+
+    result = _run_async(summarizer.generate_summary([item], "2026-04-25", 1))
+
+    tags_line = next(line for line in result.splitlines() if "#AI" in line)
+    assert tags_line.endswith(
+        ": `#C#`, `#AI_agents`, `#F# (beta)`, `#Vec‹T›`, `#ax(https://evil.example)`, `#ends\\`, `#last`, "
+        "`#R&D`, `#AI_tools`, `#‹b›`, `#x`"
+    )
+
+
+def test_email_shows_the_same_tags_as_the_markdown():
+    from src.services.email import _prepare_email_markdown, _render_email_markdown
+
+    item = _make_item(1)
+    item.processing.analysis.tags = ["R&amp;D", "a\\*b", "C#", "ends\\", "AT&T"]
+    result = _run_async(DailySummarizer().generate_summary([item], "2026-04-25", 1))
+    tags_line = next(line for line in result.splitlines() if "#C#" in line)
+
+    soup = BeautifulSoup(_render_email_markdown(_prepare_email_markdown(tags_line)), "html.parser")
+
+    assert [code.get_text() for code in soup.find_all("code")] == ["#R&D", "#a*b", "#C#", "#ends\\", "#AT&T"]
+    assert tags_line.endswith("`#R&D`, `#a*b`, `#C#`, `#ends\\`, `#AT&T`")
+
+
+@pytest.mark.parametrize("tag", [
+    "R&amp;amp;D", "a\\\\*b", "&#92;*", "a\\\\|b", "&amp;lt;b&amp;gt;", "&amp;#96;x", "&[amp;", "&amp", "x\\\\\\`y",
+])
+def test_email_reads_a_doubly_encoded_tag_like_the_markdown(tag):
+    from src.services.email import _prepare_email_markdown, _render_email_markdown
+
+    item = _make_item(1)
+    item.processing.analysis.tags = [tag, "end"]
+    result = _run_async(DailySummarizer().generate_summary([item], "2026-04-25", 1))
+    tags_line = next(line for line in result.splitlines() if "#end" in line)
+
+    soup = BeautifulSoup(_render_email_markdown(_prepare_email_markdown(tags_line)), "html.parser")
+
+    assert [code.get_text() for code in soup.find_all("code")] == re.findall(r"`([^`]*)`", tags_line)
+
+
+def test_tags_carry_no_invisible_controls():
+    item = _make_item(1)
+    item.processing.analysis.tags = [
+        "&#8238;spoof", "a&#8207;b\u2069", "bel\x07l", "F#\n(beta)", "zero\u200bwidth", "&#65279;", "می\u200cشود",
+    ]
+
+    result = _run_async(DailySummarizer().generate_summary([item], "2026-04-25", 1))
+
+    assert "**Tags**: `#spoof`, `#ab`, `#bell`, `#F# (beta)`, `#zerowidth`, `#می\u200cشود`" in result
+
+
+def test_tags_line_is_omitted_when_no_tag_survives():
+    item = _make_item(1)
+    item.processing.analysis.tags = ["[]", "[ ] `", "  "]
+
+    result = _run_async(DailySummarizer().generate_summary([item], "2026-04-25", 1))
+
+    assert "**Tags**" not in result
 
 
 def test_generate_summary_rejects_unsafe_urls_and_quote_injection():

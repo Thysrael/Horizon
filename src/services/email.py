@@ -21,13 +21,11 @@ except ImportError:
 
 from rich.console import Console
 
-from ..ai.markdown_utils import clean_app_summary_markdown
+from ..ai.markdown_utils import MARKDOWN_BACKSLASH_RE, clean_app_summary_markdown
 from ..models import EmailConfig
 
 logger = logging.getLogger(__name__)
 
-# Undoes the summarizer's Markdown escapes inside code spans.
-_MARKDOWN_BACKSLASH_RE = re.compile(r"\\([\\`*_{}\[\]()<>#!|+.-])")
 _LIST_ITEM = r"[ \t]*(?:\d+[.)]|[-*+])[ \t]"
 _LIST_AFTER_TEXT_RE = re.compile(rf"(?m)^((?!{_LIST_ITEM}).*\S.*)\n(?={_LIST_ITEM})")
 
@@ -68,7 +66,7 @@ if markdown is not None:
                     .replace("&gt;", ">")
                     .replace("&amp;", "&")
                 )
-                code = html.unescape(_MARKDOWN_BACKSLASH_RE.sub(r"\1", raw))
+                code = html.unescape(MARKDOWN_BACKSLASH_RE.sub(r"\1", raw))
                 element.text = markdown.util.AtomicString(markdown.util.code_escape(code))
             return element, start, end
 
