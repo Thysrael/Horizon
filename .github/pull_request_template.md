@@ -1,4 +1,6 @@
 <!--
+Suggested PR title: type(scope): description, e.g. "fix(rss): resolve relative article links".
+For breaking changes, use "type(scope)!: description". See CONTRIBUTING.md.
 One PR = one focused change. Reviewers cannot see your session history, so state what you ran and what it returned.
 AI agents: keep these headings, and write "not run" for anything you did not verify.
 Never paste API keys, tokens, cookies, passwords, webhook URLs, or chat IDs.
@@ -6,7 +8,8 @@ Never paste API keys, tokens, cookies, passwords, webhook URLs, or chat IDs.
 
 ## Summary
 
-<!-- What changes and why. Use "Fixes #123" when this closes an issue. Put breaking changes or migration steps here. -->
+<!-- What changes and why. Use "Fixes #123" when this closes an issue.
+If applicable, add "BREAKING CHANGE: ..." describing who is affected and how to upgrade. -->
 
 ## Changes
 
