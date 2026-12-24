@@ -210,8 +210,11 @@ class RSSScraper(BaseScraper):
             await asyncio.sleep(delay)
         response.raise_for_status()
         feed = feedparser.parse(response.content, response_headers=dict(response.headers))
-        if feed.bozo and not feed.entries and not isinstance(
-            feed.bozo_exception, feedparser.NonXMLContentType
+        # No version means the body is not a feed at all (e.g. a block page answered with 200);
+        # a real but mislabelled feed still has one.
+        if not feed.entries and (
+            not feed.version
+            or (feed.bozo and not isinstance(feed.bozo_exception, feedparser.NonXMLContentType))
         ):
             raise ValueError("Invalid RSS/Atom feed")
 

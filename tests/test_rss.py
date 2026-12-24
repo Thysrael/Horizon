@@ -68,6 +68,23 @@ def test_timezone_less_pubdate_is_treated_as_utc() -> None:
     )
 
 
+@pytest.mark.parametrize("body,content_type,status", [
+    ("<html><head><title>Just a moment...</title></head><body>403</body></html>", "text/html", "failure"),
+    ("", "text/html", "failure"),
+    ("", "application/xml", "failure"),
+    ('<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>t</title></feed>', "text/html", "empty"),
+], ids=["block_page", "empty_body", "empty_xml_body", "empty_feed_served_as_html"])
+def test_only_a_response_that_is_not_a_feed_is_a_failure(body, content_type, status) -> None:
+    client = _make_feed_client(body)
+    client.get.return_value.headers = {"content-type": content_type}
+    source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
+
+    result = asyncio.run(RSSScraper([source], client).fetch(_SINCE))
+
+    assert result.status == status
+    assert bool(result.failures) == (status == "failure")
+
+
 def _make_registry(name: str, extractor):
     registry = MagicMock()
     registry.get.side_effect = lambda n: extractor if n == name else None
