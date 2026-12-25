@@ -10,7 +10,7 @@ from typing import Dict, List, Literal, Optional
 import httpx
 from rich.console import Console
 
-from .console_icons import get_icons
+from .cli.icons import get_icons
 from .models import Config, ContentItem, SourceType
 from .storage.manager import StorageManager
 from .services.publisher import DigestPublisher

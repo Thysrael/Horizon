@@ -10,8 +10,8 @@ from typing import Any, Awaitable, Callable
 from mcp.server.fastmcp import FastMCP
 from rich.console import Console
 
-from .._cli import add_log_level_argument
-from ..logging_config import configure_logging
+from ..cli.arguments import add_log_level_argument
+from ..cli.logging import configure_logging
 from .errors import HorizonMcpError
 from .service import HorizonPipelineService
 

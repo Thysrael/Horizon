@@ -12,7 +12,7 @@ import re
 from typing import Any
 from urllib.parse import urldefrag
 
-from ..links import encode_digest_url
+from ..common.links import encode_digest_url
 
 logger = logging.getLogger(__name__)
 

@@ -10,11 +10,10 @@ from dotenv import load_dotenv
 from rich.console import Console
 from rich.panel import Panel
 
-from .._cli import add_data_dir_arguments, add_log_level_argument
-from ..logging_config import configure_logging
-
 from ..ai.summarizer import DailySummarizer
-from ..console_icons import IconStyle, get_icons
+from ..cli.arguments import add_data_dir_arguments, add_log_level_argument
+from ..cli.icons import IconStyle, get_icons
+from ..cli.logging import configure_logging
 from ..models import (
     ClassificationResult,
     ContentAnalysis,

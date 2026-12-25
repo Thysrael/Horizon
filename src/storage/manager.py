@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from .._file_utils import _atomic_write_text
+from ..common.files import atomic_write_text
 from ..models import Config
 
 
@@ -153,7 +153,7 @@ class StorageManager:
             shutil.copy2(self.config_path, self.config_path.with_suffix(".json.bak"))
 
         content = json.dumps(data, indent=2, ensure_ascii=False)
-        _atomic_write_text(self.config_path, f"{content}\n")
+        atomic_write_text(self.config_path, f"{content}\n")
 
         return self.config_path
 
@@ -161,7 +161,7 @@ class StorageManager:
         filename = f"horizon-{date}-{language}.md"
         filepath = safe_output_path(self.summaries_dir, filename)
 
-        _atomic_write_text(filepath, markdown)
+        atomic_write_text(filepath, markdown)
 
         return filepath
 
@@ -197,4 +197,4 @@ class StorageManager:
     def _save_subscribers(self, subscribers: list):
         """Helper to save subscribers list."""
         subscribers_path = self.data_dir / "subscribers.json"
-        _atomic_write_text(subscribers_path, json.dumps(subscribers, indent=2))
+        atomic_write_text(subscribers_path, json.dumps(subscribers, indent=2))

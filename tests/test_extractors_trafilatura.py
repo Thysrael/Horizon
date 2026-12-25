@@ -34,7 +34,7 @@ def _client(
 
 def _public_dns():
     return patch(
-        "src.url_security._resolve_hostname",
+        "src.common.url_security._resolve_hostname",
         new=AsyncMock(return_value={"93.184.216.34"}),
     )
 

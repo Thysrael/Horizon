@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 
-def _atomic_write_text(path: Path, content: str) -> None:
+def atomic_write_text(path: Path, content: str) -> None:
     """Write text via a same-directory temporary file and atomic replacement."""
     temp_path: Path | None = None
     try:

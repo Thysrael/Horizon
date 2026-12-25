@@ -14,10 +14,10 @@ from rich.console import Console
 
 from ..ai.summarizer import DailySummarizer
 from ..ai.errors import AIProviderUnavailableError
-from ..collection_window import collection_hours
 from ..models import AIProvider, Config, ContentItem, configured_models
 from ..orchestrator import HorizonOrchestrator
 from ..processing import ProfileRegistry
+from ..processing.collection_window import collection_hours
 from .errors import HorizonMcpError
 from .horizon_adapter import (
     apply_source_filter,

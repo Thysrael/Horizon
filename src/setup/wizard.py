@@ -13,9 +13,8 @@ from rich.prompt import Prompt, Confirm
 from rich.table import Table
 from rich.panel import Panel
 
-from .._cli import add_data_dir_arguments, add_log_level_argument
-from ..logging_config import configure_logging
-
+from ..cli.arguments import add_data_dir_arguments, add_log_level_argument
+from ..cli.logging import configure_logging
 from ..models import (
     AIConfig,
     AIProvider,

@@ -7,12 +7,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from src.url_security import (
+from src.common.url_security import (
     ResponseTooLargeError,
     UnsafeURLError,
     safe_request,
     validate_public_http_url,
 )
+
+_RESOLVER = "src.common.url_security._resolve_hostname"
 
 
 def _run(coro):
@@ -57,7 +59,7 @@ def test_rejects_unsafe_url_forms(url):
 
 def test_rejects_hostname_when_any_resolved_ip_is_private():
     with patch(
-        "src.url_security._resolve_hostname",
+        _RESOLVER,
         new=AsyncMock(return_value={"93.184.216.34", "10.0.0.2"}),
     ):
         with pytest.raises(UnsafeURLError, match="10.0.0.2"):
@@ -66,7 +68,7 @@ def test_rejects_hostname_when_any_resolved_ip_is_private():
 
 def test_accepts_public_ipv4_and_ipv6_dns_answers():
     with patch(
-        "src.url_security._resolve_hostname",
+        _RESOLVER,
         new=AsyncMock(return_value={"93.184.216.34", "2606:2800:220:1:248:1893:25c8:1946"}),
     ):
         assert _run(validate_public_http_url("https://example.com/hook"))
@@ -81,7 +83,7 @@ def test_redirect_is_validated_before_second_request():
     client.get = AsyncMock(return_value=redirect)
 
     with patch(
-        "src.url_security._resolve_hostname",
+        _RESOLVER,
         new=AsyncMock(side_effect=[{"93.184.216.34"}, {"127.0.0.1"}]),
     ):
         with pytest.raises(UnsafeURLError, match="non-public"):
@@ -99,7 +101,7 @@ def test_public_relative_redirect_is_followed():
     client.get = AsyncMock(side_effect=[redirect, success])
 
     with patch(
-        "src.url_security._resolve_hostname",
+        _RESOLVER,
         new=AsyncMock(return_value={"93.184.216.34"}),
     ):
         result = _run(safe_request(client, "GET", "https://example.com/start"))
@@ -124,7 +126,7 @@ def test_max_bytes_allows_exact_boundary_and_rejects_oversize():
             return httpx.Response(200, content=b"123456", headers={"Content-Length": "6"})
 
         with patch(
-            "src.url_security._resolve_hostname",
+            _RESOLVER,
             new=AsyncMock(return_value={"93.184.216.34"}),
         ):
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -159,7 +161,7 @@ def test_max_bytes_fast_rejects_oversize_content_length_without_reading_stream()
             )
 
         with patch(
-            "src.url_security._resolve_hostname",
+            _RESOLVER,
             new=AsyncMock(return_value={"93.184.216.34"}),
         ):
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -187,7 +189,7 @@ def test_max_bytes_aborts_chunked_stream_early():
             return httpx.Response(200, stream=InfiniteLikeStream())
 
         with patch(
-            "src.url_security._resolve_hostname",
+            _RESOLVER,
             new=AsyncMock(return_value={"93.184.216.34"}),
         ):
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -226,7 +228,7 @@ def test_max_bytes_enforces_decompressed_gzip_size_and_preserves_small_gzip():
             )
 
         with patch(
-            "src.url_security._resolve_hostname",
+            _RESOLVER,
             new=AsyncMock(return_value={"93.184.216.34"}),
         ):
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -252,7 +254,7 @@ def test_max_bytes_ignores_non_integer_content_length_and_bounds_stream():
             )
 
         with patch(
-            "src.url_security._resolve_hostname",
+            _RESOLVER,
             new=AsyncMock(return_value={"93.184.216.34"}),
         ):
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -274,7 +276,7 @@ def test_max_bytes_validates_redirects_and_caps_final_response():
             return httpx.Response(200, content=b"1234567890")
 
         with patch(
-            "src.url_security._resolve_hostname",
+            _RESOLVER,
             new=AsyncMock(side_effect=[{"93.184.216.34"}, {"127.0.0.1"}]),
         ):
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -284,7 +286,7 @@ def test_max_bytes_validates_redirects_and_caps_final_response():
                     )
 
         with patch(
-            "src.url_security._resolve_hostname",
+            _RESOLVER,
             new=AsyncMock(return_value={"93.184.216.34"}),
         ):
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:

@@ -7,11 +7,11 @@ import pytest
 from pydantic import ValidationError
 
 from src import main as cli
-from src.collection_window import collection_hours
 from src.mcp.errors import HorizonMcpError
 from src.mcp.service import HorizonPipelineService
 from src.models import CollectionConfig
 from src.orchestrator import HorizonOrchestrator
+from src.processing.collection_window import collection_hours
 
 
 @pytest.mark.parametrize("hours", [0, -1, True])

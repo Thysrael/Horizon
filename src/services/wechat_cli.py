@@ -11,10 +11,10 @@ from dotenv import load_dotenv
 from rich.console import Console
 from rich.panel import Panel
 
-from .._cli import add_data_dir_arguments, add_log_level_argument
 from ..ai.localization import get_labels
-from ..console_icons import get_icons
-from ..logging_config import configure_logging
+from ..cli.arguments import add_data_dir_arguments, add_log_level_argument
+from ..cli.icons import get_icons
+from ..cli.logging import configure_logging
 from ..models import WeChatConfig
 from ..storage.manager import ConfigError, StorageManager
 from .wechat import (

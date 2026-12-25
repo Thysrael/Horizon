@@ -8,7 +8,7 @@ from typing import Dict, List, Optional
 
 from .localization import LABELS, get_labels, normalize_language  # noqa: F401  (LABELS re-exported)
 from .markdown_utils import MARKDOWN_BACKSLASH_RE
-from ..links import encode_digest_url, http_link
+from ..common.links import encode_digest_url, http_link
 from ..models import ContentItem
 
 

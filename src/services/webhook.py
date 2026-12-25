@@ -12,12 +12,12 @@ from datetime import datetime, timezone
 from typing import Any, List, Optional, Union, cast
 import httpx
 
-from ..ai.markdown_utils import clean_app_summary_markdown
-from ..console_icons import get_icons
-from ..models import ContentItem, WebhookConfig
 from ..ai.localization import get_labels
+from ..ai.markdown_utils import clean_app_summary_markdown
 from ..ai.summarizer import DailySummarizer
-from ..url_security import UnsafeURLError, safe_request, validate_http_url
+from ..cli.icons import get_icons
+from ..common.url_security import UnsafeURLError, safe_request, validate_http_url
+from ..models import ContentItem, WebhookConfig
 from . import feishu
 
 logger = logging.getLogger(__name__)

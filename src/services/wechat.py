@@ -16,13 +16,13 @@ import httpx
 from rich.console import Console
 
 from .. import __version__
-from .._file_utils import _atomic_write_text
 from ..ai.localization import get_labels
 from ..ai.markdown_utils import clean_app_summary_markdown
-from ..console_icons import get_icons
+from ..cli.icons import get_icons
+from ..common.files import atomic_write_text
+from ..common.url_security import UnsafeURLError, safe_request
 from ..models import WeChatConfig
 from ..storage.manager import StorageManager
-from ..url_security import UnsafeURLError, safe_request
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +100,7 @@ class WeChatSession:
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         # The existing atomic writer creates its temporary file with mode 0600.
-        _atomic_write_text(path, json.dumps(asdict(self), ensure_ascii=False, indent=2) + "\n")
+        atomic_write_text(path, json.dumps(asdict(self), ensure_ascii=False, indent=2) + "\n")
 
     @property
     def ready(self) -> bool:

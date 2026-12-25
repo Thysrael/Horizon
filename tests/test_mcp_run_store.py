@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-import src._file_utils as file_utils
+from src.common import files as file_utils
 from src.mcp.run_store import RunStore
 
 

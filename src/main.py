@@ -10,13 +10,13 @@ from dotenv import load_dotenv
 from rich.console import Console
 
 from . import __version__
-from ._cli import add_data_dir_arguments, add_log_level_argument
-from .console_icons import get_icons
-from .logging_config import configure_logging
-from .storage.manager import ConfigError, StorageManager
-from .orchestrator import HorizonOrchestrator
-from .collection_window import collection_hours
+from .cli.arguments import add_data_dir_arguments, add_log_level_argument
+from .cli.icons import get_icons
+from .cli.logging import configure_logging
 from .models import AIProvider, configured_models
+from .orchestrator import HorizonOrchestrator
+from .processing.collection_window import collection_hours
+from .storage.manager import ConfigError, StorageManager
 
 
 console = Console(stderr=True)

@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from src.console_icons import ICON_SETS, get_icons
+from src.cli.icons import ICON_SETS, get_icons
 from src.models import Config
 
 

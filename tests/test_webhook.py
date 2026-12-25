@@ -45,7 +45,7 @@ def webhook_dns(monkeypatch):
         assert hostname == "example.com"
         return {"93.184.216.34"}
 
-    monkeypatch.setattr("src.url_security._resolve_hostname", resolve)
+    monkeypatch.setattr("src.common.url_security._resolve_hostname", resolve)
 
 
 # ── Template variable replacement ──

@@ -1,6 +1,6 @@
 import pytest
 
-from src.links import encode_digest_url, http_link
+from src.common.links import encode_digest_url, http_link
 
 
 def test_http_link_returns_trimmed_raw_url():

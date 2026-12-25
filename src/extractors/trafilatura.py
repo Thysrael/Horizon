@@ -8,7 +8,7 @@ import httpx
 
 from .base import BaseExtractor
 from ..models import TrafilaturaExtractorConfig
-from ..url_security import (
+from ..common.url_security import (
     DEFAULT_MAX_ARTICLE_BYTES,
     ResponseTooLargeError,
     UnsafeURLError,
