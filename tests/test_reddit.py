@@ -248,6 +248,28 @@ def test_reddit_listing_uses_old_reddit_first():
     assert items[0].profile == "subreddit-profile"
 
 
+def test_reddit_listing_filtered_by_min_score_does_not_fall_back():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.host == "old.reddit.com":
+            return httpx.Response(200, text=_old_listing_html())
+        raise AssertionError(f"unexpected url: {request.url}")
+
+    config = _make_config(fetch_comments=0)
+    config.subreddits[0].min_score = 100  # the listed post has 42 points
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    scraper = RedditScraper(config, client)
+
+    result = asyncio.run(scraper.fetch(datetime.now(timezone.utc) - timedelta(hours=1)))
+    asyncio.run(client.aclose())
+
+    assert [request.url.host for request in requests] == ["old.reddit.com"]
+    assert result.items == []
+    assert result.failures == {}
+
+
 def test_reddit_listing_old_failure_falls_back_to_json_then_rss():
     requests = []
 
