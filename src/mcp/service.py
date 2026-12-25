@@ -6,6 +6,7 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -106,33 +107,15 @@ class HorizonPipelineService:
     ):
         self.runs_root = Path(runs_root).resolve() if runs_root else _default_runs_root().resolve()
         self.console = console or Console(stderr=True)
-        self._run_store: RunStore | None = None
 
-    @property
+    @cached_property
     def run_store(self) -> RunStore:
-        if self._run_store is None:
-            self._run_store = RunStore(self.runs_root)
-        return self._run_store
+        return RunStore(self.runs_root)
 
     def list_runs(self, limit: int = 20) -> dict[str, Any]:
         """List recent runs and stage availability."""
 
-        runs = self.run_store.list_runs(limit=limit)
-        items = []
-        for run in runs:
-            run_id = run["run_id"]
-            stages = {}
-            for stage in ("raw", "scored", "filtered", "enriched"):
-                stages[stage] = self.run_store.has_stage(run_id, stage)
-            items.append(
-                {
-                    "run_id": run_id,
-                    "created_at": run.get("created_at"),
-                    "updated_at": run.get("updated_at"),
-                    "stages": stages,
-                    "meta": run.get("meta", {}),
-                }
-            )
+        items = self.run_store.list_runs(limit=limit)
         return {"count": len(items), "items": items}
 
     def get_run_meta(self, run_id: str) -> dict[str, Any]:
@@ -347,7 +330,7 @@ class HorizonPipelineService:
         merged_items = orchestrator.merge_cross_source_duplicates(raw_items)
         fetch_report = report.to_dict()
 
-        self.run_store.save_items(run_id, "raw", items_to_dicts(merged_items))
+        artifact = self.run_store.save_items(run_id, "raw", items_to_dicts(merged_items))
         meta_updates = {
             "horizon_path": str(ctx.horizon_path),
             "config_path": str(ctx.config_path),
@@ -369,7 +352,7 @@ class HorizonPipelineService:
             "fetch_status": fetch_report["status"],
             "fetch_report": fetch_report,
             "source_counts": get_source_counts(merged_items),
-            "artifact": str((self.run_store.run_dir(run_id) / "raw_items.json").resolve()),
+            "artifact": str(artifact),
             "meta": meta,
         }
 
@@ -394,25 +377,23 @@ class HorizonPipelineService:
         orchestrator = self._orchestrator(ctx)
         scored_items = await orchestrator.analyze_items(items)
 
-        self.run_store.save_items(run_id, "scored", items_to_dicts(scored_items))
-        selected = [
-            item for item in scored_items if orchestrator.passes_profile_filter(item)
-        ]
+        artifact = self.run_store.save_items(run_id, "scored", items_to_dicts(scored_items))
+        selected_count = sum(orchestrator.passes_profile_filter(item) for item in scored_items)
 
         meta = self.run_store.update_meta(
             run_id,
             {
                 "scored_count": len(scored_items),
-                "selected_count": len(selected),
+                "selected_count": selected_count,
             },
         )
 
         return {
             "run_id": run_id,
             "scored": len(scored_items),
-            "selected": len(selected),
+            "selected": selected_count,
             "score_distribution": self._score_distribution(scored_items),
-            "artifact": str((self.run_store.run_dir(run_id) / "scored_items.json").resolve()),
+            "artifact": str(artifact),
             "meta": meta,
         }
 
@@ -443,7 +424,7 @@ class HorizonPipelineService:
         )
         balanced = selection.balanced_digest
 
-        self.run_store.save_items(run_id, "filtered", items_to_dicts(selection.items))
+        artifact = self.run_store.save_items(run_id, "filtered", items_to_dicts(selection.items))
         meta = self.run_store.update_meta(
             run_id,
             {
@@ -468,7 +449,7 @@ class HorizonPipelineService:
             "balanced_digest_enabled": balanced.enabled,
             "group_counts": balanced.group_counts,
             "source_counts": get_source_counts(selection.items),
-            "artifact": str((self.run_store.run_dir(run_id) / "filtered_items.json").resolve()),
+            "artifact": str(artifact),
             "meta": meta,
         }
 
@@ -527,7 +508,7 @@ class HorizonPipelineService:
             "failed": enrichment_result.failed_count,
             "failed_ids": enrichment_result.failed_ids,
             "citation_count": citation_count,
-            "artifact": str(artifact_path.resolve()) if artifact_path else None,
+            "artifact": str(artifact_path) if artifact_path else None,
             "meta": meta,
         }
 
@@ -540,7 +521,13 @@ class HorizonPipelineService:
         config_path: str | None = None,
         save_to_horizon_data: bool = False,
     ) -> dict[str, Any]:
-        stage = source_stage or self._pick_summary_stage(run_id)
+        stage = source_stage or self.run_store.latest_stage(run_id)
+        if stage is None:
+            raise HorizonMcpError(
+                code="HZ_STAGE_NOT_FOUND",
+                message=f"run_id={run_id} has no usable stage for summary generation.",
+                details={"run_id": run_id},
+            )
         items, ctx = self._load_stage_items(
             run_id=run_id,
             stage=stage,
@@ -728,16 +715,6 @@ class HorizonPipelineService:
             storage,
             console=self.console,
             base_dir=ctx.horizon_path,
-        )
-
-    def _pick_summary_stage(self, run_id: str) -> str:
-        for stage in ("enriched", "filtered", "scored", "raw"):
-            if self.run_store.has_stage(run_id, stage):
-                return stage
-        raise HorizonMcpError(
-            code="HZ_STAGE_NOT_FOUND",
-            message=f"run_id={run_id} has no usable stage for summary generation.",
-            details={"run_id": run_id},
         )
 
     def _total_fetched(self, run_id: str, fallback: int) -> int:

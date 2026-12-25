@@ -25,8 +25,9 @@ STAGES = {
 }
 STAGE_ORDER = tuple(STAGES)
 _META_PREFIXES = {
+    "raw": ("raw_", "fetch_"),
     "scored": ("scored_", "selected_count"),
-    "filtered": ("filtered_", "filter_", "topic_", "balanced_"),
+    "filtered": ("filtered_", "filter_", "topic_", "reanalysis_", "balanced_"),
     "enriched": ("enrichment_", "enriched_", "citation_count"),
     "summary": ("summary_",),
 }
@@ -61,6 +62,14 @@ class RunStore:
     def has_stage(self, run_id: str, stage: str) -> bool:
         return (self.run_dir(run_id) / self._stage_file(stage)).exists()
 
+    def latest_stage(self, run_id: str) -> str | None:
+        """Return the furthest completed stage, even if it contains zero items."""
+        run_dir = self.run_dir(run_id)
+        for stage, filename in reversed(STAGES.items()):
+            if (run_dir / filename).exists():
+                return stage
+        return None
+
     def save_items(self, run_id: str, stage: str, items: list[dict[str, Any]]) -> Path:
         path = self.write_json(run_id, self._stage_file(stage), items)
         self.invalidate_after(run_id, stage)
@@ -68,36 +77,27 @@ class RunStore:
 
     def invalidate_after(self, run_id: str, stage: str) -> None:
         """Remove artifacts derived from the newly saved stage."""
-        try:
-            stage_index = STAGE_ORDER.index(stage)
-        except ValueError as exc:
-            raise ValueError(f"Unsupported stage: {stage}") from exc
-        run_dir = self.run_dir(run_id)
-        for downstream in STAGE_ORDER[stage_index + 1 :]:
-            (run_dir / STAGES[downstream]).unlink(missing_ok=True)
-        for summary_path in run_dir.glob("summary-*.md"):
-            summary_path.unlink()
-        self._invalidate_meta(run_id, (*STAGE_ORDER[stage_index + 1 :], "summary"))
+        self._invalidate(run_id, stage, include_stage=False)
 
     def invalidate_from(self, run_id: str, stage: str) -> None:
         """Remove a stage and every artifact derived from it."""
+        self._invalidate(run_id, stage, include_stage=True)
+
+    def _invalidate(self, run_id: str, stage: str, *, include_stage: bool) -> None:
         try:
-            stage_index = STAGE_ORDER.index(stage)
+            start = STAGE_ORDER.index(stage)
         except ValueError as exc:
             raise ValueError(f"Unsupported stage: {stage}") from exc
+        invalidated = STAGE_ORDER[start:] if include_stage else STAGE_ORDER[start + 1:]
         run_dir = self.run_dir(run_id)
-        for invalidated in STAGE_ORDER[stage_index:]:
-            (run_dir / STAGES[invalidated]).unlink(missing_ok=True)
+        for name in invalidated:
+            (run_dir / STAGES[name]).unlink(missing_ok=True)
         for summary_path in run_dir.glob("summary-*.md"):
-            summary_path.unlink()
-        self._invalidate_meta(run_id, (*STAGE_ORDER[stage_index:], "summary"))
+            summary_path.unlink(missing_ok=True)
+        self._invalidate_meta(run_id, (*invalidated, "summary"))
 
     def _invalidate_meta(self, run_id: str, stages: tuple[str, ...]) -> None:
-        prefixes = tuple(
-            prefix
-            for stage in stages
-            for prefix in _META_PREFIXES.get(stage, ())
-        )
+        prefixes = tuple(prefix for stage in stages for prefix in _META_PREFIXES[stage])
         meta = self.load_meta(run_id)
         cleaned = {
             key: value
@@ -133,7 +133,7 @@ class RunStore:
         return self.read_json(run_id, "meta.json")
 
     def list_runs(self, limit: int = 20) -> list[dict[str, Any]]:
-        """List runs sorted by create/update time descending."""
+        """List recent runs and check stage availability only for the requested page."""
 
         entries: list[dict[str, Any]] = []
         for run_dir in self.root.iterdir():
@@ -165,8 +165,14 @@ class RunStore:
                 }
             )
 
-        entries.sort(key=lambda x: x["updated_at"] or x["created_at"], reverse=True)
-        return entries[: max(0, limit)]
+        entries.sort(key=lambda entry: entry["updated_at"], reverse=True)
+        runs = entries[: max(0, limit)]
+        for run in runs:
+            run_dir = self.run_dir(run["run_id"])
+            run["stages"] = {
+                stage: (run_dir / filename).exists() for stage, filename in STAGES.items()
+            }
+        return runs
 
     def write_json(self, run_id: str, filename: str, payload: Any) -> Path:
         path = self.run_dir(run_id) / filename

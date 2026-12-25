@@ -79,8 +79,11 @@ def test_saving_upstream_stage_invalidates_downstream_artifacts(tmp_path: Path) 
     store.update_meta(
         run_id,
         {
+            "raw_count": 3,
             "scored_count": 2,
             "filtered_count": 1,
+            "reanalysis_filtered_count": 1,
+            "balanced_digest_removed": 0,
             "enrichment_status": "success",
             "summary_stage": "enriched",
         },
@@ -95,10 +98,58 @@ def test_saving_upstream_stage_invalidates_downstream_artifacts(tmp_path: Path) 
     with pytest.raises(FileNotFoundError):
         store.load_summary(run_id, "en")
     meta = store.load_meta(run_id)
-    assert "scored_count" in meta
+    assert meta["raw_count"] == 3
+    assert meta["scored_count"] == 2
     assert "filtered_count" not in meta
+    assert "reanalysis_filtered_count" not in meta
+    assert "balanced_digest_removed" not in meta
     assert "enrichment_status" not in meta
     assert "summary_stage" not in meta
+
+
+def test_failed_enrichment_discards_old_results_but_keeps_filter_stats(tmp_path: Path) -> None:
+    store = RunStore(tmp_path)
+    run_id = store.create_run()
+    store.save_items(run_id, "filtered", [{"id": "selected"}])
+    store.save_items(run_id, "enriched", [{"id": "old"}])
+    for language in ("en", "zh"):
+        store.save_summary(run_id, language, "stale")
+    store.update_meta(run_id, {
+        "reanalysis_filtered_count": 2,
+        "enriched_count": 1,
+        "citation_count": 3,
+        "summary_stage": "enriched",
+    })
+
+    store.invalidate_from(run_id, "enriched")
+
+    assert store.latest_stage(run_id) == "filtered"
+    assert store.load_items(run_id, "filtered") == [{"id": "selected"}]
+    assert not store.has_stage(run_id, "enriched")
+    for language in ("en", "zh"):
+        with pytest.raises(FileNotFoundError):
+            store.load_summary(run_id, language)
+    meta = store.load_meta(run_id)
+    assert meta["reanalysis_filtered_count"] == 2
+    assert not {"enriched_count", "citation_count", "summary_stage"} & meta.keys()
+
+
+def test_invalidating_raw_clears_stage_results_but_keeps_run_context(tmp_path: Path) -> None:
+    store = RunStore(tmp_path)
+    run_id = store.create_run()
+    store.save_items(run_id, "raw", [])
+    store.save_items(run_id, "scored", [])
+    store.update_meta(run_id, {
+        "config_path": "config.json", "raw_count": 0, "fetch_status": "success",
+        "fetch_report": {}, "scored_count": 0, "selected_count": 0,
+    })
+
+    store.invalidate_from(run_id, "raw")
+
+    assert store.latest_stage(run_id) is None
+    meta = store.load_meta(run_id)
+    assert meta["config_path"] == "config.json"
+    assert not {"raw_count", "fetch_status", "fetch_report", "scored_count", "selected_count"} & meta.keys()
 
 
 def test_unsupported_stage_raises(tmp_path: Path) -> None:
@@ -146,12 +197,16 @@ def test_list_runs_returns_desc_order(tmp_path: Path) -> None:
     run1 = store.create_run("run-1")
     store.update_meta(run1, {"seq": 1})
     run2 = store.create_run("run-2")
+    store.save_items(run2, "raw", [])
+    store.save_items(run2, "filtered", [])
     store.update_meta(run2, {"seq": 2})
 
     runs = store.list_runs(limit=10)
 
     assert runs[0]["run_id"] == "run-2"
+    assert runs[0]["stages"] == {"raw": True, "scored": False, "filtered": True, "enriched": False}
     assert runs[1]["run_id"] == "run-1"
+    assert not any(runs[1]["stages"].values())
 
 
 @pytest.mark.parametrize(

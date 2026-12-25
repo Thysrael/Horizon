@@ -247,6 +247,7 @@ def test_fetch_items_uses_public_orchestrator_api(tmp_path: Path, monkeypatch) -
     assert result["fetched"] == 1
     assert result["raw_before_merge"] == 2
     assert result["fetch_report"]["item_count"] == 2
+    assert Path(result["artifact"]) == service.run_store.run_dir(result["run_id"]) / "raw_items.json"
     assert service.run_store.load_items(result["run_id"], "raw")[0]["id"] == "item-1"
 
 
@@ -465,12 +466,12 @@ def test_filter_items_counts_reanalysis_before_quotas(tmp_path, monkeypatch) -> 
 def test_generate_summary_persists_informative_empty_summary(tmp_path: Path) -> None:
     service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
     service.run_store.create_run("run-empty")
-    service.run_store.save_items("run-empty", "raw", [])
+    service.run_store.save_items("run-empty", "raw", [make_item("low").model_dump(mode="json")])
     service.run_store.save_items("run-empty", "filtered", [])
 
     result = asyncio.run(
         service.generate_summary(
-            run_id="run-empty", language="en", source_stage="filtered",
+            run_id="run-empty", language="en",
             horizon_path=str(Path(__file__).resolve().parents[1]),
             config_path="data/config.example.json",
         )
@@ -478,13 +479,24 @@ def test_generate_summary_persists_informative_empty_summary(tmp_path: Path) -> 
 
     date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     expected = asyncio.run(
-        DailySummarizer().generate_summary([], date_str, 0, language="en")
+        DailySummarizer().generate_summary([], date_str, 1, language="en")
     )
     persisted = Path(result["summary_path"]).read_text(encoding="utf-8")
 
+    assert result["source_stage"] == "filtered"
     assert result["items_used"] == 0
     assert persisted == expected
     assert result["preview"] == expected[:1200]
+
+
+def test_generate_summary_requires_a_saved_stage(tmp_path: Path) -> None:
+    service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
+    run_id = service.run_store.create_run()
+
+    with pytest.raises(HorizonMcpError) as exc:
+        asyncio.run(service.generate_summary(run_id))
+
+    assert exc.value.code == "HZ_STAGE_NOT_FOUND"
 
 
 @pytest.mark.parametrize("order,expected", [

@@ -74,6 +74,12 @@ source type (for example, one unavailable RSS feed among several working feeds).
 collision returns `HZ_RUN_ID_EXISTS` and leaves the existing run artifacts
 unchanged. Continue a staged run with the `run_id` returned by the fetch step.
 
+Rerunning a stage replaces its output and clears later stages, their statistics,
+and all saved run summaries. For example, scoring again keeps the raw items but
+discards earlier filtering and enrichment results. By default, `hz_generate_summary`
+uses the last available stage in `raw → scored → filtered → enriched` order,
+even when that stage contains no items.
+
 ## Design Principles
 
 1. Keep Horizon as the single source of business logic.
