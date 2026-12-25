@@ -12,7 +12,7 @@ from .cli.icons import get_icons
 from .models import Config, ContentItem
 from .storage.manager import StorageManager
 from .services.publisher import DigestPublisher
-from .scrapers.collector import SourceCollector, sub_source_label
+from .scrapers.collector import FetchReport, SourceCollector, sub_source_label
 from .ai.client import AIClient, create_ai_client
 from .ai.analyzer import ContentAnalyzer
 from .ai.enricher import ContentEnricher, EnrichmentBatchResult
@@ -90,26 +90,13 @@ class HorizonOrchestrator:
                 f"{since.strftime('%Y-%m-%d %H:%M:%S')}\n"
             )
 
-            report = await self.collector.fetch(since)
-            all_items = report.items
-            self.console.print(
-                f"{self.icons['fetched']} Fetched {len(all_items)} items from all sources\n"
-            )
-
-            if report.all_failed:
+            report, merged_items = await self.collect_for_digest(since)
+            if report.status == "failure":
                 raise RuntimeError(report.failure_message())
 
-            if not all_items:
+            if not merged_items:
                 self.console.print("[yellow]No new content found. Exiting.[/yellow]")
                 return
-
-            merged_items = self.merge_cross_source_duplicates(all_items)
-            if len(merged_items) < len(all_items):
-                self.console.print(
-                    f"{self.icons['merge']} Merged "
-                    f"{len(all_items) - len(merged_items)} cross-source duplicates "
-                    f"→ {len(merged_items)} unique items\n"
-                )
 
             analyzed_items = await self.analyze_items(merged_items)
             self.console.print(
@@ -127,7 +114,7 @@ class HorizonOrchestrator:
 
             await self.publisher.publish(
                 selected.items,
-                total_fetched=len(all_items),
+                total_fetched=report.total_fetched,
                 date=datetime.now(timezone.utc).date().isoformat(),
             )
         except Exception as exc:
@@ -165,6 +152,19 @@ class HorizonOrchestrator:
     async def fetch_all_sources(self, since: datetime) -> List[ContentItem]:
         """List-only API for integrations. Use collector.fetch() for diagnostics."""
         return (await self.collector.fetch(since)).items
+
+    async def collect_for_digest(self, since: datetime) -> tuple[FetchReport, list[ContentItem]]:
+        """Keep source diagnostics and pre-merge counts alongside the items to score."""
+        report = await self.collector.fetch(since)
+        total = report.total_fetched
+        self.console.print(f"{self.icons['fetched']} Fetched {total} items from all sources\n")
+        merged = self.merge_cross_source_duplicates(report.items)
+        if len(merged) < total:
+            self.console.print(
+                f"{self.icons['merge']} Merged {total - len(merged)} cross-source duplicates "
+                f"→ {len(merged)} unique items\n"
+            )
+        return report, merged
 
     def merge_cross_source_duplicates(self, items: List[ContentItem]) -> List[ContentItem]:
         """Merge same-URL items using the same content policy as topic dedup."""

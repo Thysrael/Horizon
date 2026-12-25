@@ -76,9 +76,10 @@ source, model call, or environment check succeeded. The helper preserves native
 results, just like MCP. An exception produces `ok: false` and exit 1; argument
 syntax errors use argparse's exit 2.
 
-- **Empty fetch:** distinguish no matching entries from reported fetch failures.
-  Read source diagnostics before changing thresholds. `run_pipeline` cannot
-  score an empty input; locate its new run with `list_runs` if it stops there.
+- **Empty fetch:** `run_pipeline` stops before scoring and returns the `run_id`
+  with `summaries: []`. Check `fetch.fetch_report` for partial failures. If all
+  attempted sources failed, use the `run_id` in the `HZ_FETCH_FAILED` message
+  with `get_run_meta` to inspect source diagnostics.
 - **Nothing selected:** inspect scores, thresholds, category caps, and routing.
   Skip enrichment for an empty filtered stage; render it to report the outcome.
 - **Partial enrichment:** report failed items and inspect language artifacts.

@@ -203,6 +203,23 @@ def test_native_run_treats_all_success_empty_as_no_content(orchestrator, monkeyp
     orchestrator.publisher.publish.assert_not_awaited()
 
 
+def test_native_run_reports_source_count_before_deduplication(orchestrator, monkeypatch) -> None:
+    story = make_item("story")
+    duplicate = story.model_copy(update={"id": "duplicate", "source_type": SourceType.HACKERNEWS})
+    report = FetchReport([
+        SourceFetchOutcome("RSS Feeds", "success", [story]),
+        SourceFetchOutcome("Hacker News", "success", [duplicate]),
+    ])
+    monkeypatch.setattr(orchestrator.collector, "fetch", AsyncMock(return_value=report))
+    analyze = AsyncMock(return_value=[])
+    monkeypatch.setattr(orchestrator, "analyze_items", analyze)
+
+    asyncio.run(orchestrator.run())
+
+    assert len(analyze.await_args.args[0]) == 1
+    assert orchestrator.publisher.publish.await_args.kwargs["total_fetched"] == 2
+
+
 @pytest.mark.parametrize("scraper_type,config,empty_payload", [
     (HackerNewsScraper, HackerNewsConfig(), []),
     (GitHubScraper, [GitHubSourceConfig(type="user_events", username="test")], []),

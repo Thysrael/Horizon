@@ -74,6 +74,16 @@ source type (for example, one unavailable RSS feed among several working feeds).
 collision returns `HZ_RUN_ID_EXISTS` and leaves the existing run artifacts
 unchanged. Continue a staged run with the `run_id` returned by the fetch step.
 
+Like the CLI, `hz_run_pipeline` stops before scoring if there is no new content.
+It returns the fetch report, `null` for skipped stages, and an empty `summaries`
+list. If every attempted source failed, it returns `HZ_FETCH_FAILED` with the
+`run_id` and fetch report instead. `hz_fetch_items` still returns diagnostics
+in both cases. If scoring and filtering leave no items, the pipeline generates
+an empty digest as usual.
+
+`total_fetched` in a summary counts entries before cross-source deduplication
+(`raw_before_merge`). `fetched` counts the items saved for scoring after merging.
+
 Rerunning a stage replaces its output and clears later stages, their statistics,
 and all saved run summaries. For example, scoring again keeps the raw items but
 discards earlier filtering and enrichment results. By default, `hz_generate_summary`

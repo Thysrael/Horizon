@@ -59,6 +59,11 @@ class FetchReport:
         return [item for outcome in self.outcomes for item in outcome.items]
 
     @property
+    def total_fetched(self) -> int:
+        """Count source entries before cross-source deduplication."""
+        return sum(len(outcome.items) for outcome in self.outcomes)
+
+    @property
     def status(self) -> Literal["not_attempted", "success", "partial_failure", "failure"]:
         if not self.outcomes:
             return "not_attempted"
@@ -93,7 +98,7 @@ class FetchReport:
             "empty": sum(outcome.status == "empty" for outcome in self.outcomes),
             "failed": failed,
             "partial_failure": sum(outcome.status == "partial_failure" for outcome in self.outcomes),
-            "item_count": sum(len(outcome.items) for outcome in self.outcomes),
+            "item_count": self.total_fetched,
             "sources": [outcome.to_dict() for outcome in self.outcomes],
         }
 

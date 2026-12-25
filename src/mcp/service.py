@@ -19,6 +19,7 @@ from ..models import AIProvider, Config, ContentItem, configured_models
 from ..orchestrator import HorizonOrchestrator
 from ..processing import ProfileRegistry
 from ..processing.collection_window import collection_hours
+from ..storage.manager import StorageManager
 from .errors import HorizonMcpError
 from .horizon_adapter import (
     apply_source_filter,
@@ -297,6 +298,17 @@ class HorizonPipelineService:
         config_path: str | None = None,
         sources: list[str] | None = None,
     ) -> dict[str, Any]:
+        response, _, _ = await self._fetch(hours, run_id, horizon_path, config_path, sources)
+        return response
+
+    async def _fetch(
+        self,
+        hours: int,
+        run_id: str | None,
+        horizon_path: str | None,
+        config_path: str | None,
+        sources: list[str] | None,
+    ) -> tuple[dict[str, Any], list[ContentItem], HorizonOrchestrator]:
         try:
             hours = collection_hours(hours)
         except ValueError as exc:
@@ -325,9 +337,7 @@ class HorizonPipelineService:
             ) from exc
         since = datetime.now(timezone.utc) - timedelta(hours=hours)
 
-        report = await orchestrator.collector.fetch(since)
-        raw_items = report.items
-        merged_items = orchestrator.merge_cross_source_duplicates(raw_items)
+        report, merged_items = await orchestrator.collect_for_digest(since)
         fetch_report = report.to_dict()
 
         artifact = self.run_store.save_items(run_id, "raw", items_to_dicts(merged_items))
@@ -338,23 +348,24 @@ class HorizonPipelineService:
             "since": since.isoformat(),
             "source_selection": selected_sources,
             "unknown_sources": unknown_sources,
-            "raw_count_before_merge": len(raw_items),
+            "raw_count_before_merge": fetch_report["item_count"],
             "raw_count": len(merged_items),
             "fetch_status": fetch_report["status"],
             "fetch_report": fetch_report,
         }
         meta = self.run_store.update_meta(run_id, meta_updates)
 
-        return {
+        response = {
             "run_id": run_id,
-            "fetched": len(merged_items),
-            "raw_before_merge": len(raw_items),
+            "fetched": meta["raw_count"],
+            "raw_before_merge": meta["raw_count_before_merge"],
             "fetch_status": fetch_report["status"],
             "fetch_report": fetch_report,
             "source_counts": get_source_counts(merged_items),
             "artifact": str(artifact),
             "meta": meta,
         }
+        return response, merged_items, orchestrator
 
     async def score_items(
         self,
@@ -364,17 +375,19 @@ class HorizonPipelineService:
         config_path: str | None = None,
     ) -> dict[str, Any]:
         items, ctx = self._load_stage_items(
-            run_id=run_id,
-            stage=source_stage,
-            horizon_path=horizon_path,
-            config_path=config_path,
+            run_id=run_id, stage=source_stage, horizon_path=horizon_path, config_path=config_path,
         )
 
         if not items:
             raise HorizonMcpError(code="HZ_EMPTY_INPUT", message="No items available for scoring.")
 
-        self._bind_chatgpt_account(ctx, run_id)
-        orchestrator = self._orchestrator(ctx)
+        self._bind_chatgpt_account(ctx.config, run_id)
+        response, _ = await self._score(run_id, items, self._orchestrator(ctx))
+        return response
+
+    async def _score(
+        self, run_id: str, items: list[ContentItem], orchestrator: HorizonOrchestrator,
+    ) -> tuple[dict[str, Any], list[ContentItem]]:
         scored_items = await orchestrator.analyze_items(items)
 
         artifact = self.run_store.save_items(run_id, "scored", items_to_dicts(scored_items))
@@ -388,7 +401,7 @@ class HorizonPipelineService:
             },
         )
 
-        return {
+        response = {
             "run_id": run_id,
             "scored": len(scored_items),
             "selected": selected_count,
@@ -396,6 +409,7 @@ class HorizonPipelineService:
             "artifact": str(artifact),
             "meta": meta,
         }
+        return response, scored_items
 
     async def filter_items(
         self,
@@ -407,15 +421,22 @@ class HorizonPipelineService:
         config_path: str | None = None,
     ) -> dict[str, Any]:
         items, ctx = self._load_stage_items(
-            run_id=run_id,
-            stage=source_stage,
-            horizon_path=horizon_path,
-            config_path=config_path,
+            run_id=run_id, stage=source_stage, horizon_path=horizon_path, config_path=config_path,
         )
 
         if topic_dedup and len(items) > 1:
-            self._bind_chatgpt_account(ctx, run_id)
-        orchestrator = self._orchestrator(ctx)
+            self._bind_chatgpt_account(ctx.config, run_id)
+        response, _ = await self._filter(run_id, items, self._orchestrator(ctx), threshold, topic_dedup)
+        return response
+
+    async def _filter(
+        self,
+        run_id: str,
+        items: list[ContentItem],
+        orchestrator: HorizonOrchestrator,
+        threshold: float | None,
+        topic_dedup: bool,
+    ) -> tuple[dict[str, Any], list[ContentItem]]:
         selection = await orchestrator.select_digest_items(
             items,
             threshold=threshold,
@@ -439,7 +460,7 @@ class HorizonPipelineService:
             },
         )
 
-        return {
+        response = {
             "run_id": run_id,
             "kept": len(selection.items),
             "threshold_override": threshold,
@@ -452,6 +473,7 @@ class HorizonPipelineService:
             "artifact": str(artifact),
             "meta": meta,
         }
+        return response, selection.items
 
     async def enrich_items(
         self,
@@ -461,17 +483,18 @@ class HorizonPipelineService:
         config_path: str | None = None,
     ) -> dict[str, Any]:
         items, ctx = self._load_stage_items(
-            run_id=run_id,
-            stage=source_stage,
-            horizon_path=horizon_path,
-            config_path=config_path,
+            run_id=run_id, stage=source_stage, horizon_path=horizon_path, config_path=config_path,
         )
 
         if not items:
             raise HorizonMcpError(code="HZ_EMPTY_INPUT", message="No items available for enrichment.")
 
-        self._bind_chatgpt_account(ctx, run_id)
-        orchestrator = self._orchestrator(ctx)
+        self._bind_chatgpt_account(ctx.config, run_id)
+        return await self._enrich(run_id, items, self._orchestrator(ctx))
+
+    async def _enrich(
+        self, run_id: str, items: list[ContentItem], orchestrator: HorizonOrchestrator,
+    ) -> dict[str, Any]:
         enrichment_result = await orchestrator.enrich_items(items)
 
         artifact_path = None
@@ -535,13 +558,29 @@ class HorizonPipelineService:
             config_path=config_path,
         )
 
-        total_fetched = self._total_fetched(run_id, fallback=len(items))
-        date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-
         profiles = self._profiles(ctx)
         summarizer = DailySummarizer(
             profile_names=profiles.names, profile_order=profiles.digest_order(ctx.config.digest)
         )
+        return await self._render_summary(
+            run_id, stage, items, language,
+            total_fetched=self._total_fetched(run_id, fallback=len(items)),
+            summarizer=summarizer,
+            storage=make_storage(ctx.config_path) if save_to_horizon_data else None,
+        )
+
+    async def _render_summary(
+        self,
+        run_id: str,
+        stage: str,
+        items: list[ContentItem],
+        language: str,
+        *,
+        total_fetched: int,
+        summarizer: DailySummarizer,
+        storage: StorageManager | None,
+    ) -> dict[str, Any]:
+        date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         summary = await summarizer.generate_summary(
             items,
             date_str,
@@ -551,8 +590,7 @@ class HorizonPipelineService:
 
         run_summary_path = self.run_store.save_summary(run_id, language, summary)
         published_path = None
-        if save_to_horizon_data:
-            storage = make_storage(ctx.config_path)
+        if storage is not None:
             published_path = storage.save_daily_summary(date_str, summary, language=language)
 
         summary_meta = {
@@ -589,68 +627,54 @@ class HorizonPipelineService:
         topic_dedup: bool = True,
         save_to_horizon_data: bool = False,
     ) -> dict[str, Any]:
-        fetch_result = await self.fetch_items(
-            hours=hours,
-            horizon_path=horizon_path,
-            config_path=config_path,
-            sources=sources,
-        )
+        """Use one orchestrator per call, saving checkpoints for later standalone stages."""
+        fetch_result, items, orchestrator = await self._fetch(hours, None, horizon_path, config_path, sources)
         run_id = fetch_result["run_id"]
-
-        score_result = await self.score_items(
-            run_id=run_id,
-            horizon_path=horizon_path,
-            config_path=config_path,
-        )
-
-        filter_result = await self.filter_items(
-            run_id=run_id,
-            threshold=threshold,
-            topic_dedup=topic_dedup,
-            horizon_path=horizon_path,
-            config_path=config_path,
-        )
-
-        enrich_result: dict[str, Any] | None = None
-        stage_for_summary = "filtered"
-        if enrich and filter_result["kept"] > 0:
-            enrich_result = await self.enrich_items(
-                run_id=run_id,
-                source_stage="filtered",
-                horizon_path=horizon_path,
-                config_path=config_path,
+        if fetch_result["fetch_status"] == "failure":
+            raise HorizonMcpError(
+                code="HZ_FETCH_FAILED",
+                message=f"All attempted sources failed. See the fetch report for run_id={run_id}.",
+                details={"run_id": run_id, "fetch_report": fetch_result["fetch_report"]},
             )
-            if enrich_result["status"] != "failure":
-                stage_for_summary = "enriched"
 
-        ctx, _, _ = self._build_context(
-            horizon_path=horizon_path,
-            config_path=config_path,
-            sources=sources,
-        )
-        final_languages = languages if languages else list(ctx.config.ai.languages)
-
-        summaries = []
-        for lang in final_languages:
-            summary_result = await self.generate_summary(
-                run_id=run_id,
-                language=lang,
-                source_stage=stage_for_summary,
-                horizon_path=horizon_path,
-                config_path=config_path,
-                save_to_horizon_data=save_to_horizon_data,
-            )
-            summaries.append(summary_result)
-
-        return {
+        result: dict[str, Any] = {
             "run_id": run_id,
             "fetch": fetch_result,
-            "score": score_result,
-            "filter": filter_result,
-            "enrich": enrich_result,
-            "summaries": summaries,
-            "meta": self.run_store.load_meta(run_id),
+            "score": None,
+            "filter": None,
+            "enrich": None,
+            "summaries": [],
+            "meta": fetch_result["meta"],
         }
+        if not items:
+            return result
+
+        self._bind_chatgpt_account(orchestrator.config, run_id)
+        result["score"], items = await self._score(run_id, items, orchestrator)
+        result["filter"], items = await self._filter(
+            run_id, items, orchestrator, threshold, topic_dedup,
+        )
+
+        stage = "filtered"
+        if enrich and items:
+            result["enrich"] = await self._enrich(run_id, items, orchestrator)
+            if result["enrich"]["status"] == "failure":
+                # Enrichment mutates items in place. Only the saved filter output is clean.
+                items = dicts_to_items(self.run_store.load_items(run_id, "filtered"))
+            else:
+                stage = "enriched"
+
+        result["summaries"] = [
+            await self._render_summary(
+                run_id, stage, items, lang,
+                total_fetched=fetch_result["raw_before_merge"],
+                summarizer=orchestrator.publisher.summarizer,
+                storage=orchestrator.storage if save_to_horizon_data else None,
+            )
+            for lang in languages or orchestrator.config.ai.languages
+        ]
+        result["meta"] = self.run_store.load_meta(run_id)
+        return result
 
     def _build_context(
         self,
@@ -693,9 +717,9 @@ class HorizonPipelineService:
         items = dicts_to_items(payload)
         return items, ctx
 
-    def _bind_chatgpt_account(self, ctx: PipelineContext, run_id: str) -> None:
+    def _bind_chatgpt_account(self, config: Config, run_id: str) -> None:
         """Persist only the selected registration ID across separate MCP stages."""
-        primary = configured_models(ctx.config.ai)[0]
+        primary = configured_models(config.ai)[0]
         if primary.provider != AIProvider.OPENAI_CHATGPT:
             return
         from ..ai.chatgpt_auth import ChatGPTAuth
@@ -718,10 +742,13 @@ class HorizonPipelineService:
         )
 
     def _total_fetched(self, run_id: str, fallback: int) -> int:
+        meta = self.run_store.load_meta(run_id)
+        if "raw_count_before_merge" in meta:
+            return meta["raw_count_before_merge"]
+        # Older or manually staged runs may not have collection metadata.
         try:
-            raw = self.run_store.load_items(run_id, "raw")
-            return len(raw)
-        except Exception:
+            return len(self.run_store.load_items(run_id, "raw"))
+        except FileNotFoundError:
             return fallback
 
     @staticmethod
