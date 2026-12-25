@@ -36,8 +36,10 @@ git merge --ff-only origin/main
 # 2. Install/update dependencies using the committed lockfile
 uv sync --locked --quiet
 
-# 3. Run Horizon with a hard upper bound so one stuck network request cannot
-# block all future daily runs.
+# 3. Run Horizon with a hard upper bound via the shell's `timeout` command.
+# Python's asyncio.wait_for lets enrichment continue past a stalled web_search,
+# but cannot stop a blocked worker thread (which asyncio.run() can still wait
+# on at shutdown), so the hard run limit relies on an outer `timeout` command.
 if command -v timeout >/dev/null 2>&1; then
     timeout --signal=TERM --kill-after=60s "${RUN_TIMEOUT_SEC}s" \
         uv run --locked horizon --hours 24
