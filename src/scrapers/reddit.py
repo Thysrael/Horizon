@@ -2,6 +2,7 @@
 
 import asyncio
 import calendar
+import io
 import logging
 import math
 import re
@@ -151,7 +152,7 @@ class RedditScraper(BaseScraper):
         )
         response.raise_for_status()
 
-        feed = feedparser.parse(response.text)
+        feed = feedparser.parse(io.BytesIO(response.content))
         if feed.bozo and not feed.entries:
             raise ValueError("Invalid Reddit RSS feed")
         items = []

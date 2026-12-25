@@ -45,6 +45,7 @@ def _item(
 def _mock_client(text: str) -> AsyncMock:
     response = MagicMock()
     response.text = text
+    response.content = text.encode("utf-8")
     response.raise_for_status.return_value = None
     client = AsyncMock()
     client.get.return_value = response
