@@ -74,8 +74,12 @@ class FetchReport:
         return "success"
 
     @property
+    def sources_with_errors(self) -> list[str]:
+        return [o.source_name for o in self.outcomes if o.status in {"failure", "partial_failure"}]
+
+    @property
     def failed_count(self) -> int:
-        return sum(outcome.status in {"failure", "partial_failure"} for outcome in self.outcomes)
+        return len(self.sources_with_errors)
 
     @property
     def all_failed(self) -> bool:

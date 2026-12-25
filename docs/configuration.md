@@ -68,6 +68,12 @@ Supported styles:
 This setting affects terminal output only. Icons embedded in generated Markdown
 and webhook message content are unchanged.
 
+## Run Summary
+
+At the end of `horizon`, `Publication` lists the languages saved locally. Check `Delivery` separately: `Webhook 2/3` means two of three messages succeeded. Email counts recipients accepted by the SMTP server, and WeChat counts complete digests, even when sent in chunks. `skipped` means a language was filtered out or the email list was empty.
+
+`Completed with warnings` keeps exit code 0. For example, a failed delivery or Pages copy does not invalidate the local digest. A fatal error, such as every active source failing, still exits with a nonzero code.
+
 ## Processing Profiles
 
 Profiles define how to evaluate and present content; the runtime configuration

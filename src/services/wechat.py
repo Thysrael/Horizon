@@ -288,6 +288,7 @@ class WeChatDeliveryResult:
     status: WeChatDeliveryStatus
     detail: str | None = None
     chunks_sent: int = 0
+    language_filtered: bool = False
 
     @property
     def sent(self) -> bool:
@@ -391,7 +392,7 @@ class WeChatNotifier:
 
     async def send_daily_summary(self, summary: str, lang: str) -> WeChatDeliveryResult:
         if self.config.languages and lang not in self.config.languages:
-            return WeChatDeliveryResult(WeChatDeliveryStatus.SKIPPED, "language filtered")
+            return WeChatDeliveryResult(WeChatDeliveryStatus.SKIPPED, "language filtered", language_filtered=True)
         self.console.print(f"{self.icons['wechat']} Sending {lang.upper()} WeChat notification...")
         result = await self.send_text(summary, lang)
         if result.sent:

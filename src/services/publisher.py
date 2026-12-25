@@ -1,5 +1,6 @@
 """Publish localized digests and notify subscribers about failed runs."""
 
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from rich.console import Console
@@ -12,6 +13,23 @@ from .email import EmailManager
 from .pages import save_pages_post
 from .webhook import WebhookNotifier
 from .wechat import WeChatNotifier
+
+
+@dataclass(frozen=True)
+class DeliveryCount:
+    """Count recipients, webhook messages or complete WeChat digests, not chunks."""
+
+    sent: int
+    expected: int
+
+
+@dataclass
+class PublishedDigest:
+    """A saved local digest and the outcomes of its optional destinations."""
+
+    language: str
+    pages_saved: bool
+    deliveries: dict[str, DeliveryCount] = field(default_factory=dict)
 
 
 class DigestPublisher:
@@ -48,21 +66,25 @@ class DigestPublisher:
             self.console.print(f"{self.icons['email']} Checking for new email subscriptions...")
             self.email.check_subscriptions(self.storage)
 
-    async def publish(self, items: list[ContentItem], *, total_fetched: int, date: str) -> None:
+    async def publish(self, items: list[ContentItem], *, total_fetched: int, date: str) -> list[PublishedDigest]:
+        published = []
         for lang in self.languages:
             # A story can succeed in one profile or language and fail in another.
             localized = [item for item in items if item.processing and lang in item.processing.artifacts]
             summary = await self.summarizer.generate_summary(localized, date, total_fetched, language=lang)
             path = self.storage.save_daily_summary(date, summary, language=lang)
             self.console.print(f"{self.icons['save']} Saved {lang.upper()} summary to: {path}\n")
-            self._publish_pages(summary, date, lang)
+            digest = PublishedDigest(lang, pages_saved=self._publish_pages(summary, date, lang))
+            published.append(digest)
 
             if self.email:
                 self.console.print(f"{self.icons['email']} Sending {lang.upper()} email summary...")
                 subject = f"Horizon Summary ({lang.upper()}) - {date}"
-                self.email.send_daily_summary(summary, subject, self.storage.load_subscribers(), language=lang)
+                subscribers = self.storage.load_subscribers()
+                sent = self.email.send_daily_summary(summary, subject, subscribers, language=lang)
+                digest.deliveries["Email"] = DeliveryCount(sent, len(subscribers))
             if self.webhook:
-                await self.webhook.send_daily_summary(
+                messages = await self.webhook.send_daily_summary(
                     summary=summary,
                     important_items=localized,
                     all_items_count=total_fetched,
@@ -70,10 +92,13 @@ class DigestPublisher:
                     lang=lang,
                     summarizer=self.summarizer,
                 )
+                digest.deliveries["Webhook"] = DeliveryCount(sum(m.sent for m in messages), len(messages))
             if self.wechat:
-                await self.wechat.send_daily_summary(summary, lang)
+                result = await self.wechat.send_daily_summary(summary, lang)
+                digest.deliveries["WeChat"] = DeliveryCount(int(result.sent), 0 if result.language_filtered else 1)
+        return published
 
-    def _publish_pages(self, summary: str, date: str, lang: str) -> None:
+    def _publish_pages(self, summary: str, date: str, lang: str) -> bool:
         # The local archive is required, but a failed Pages copy must not block delivery.
         try:
             path = save_pages_post(summary, date, lang)
@@ -81,8 +106,9 @@ class DigestPublisher:
             self.console.print(
                 f"[yellow]{self.icons['warning']} Failed to copy {lang.upper()} summary to docs/: {exc}[/yellow]\n"
             )
-        else:
-            self.console.print(f"{self.icons['document']} Copied {lang.upper()} summary to GitHub Pages: {path}\n")
+            return False
+        self.console.print(f"{self.icons['document']} Copied {lang.upper()} summary to GitHub Pages: {path}\n")
+        return True
 
     async def notify_failure(self, error: Exception) -> None:
         date = datetime.now(timezone.utc).date().isoformat()

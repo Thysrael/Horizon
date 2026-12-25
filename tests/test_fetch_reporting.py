@@ -70,6 +70,7 @@ def orchestrator(tmp_path) -> HorizonOrchestrator:
         make_config(), StorageManager(str(tmp_path)), console=Console(file=StringIO())
     )
     pipeline.publisher = Mock(spec=DigestPublisher)
+    pipeline.publisher.publish.return_value = []
     return pipeline
 
 
@@ -220,6 +221,9 @@ def test_native_run_raises_when_every_attempted_source_failed(orchestrator, monk
     with pytest.raises(RuntimeError, match="All 2 attempted sources failed.*GitHub.*RSS Feeds") as exc:
         asyncio.run(orchestrator.run())
 
+    output = orchestrator.console.file.getvalue()
+    assert "Horizon failed" in output
+    assert "Horizon completed" not in output
     orchestrator.publisher.notify_failure.assert_awaited_once_with(exc.value)
     orchestrator.publisher.publish.assert_not_awaited()
 
@@ -230,7 +234,24 @@ def test_native_run_treats_all_success_empty_as_no_content(orchestrator, monkeyp
 
     asyncio.run(orchestrator.run())
 
+    output = orchestrator.console.file.getvalue()
+    assert "Horizon completed successfully" in output
+    assert "No new content found" in output
+    assert "Analysis" not in output
     orchestrator.publisher.notify_failure.assert_not_awaited()
+    orchestrator.publisher.publish.assert_not_awaited()
+
+
+def test_empty_run_with_source_errors_still_reports_warnings(orchestrator, monkeypatch) -> None:
+    report = FetchReport([SourceFetchOutcome("RSS Feeds", "partial_failure", failures={"bad": "timeout"})])
+    monkeypatch.setattr(orchestrator.collector, "fetch", AsyncMock(return_value=report))
+
+    asyncio.run(orchestrator.run())
+
+    output = orchestrator.console.file.getvalue()
+    assert "Horizon completed with warnings" in output
+    assert "errors: RSS Feeds" in output
+    assert "No new content found" not in output
     orchestrator.publisher.publish.assert_not_awaited()
 
 
@@ -247,6 +268,7 @@ def test_native_run_reports_source_count_before_deduplication(orchestrator, monk
 
     asyncio.run(orchestrator.run())
 
+    assert "2 fetched, 1 after merging" in orchestrator.console.file.getvalue()
     assert len(analyze.await_args.args[0]) == 1
     assert orchestrator.publisher.publish.await_args.kwargs["total_fetched"] == 2
 

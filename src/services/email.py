@@ -224,10 +224,10 @@ class EmailManager:
 
     def send_daily_summary(
         self, summary_md: str, subject: str, subscribers: List[str], language: str = "en"
-    ):
-        """Sends the daily summary, written in ``language``, to all subscribers."""
+    ) -> int:
+        """Return the number of recipients whose messages SMTP accepted."""
         if not self.config.enabled or not subscribers:
-            return
+            return 0
 
         cleaned_summary = clean_app_summary_markdown(summary_md)
         safe_summary = _prepare_email_markdown(cleaned_summary)
@@ -267,6 +267,7 @@ class EmailManager:
         </html>
         """
 
+        sent = 0
         try:
             with self._open_smtp() as server:
                 server.login(
@@ -289,12 +290,14 @@ class EmailManager:
 
                     try:
                         server.send_message(msg)
+                        sent += 1
                         logger.info(f"Sent summary to {subscriber}")
                     except Exception as e:
                         logger.error(f"Failed to send to {subscriber}: {e}")
 
         except Exception as e:
             logger.error(f"SMTP Error: {e}")
+        return sent
 
     def _send_reply(self, to_email: str, subject: str, body: str):
         """Helper to send a simple reply."""

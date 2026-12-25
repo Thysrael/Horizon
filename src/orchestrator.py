@@ -9,6 +9,7 @@ from typing import List, Optional
 from rich.console import Console
 
 from .cli.icons import get_icons
+from .cli.summary import RunSummary
 from .models import Config, ContentItem
 from .storage.manager import StorageManager
 from .services.publisher import DigestPublisher
@@ -16,7 +17,7 @@ from .scrapers.collector import FetchReport, SourceCollector, sub_source_label
 from .ai.client import AIClient, create_ai_client
 from .ai.analyzer import ContentAnalyzer
 from .ai.enricher import ContentEnricher, EnrichmentBatchResult
-from .ai.tokens import get_usage_snapshot
+from .ai.tokens import reset_usage
 from .processing import ProfileRegistry, deduplication, filtering
 from .processing.filtering import BalancedDigestResult
 from .processing.selection import DigestSelector, FilteringPipelineResult
@@ -77,6 +78,8 @@ class HorizonOrchestrator:
             force_hours: Hours already returned by collection_hours(). This
                 method does not check the window again.
         """
+        reset_usage()
+        summary = RunSummary(self.console, self.icons)
         self.console.print(
             f"[bold cyan]{self.icons['start']} Horizon - Starting aggregation...[/bold cyan]\n"
         )
@@ -91,59 +94,47 @@ class HorizonOrchestrator:
             )
 
             report, merged_items = await self.collect_for_digest(since)
+            summary.collection(report, len(merged_items))
             if report.status == "failure":
                 raise RuntimeError(report.failure_message())
 
             if not merged_items:
-                self.console.print("[yellow]No new content found. Exiting.[/yellow]")
+                summary.finish()
                 return
 
             analyzed_items = await self.analyze_items(merged_items)
-            self.console.print(
-                f"{self.icons['ai']} Analyzed {len(analyzed_items)} items with AI\n"
-            )
+            scored = sum(filtering.score_of(item) >= 0 for item in analyzed_items)
+            summary.batch("Analysis", scored, len(merged_items))
 
             selected = await self.select_digest_items(analyzed_items)
+            summary.add("Selection", f"{len(selected.items):,} selected")
             self._print_selection(selected.items)
             enrichment = await self.enrich_items(selected.items)
+            summary.batch("Enrichment", enrichment.succeeded_count, len(selected.items))
             if enrichment.status == "failure":
                 raise RuntimeError(
                     f"Enrichment failed for all {len(selected.items)} selected items: "
                     + ", ".join(enrichment.failed_ids)
                 )
 
-            await self.publisher.publish(
+            published = await self.publisher.publish(
                 selected.items,
                 total_fetched=report.total_fetched,
                 date=datetime.now(timezone.utc).date().isoformat(),
             )
+            summary.publication(published)
         except Exception as exc:
-            self.console.print(f"[bold red]{self.icons['error']} Error: {exc}[/bold red]")
+            summary.finish(error=exc)
             await self.publisher.notify_failure(exc)
             raise
 
-        self.console.print(f"[bold green]{self.icons['success']} Horizon completed successfully![/bold green]")
-        self._print_token_usage()
+        summary.finish()
 
     def _print_selection(self, items: List[ContentItem]) -> None:
         counts = Counter(f"{item.source_type.value}/{sub_source_label(item)}" for item in items)
         for source, count in sorted(counts.items()):
             self.console.print(f"      {self.icons['detail']} {source}: {count}")
         self.console.print("")
-
-    def _print_token_usage(self) -> None:
-        usage = get_usage_snapshot()
-        if not usage.total_tokens:
-            return
-        self.console.print(
-            f"\n{self.icons['tokens']} Token usage this run: {usage.total_tokens} tokens "
-            f"(input: {usage.total_input_tokens}, output: {usage.total_output_tokens})"
-        )
-        for provider, counts in sorted(usage.per_provider.items()):
-            self.console.print(
-                f"   {self.icons['detail']} {provider}: {counts.total} tokens "
-                f"(in: {counts.input_tokens}, out: {counts.output_tokens})"
-            )
 
     def _determine_time_window(self, force_hours: Optional[int] = None) -> datetime:
         hours = force_hours if force_hours is not None else self.config.collection.time_window_hours
