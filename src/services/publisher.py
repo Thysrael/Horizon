@@ -60,7 +60,7 @@ class DigestPublisher:
             if self.email:
                 self.console.print(f"{self.icons['email']} Sending {lang.upper()} email summary...")
                 subject = f"Horizon Summary ({lang.upper()}) - {date}"
-                self.email.send_daily_summary(summary, subject, self.storage.load_subscribers())
+                self.email.send_daily_summary(summary, subject, self.storage.load_subscribers(), language=lang)
             if self.webhook:
                 await self.webhook.send_daily_summary(
                     summary=summary,

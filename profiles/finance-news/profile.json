@@ -3,7 +3,8 @@
   "name": "Financial News",
   "display_names": {
     "zh": "财经新闻",
-    "ru": "Финансовые новости"
+    "ru": "Финансовые новости",
+    "ar": "الأخبار المالية"
   },
   "match": "match.md",
   "analysis": "analysis.md",

@@ -128,6 +128,31 @@ def test_open_smtp_closes_connection_when_starttls_fails(monkeypatch):
     assert FakeSMTP.instances[0].closed is True
 
 
+@pytest.mark.parametrize("language,rtl", [
+    ("ar", True), ("ar-SA", True), ("fa", True), ("he", True), ("ur", True), ("en", False), ("zh", False),
+])
+def test_send_daily_summary_lays_out_right_to_left_languages(monkeypatch, language, rtl):
+    from bs4 import BeautifulSoup
+
+    monkeypatch.setenv("EMAIL_PASSWORD", "secret")
+    monkeypatch.setattr("src.services.email.smtplib.SMTP_SSL", FakeSMTP)
+    FakeSMTP.instances = []
+
+    EmailManager(_email_config()).send_daily_summary(
+        "# عنوان\n\nنص", "Daily", ["user@example.com"], language=language
+    )
+
+    part = FakeSMTP.instances[0].messages[0].get_payload()[1]
+    soup = BeautifulSoup(part.get_payload(decode=True).decode(), "html.parser")
+    wrapper = soup.select_one('div[dir="rtl"]')
+    assert (wrapper is not None) is rtl
+    if rtl:
+        assert wrapper["class"] == ["rtl"] and wrapper["lang"] == language
+        assert wrapper.h1.get_text() == "عنوان"
+        assert wrapper.select_one(".footer") is None
+    assert soup.select_one(".footer") is not None
+
+
 def test_send_daily_summary_escapes_raw_html(monkeypatch):
     monkeypatch.setenv("EMAIL_PASSWORD", "secret")
     monkeypatch.setattr("src.services.email.smtplib.SMTP_SSL", FakeSMTP)

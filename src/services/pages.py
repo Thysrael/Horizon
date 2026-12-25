@@ -1,8 +1,10 @@
 """Write a daily digest as a Jekyll post for GitHub Pages."""
 
+import html
 import re
 from pathlib import Path
 
+from ..ai.localization import is_rtl
 from ..storage.manager import safe_output_path
 
 
@@ -18,6 +20,15 @@ def _escape_jekyll_liquid(content: str) -> str:
         content,
     )
     return "{% raw %}\n" + escaped + "\n{% endraw %}\n"
+
+
+def _pages_post_body(content: str, language: str) -> str:
+    """The body of a GitHub Pages post, laid out right to left when the language needs it."""
+    body = _escape_jekyll_liquid(content)
+    if not is_rtl(language):
+        return body
+    # markdown="1" makes kramdown keep parsing Markdown inside the block.
+    return f'<div dir="rtl" lang="{html.escape(language)}" markdown="1">\n\n{body}\n</div>\n'
 
 
 def save_pages_post(summary: str, date: str, lang: str) -> Path:
@@ -37,5 +48,5 @@ def save_pages_post(summary: str, date: str, lang: str) -> Path:
     heading, newline, body = summary.partition("\n")
     if newline and heading.startswith("# "):
         summary = body.strip()
-    path.write_text(front_matter + _escape_jekyll_liquid(summary), encoding="utf-8")
+    path.write_text(front_matter + _pages_post_body(summary, lang), encoding="utf-8")
     return path

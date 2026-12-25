@@ -199,7 +199,9 @@ def test_email_delivery_does_not_require_imap(tmp_path, monkeypatch, enabled, im
     assert check.called == (enabled and imap_enabled)
     if enabled:
         summary = (storage.summaries_dir / "horizon-2026-04-01-en.md").read_text(encoding="utf-8")
-        send.assert_called_once_with(summary, "Horizon Summary (EN) - 2026-04-01", ["reader@example.com"])
+        send.assert_called_once_with(
+            summary, "Horizon Summary (EN) - 2026-04-01", ["reader@example.com"], language="en"
+        )
     else:
         send.assert_not_called()
 
