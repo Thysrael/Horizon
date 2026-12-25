@@ -6,10 +6,12 @@ from dataclasses import dataclass
 from datetime import timezone
 import logging
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 from ddgs import DDGS
 
+from ..common.links import http_link
 from ..models import ContentItem
 from .history import HistorySearchTool
 
@@ -22,6 +24,23 @@ class ToolResult:
     block_id: str
     tool: str
     results: list[dict[str, str]]
+
+
+def _search_links(query: str, timeout: float) -> list[dict[str, str]]:
+    """Up to three results the summarizer can link.
+
+    Some ``ddgs`` backends (brave) answer with relative ``/go/v1/...`` redirects, so ask for
+    more. Backends are picked at random, so one retry usually reaches another. The retry gets
+    only the time left: a search thread abandoned at the deadline still delays the run's end.
+    """
+    deadline, left = monotonic() + timeout, timeout
+    for _ in range(2):
+        found = DDGS(timeout=max(1, int(left))).text(query, max_results=10) or []
+        linked = [{**r, "href": link} for r in found if (link := http_link(r.get("href", "")))]
+        left = deadline - monotonic()
+        if linked or not found or left <= 0:
+            return linked[:3]
+    return []
 
 
 class WebSearchTool:
@@ -43,11 +62,7 @@ class WebSearchTool:
             timeout_sec = self.default_timeout_sec
         try:
             raw = await asyncio.wait_for(
-                asyncio.to_thread(
-                    DDGS(timeout=max(1, int(timeout_sec))).text,
-                    query.strip(),
-                    max_results=3,
-                ),
+                asyncio.to_thread(_search_links, query.strip(), timeout_sec),
                 timeout=timeout_sec,
             )
         except asyncio.TimeoutError:
@@ -59,11 +74,10 @@ class WebSearchTool:
         return [
             {
                 "title": str(result.get("title", "")),
-                "url": str(result.get("href", "")),
+                "url": result["href"],
                 "text": str(result.get("body", "")),
             }
-            for result in (raw or [])
-            if result.get("href")
+            for result in raw
         ]
 
 
