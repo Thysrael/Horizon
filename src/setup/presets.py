@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Tuple
 
 import httpx
 
-from .tag_aliases import get_tag_aliases
+from .tag_aliases import get_tag_aliases, resolve_tag_alias
 
 
 API_BASE_URL = os.environ.get(
@@ -220,7 +220,10 @@ def _tag_matches_input(tag: str, tokens: set, input_lower: str) -> bool:
     """Check if a tag (or any of its aliases) matches the user input."""
     if _matches_input_term(tag, tokens, input_lower):
         return True
-    for alias in get_tag_aliases(tag):
+    canonical = resolve_tag_alias(tag)
+    if canonical != tag.lower() and _matches_input_term(canonical, tokens, input_lower):
+        return True
+    for alias in get_tag_aliases(canonical):
         if _matches_input_term(alias, tokens, input_lower):
             return True
     return False
