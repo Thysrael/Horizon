@@ -222,6 +222,47 @@ def test_save_config_keeps_env_var_references(tmp_path, monkeypatch):
     assert storage.load_config().ai.base_url == "https://other.example.com"
 
 
+def test_save_config_keeps_env_var_reference_of_a_renamed_source(tmp_path, monkeypatch):
+    monkeypatch.setenv("LWN_KEY", "s3cret")
+    url = "https://lwn.net/full_text?key=${LWN_KEY}"
+    raw = {
+        "ai": {"provider": "openai", "model": "gpt-5", "api_key_env": "OPENAI_API_KEY"},
+        "sources": {"rss": [{"name": "Other", "url": "https://other.example.com"}, {"name": "LWN", "url": url}]},
+    }
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    storage = StorageManager(data_dir=str(tmp_path))
+
+    config = storage.load_config()
+    config.sources.rss[1].name = "LWN.net"
+    storage.save_config(config)
+
+    rss = json.loads(path.read_text(encoding="utf-8"))["sources"]["rss"]
+    assert [(s["name"], s["url"]) for s in rss] == [
+        ("Other", "https://other.example.com/"),
+        ("LWN.net", url),
+    ]
+
+
+@pytest.mark.parametrize("content", ["{ not json", '{"ai": {}}', b"\xff\xfe"])
+def test_save_config_does_not_replace_a_config_it_cannot_read(tmp_path, content):
+    path = tmp_path / "config.json"
+    content = content if isinstance(content, bytes) else content.encode()
+    path.write_bytes(content)
+    backup = tmp_path / "config.json.bak"
+    backup.write_text("last good config", encoding="utf-8")
+    storage = StorageManager(data_dir=str(tmp_path))
+    config = Config.model_validate(
+        {"ai": {"provider": "openai", "model": "gpt-5", "api_key_env": "OPENAI_API_KEY"}, "sources": {}}
+    )
+
+    with pytest.raises(ValueError):
+        storage.save_config(config)
+
+    assert path.read_bytes() == content
+    assert backup.read_text(encoding="utf-8") == "last good config"
+
+
 def test_save_daily_summary_defensively_rejects_path_escape(tmp_path):
     storage = StorageManager(data_dir=str(tmp_path / "data"))
     with pytest.raises(ValueError, match="escapes intended root"):

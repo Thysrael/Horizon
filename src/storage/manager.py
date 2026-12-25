@@ -57,19 +57,26 @@ def _expand_env_vars(value: Any) -> Any:
 def _restore_env_refs(new: Any, loaded: Any, raw: Any) -> Any:
     """Put the file's ``${VAR}`` references back where the value did not change.
 
-    ``loaded`` is what the file's ``raw`` values expanded to. List items are
-    matched by value, because merging adds items around the existing ones.
+    ``loaded`` is what the file's ``raw`` values expanded to.
     """
     if isinstance(new, dict) and isinstance(loaded, dict) and isinstance(raw, dict):
         return {k: _restore_env_refs(v, loaded.get(k), raw.get(k)) for k, v in new.items()}
     if isinstance(new, list) and isinstance(loaded, list) and isinstance(raw, list):
-        return [
-            next((_restore_env_refs(v, o, r) for o, r in zip(loaded, raw) if o == v), v)
-            for v in new
-        ]
+        return [_restore_list_item(v, loaded, raw) for v in new]
     if new == loaded and isinstance(raw, str) and _ENV_VAR_PATTERN.search(raw):
         return raw
     return new
+
+
+def _restore_list_item(item: Any, loaded: list, raw: list) -> Any:
+    """Restore references in a list item, which may have moved or been edited."""
+    for old, old_raw in zip(loaded, raw):
+        if old == item:
+            return _restore_env_refs(item, old, old_raw)
+    # An edited item equals no old one, so compare its fields with each of them.
+    for old, old_raw in zip(loaded, raw):
+        item = _restore_env_refs(item, old, old_raw)
+    return item
 
 
 class ConfigError(ValueError):
@@ -129,19 +136,21 @@ class StorageManager:
 
         Returns:
             Path to the saved config file.
+
+        Raises:
+            ConfigError: If the existing file is not a valid config. It is left
+                as it is, because its references could not be kept.
         """
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
 
+        data = config.model_dump(mode="json")
+        if self.config_path.exists():
+            loaded = self.load_config().model_dump(mode="json")
+            raw = json.loads(self.config_path.read_text(encoding="utf-8"))
+            data = _restore_env_refs(data, loaded, raw)
+
         if backup and self.config_path.exists():
             shutil.copy2(self.config_path, self.config_path.with_suffix(".json.bak"))
-
-        data = config.model_dump(mode="json")
-        try:
-            raw = json.loads(self.config_path.read_text(encoding="utf-8"))
-            loaded = Config.model_validate(_expand_env_vars(raw)).model_dump(mode="json")
-            data = _restore_env_refs(data, loaded, raw)
-        except (OSError, ValueError):
-            pass  # no file yet, or not a valid config: no references to keep
 
         content = json.dumps(data, indent=2, ensure_ascii=False)
         _atomic_write_text(self.config_path, f"{content}\n")
