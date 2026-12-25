@@ -1,47 +1,30 @@
 """Main orchestrator coordinating the entire workflow."""
 
-from collections import Counter, defaultdict
-from dataclasses import dataclass
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import List, Optional
 
-import httpx
 from rich.console import Console
 
 from .cli.icons import get_icons
-from .models import Config, ContentItem, SourceType
+from .models import Config, ContentItem
 from .storage.manager import StorageManager
 from .services.publisher import DigestPublisher
 from .scrapers.collector import SourceCollector, sub_source_label
-from .scrapers.twitter import TwitterScraper
 from .ai.client import AIClient, create_ai_client
-from .ai.errors import AIProviderUnavailableError
 from .ai.analyzer import ContentAnalyzer
 from .ai.enricher import ContentEnricher, EnrichmentBatchResult
 from .ai.tokens import get_usage_snapshot
 from .processing import ProfileRegistry, deduplication, filtering
 from .processing.filtering import BalancedDigestResult
+from .processing.selection import DigestSelector, FilteringPipelineResult
 from .processing.tools import ToolRegistry
-
-
-@dataclass
-class FilteringPipelineResult:
-    """Items and statistics from score, topic, and digest filtering."""
-
-    items: List[ContentItem]
-    threshold_count: int
-    topic_dedup_count: int
-    topic_dedup_removed: int
-    balanced_digest: BalancedDigestResult
-    eligible_count: Optional[int] = None
 
 
 class HorizonOrchestrator:
     """Orchestrates the complete workflow for content aggregation and analysis."""
-
-    icons = get_icons()
 
     def __init__(
         self,
@@ -84,6 +67,7 @@ class HorizonOrchestrator:
             )
         self.profiles.validate_digest_references(config.digest)
         self.collector = SourceCollector(config, self.console, self.icons)
+        self.selector = DigestSelector(config, self.console, self.icons, get_analyzer=lambda: self.analyzer)
         self.publisher = DigestPublisher(config, storage, self.profiles, self.console, self.icons)
 
     @cached_property
@@ -205,62 +189,8 @@ class HorizonOrchestrator:
         *,
         log: bool = True,
     ) -> List[ContentItem]:
-        """Merge items covering the same topic using AI semantic deduplication.
-
-        This is a stable stage helper for integrations such as MCP.
-
-        Sends all item titles, tags, and summaries to AI in a single call.
-        The highest-scored item of each duplicate group is kept as the primary.
-        Source text and community comments from duplicate items are merged into
-        the primary's source text and comments respectively.
-
-        Falls back to returning items unchanged if the AI call fails.
-        """
-        if len(items) <= 1:
-            return items
-
-        from .ai.prompting.deduplication import TOPIC_DEDUP_SYSTEM, TOPIC_DEDUP_USER
-        from .ai.utils import parse_json_response
-
-        items_text = deduplication.format_topic_items(items)
-
-        try:
-            ai_client = self.ai_client
-            response = await ai_client.complete(
-                system=TOPIC_DEDUP_SYSTEM,
-                user=TOPIC_DEDUP_USER.format(items=items_text),
-            )
-            result = parse_json_response(response)
-            if result is None:
-                if log:
-                    self.console.print("[yellow]  dedup: could not parse AI response, skipping[/yellow]")
-                return items
-
-            duplicate_groups = result.get("duplicates", [])
-        except AIProviderUnavailableError:
-            raise
-        except Exception as e:
-            if log:
-                self.console.print(f"[yellow]  dedup: AI call failed ({e}), skipping[/yellow]")
-            return items
-
-        if not duplicate_groups:
-            return items
-        return deduplication.merge_topic_groups(
-            items,
-            duplicate_groups,
-            log=self.console.print if log else None,
-        )
-
-    def _eligible_items(
-        self, items: List[ContentItem], threshold: Optional[float]
-    ) -> List[ContentItem]:
-        """Apply the same filters and ranking before and after re-analysis."""
-        return sorted(
-            (item for item in items if self.passes_profile_filter(item, threshold)),
-            key=filtering.score_of,
-            reverse=True,
-        )
+        """Merge one profile's topic duplicates into their highest-scored items."""
+        return await self.selector.merge_topic_duplicates(items, log=log)
 
     async def filter_items(
         self,
@@ -271,54 +201,10 @@ class HorizonOrchestrator:
         apply_balance: bool = True,
         log: bool = True,
     ) -> FilteringPipelineResult:
-        """Apply score thresholding, optional topic dedup, and digest balancing."""
-        threshold_items = self._eligible_items(items, threshold)
-
-        if log:
-            self.console.print(
-                f"{self.icons['filter']} Selected {len(threshold_items)} items "
-                "with profile filters\n"
-            )
-
-        deduped_items = threshold_items
-        if topic_dedup and deduped_items:
-            profile_groups: Dict[str, List[ContentItem]] = defaultdict(list)
-            for item in deduped_items:
-                profile_id = (
-                    item.processing.classification.profile
-                    if item.processing
-                    else self.profiles.default_profile
-                )
-                profile_groups[profile_id].append(item)
-            deduped_items = []
-            for profile_id, profile_items in profile_groups.items():
-                settings = self.config.processing.profile_settings.get(profile_id)
-                if settings is None or settings.topic_dedup:
-                    deduped_items.extend(
-                        await self.merge_topic_duplicates(profile_items, log=log)
-                    )
-                else:
-                    deduped_items.extend(profile_items)
-            deduped_items.sort(key=filtering.score_of, reverse=True)
-        topic_dedup_removed = len(threshold_items) - len(deduped_items)
-
-        if log and topic_dedup_removed:
-            self.console.print(
-                f"{self.icons['cleanup']} Removed {topic_dedup_removed} topic duplicates "
-                f"→ {len(deduped_items)} unique items\n"
-            )
-
-        balanced_digest = (
-            self.apply_balanced_digest(deduped_items, log=log)
-            if apply_balance
-            else BalancedDigestResult(items=deduped_items)
-        )
-        return FilteringPipelineResult(
-            items=balanced_digest.items,
-            threshold_count=len(threshold_items),
-            topic_dedup_count=len(deduped_items),
-            topic_dedup_removed=topic_dedup_removed,
-            balanced_digest=balanced_digest,
+        """Filter existing scores without fetching discussions or re-analyzing."""
+        return await self.selector.select(
+            items, threshold=threshold, topic_dedup=topic_dedup,
+            expand_discussions=False, apply_balance=apply_balance, log=log,
         )
 
     async def select_digest_items(
@@ -329,27 +215,9 @@ class HorizonOrchestrator:
         topic_dedup: bool = True,
         log: bool = True,
     ) -> FilteringPipelineResult:
-        """Select final digest items using the same stages for every entry point."""
-        initial = await self.filter_items(
-            items,
-            threshold=threshold,
-            topic_dedup=topic_dedup,
-            apply_balance=False,
-            log=log,
-        )
-        candidates = initial.items
-        await self._expand_twitter_discussion(candidates)
-
-        # Targeted re-analysis can lower a score, so reapply profile filters.
-        eligible = self._eligible_items(candidates, threshold)
-        balanced = self.apply_balanced_digest(eligible, log=log)
-        return FilteringPipelineResult(
-            items=balanced.items,
-            threshold_count=initial.threshold_count,
-            topic_dedup_count=initial.topic_dedup_count,
-            topic_dedup_removed=initial.topic_dedup_removed,
-            balanced_digest=balanced,
-            eligible_count=len(eligible),
+        """Run the full selection stage shared by the CLI and MCP."""
+        return await self.selector.select(
+            items, threshold=threshold, topic_dedup=topic_dedup, log=log,
         )
 
     def passes_profile_filter(
@@ -357,17 +225,7 @@ class HorizonOrchestrator:
         item: ContentItem,
         threshold: Optional[float] = None,
     ) -> bool:
-        if not item.processing or not item.processing.analysis:
-            return False
-        profile_id = item.processing.classification.profile
-        settings = self.config.processing.profile_settings.get(profile_id)
-        effective_threshold = threshold
-        if effective_threshold is None and settings is not None:
-            effective_threshold = settings.threshold
-        if effective_threshold is None:
-            return True
-        score = item.processing.analysis.score
-        return score is not None and score >= effective_threshold
+        return self.selector.passes_profile_filter(item, threshold)
 
     def apply_balanced_digest(
         self,
@@ -375,110 +233,8 @@ class HorizonOrchestrator:
         *,
         log: bool = True,
     ) -> BalancedDigestResult:
-        """Apply configured category quotas and the final item cap.
-
-        Categories are read from ``item.metadata["category"]``, or from the
-        resolved ``item.processing.classification.profile`` when
-        ``digest.group_by`` is ``"profile"``. If a category appears in more than
-        one configured group, the first group in config order wins.
-        """
-        digest = self.config.digest
-        result = filtering.apply_balanced_digest(
-            items,
-            digest,
-            warn=self.console.print if log and digest.category_groups else None,
-        )
-        if log and result.enabled:
-            default_group = digest.default_group
-            final_counts = result.group_counts
-            self.console.print(
-                f"{self.icons['balance']} Balanced digest selected "
-                f"{len(result.items)}/{len(items)} items"
-            )
-            for group_key, group in digest.category_groups.items():
-                label = group.name or group_key
-                self.console.print(
-                    f"      {self.icons['detail']} {label}: "
-                    f"{final_counts.get(group_key, 0)}/{group.limit}"
-                )
-            if default_group not in digest.category_groups and (
-                final_counts.get(default_group, 0)
-                or digest.default_group_limit is not None
-            ):
-                limit_label = (
-                    str(digest.default_group_limit)
-                    if digest.default_group_limit is not None
-                    else "unlimited"
-                )
-                self.console.print(
-                    f"      {self.icons['detail']} {default_group}: "
-                    f"{final_counts.get(default_group, 0)}/{limit_label}"
-                )
-            self.console.print("")
-
-        return result
-
-    async def _expand_twitter_discussion(self, items: List[ContentItem]) -> None:
-        """Second-stage: fetch reply text for important Twitter items and re-analyze.
-
-        Only runs when sources.twitter.fetch_reply_text is True.
-        Bounded by max_tweets_to_expand to control cost.
-        """
-        tw_cfg = self.config.sources.twitter
-        if not tw_cfg or not tw_cfg.enabled or not tw_cfg.fetch_reply_text:
-            return
-
-        twitter_items = [
-            item for item in items
-            if item.source_type == SourceType.TWITTER
-        ][:tw_cfg.max_tweets_to_expand]
-
-        if not twitter_items:
-            return
-
-        self.console.print(
-            f"{self.icons['discussion']} Fetching reply text for "
-            f"{len(twitter_items)} Twitter items..."
-        )
-
-        if tw_cfg.mode == "playwright":
-            self.console.print(
-                "   [yellow]Reply expansion not yet supported in Playwright mode.[/yellow]"
-            )
-            return
-
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            scraper = TwitterScraper(tw_cfg, client)
-            expanded = []
-            for item in twitter_items:
-                try:
-                    replies = await scraper.fetch_replies_for_item(item)
-                    before_count = len(item.comments)
-                    if TwitterScraper.append_discussion_content(item, replies):
-                        added_count = len(item.comments) - before_count
-                        expanded.append(item)
-                        self.console.print(
-                            f"   {self.icons['discussion']} {added_count} replies "
-                            f"added to: {item.title[:60]}"
-                        )
-                except Exception as exc:
-                    self.console.print(
-                        f"   [yellow]{self.icons['warning']} Reply fetch failed for "
-                        f"{item.id}: {exc}[/yellow]"
-                    )
-
-        if not expanded:
-            return
-
-        self.console.print(
-            f"   Re-analyzing {len(expanded)} Twitter items with reply context...\n"
-        )
-        previous = [item.processing.analysis for item in expanded]
-        await self.analyzer.analyze_batch(expanded)
-        # A failed re-analysis leaves no score; keep the one the item already had.
-        for item, analysis in zip(expanded, previous):
-            if item.processing.analysis.score is None:
-                item.processing.analysis = analysis
+        """Apply category or profile quotas and the final item cap."""
+        return self.selector.balance(items, log=log)
 
     async def enrich_items(self, items: List[ContentItem]) -> EnrichmentBatchResult:
         """Enrich items with background knowledge (2nd AI pass).

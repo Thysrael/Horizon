@@ -10,22 +10,30 @@ from unittest.mock import AsyncMock
 import pytest
 
 from src.models import (
+    AIConfig,
     ClassificationResult,
+    Comment,
+    Config,
     ContentAnalysis,
     ContentItem,
     DigestConfig,
     ProcessingConfig,
     ProcessingResult,
     ProfileSettingsConfig,
+    SourcesConfig,
     SourceType,
+    TwitterConfig,
 )
 from src.ai.summarizer import DailySummarizer
 from src.ai.enricher import EnrichmentBatchResult
 from src.mcp.server import hz_get_metrics
 from src.mcp.errors import HorizonMcpError
 from src.mcp.service import HorizonPipelineService
-from src.orchestrator import BalancedDigestResult, HorizonOrchestrator
+from src.orchestrator import HorizonOrchestrator
+from src.processing.filtering import BalancedDigestResult
+from src.processing.selection import FilteringPipelineResult
 from src.scrapers.collector import FetchReport, SourceFetchOutcome
+from src.scrapers.twitter import TwitterScraper
 from src.services.webhook import WebhookDeliveryResult, WebhookDeliveryStatus
 from src.processing import ProfileRegistry
 
@@ -306,13 +314,11 @@ def test_filter_items_uses_public_filtering_pipeline_api(tmp_path: Path, monkeyp
         async def select_digest_items(self, items, **kwargs):  # type: ignore[no-untyped-def]
             assert kwargs == {"threshold": None, "topic_dedup": True, "log": False}
             kept = items[:1]
-            return SimpleNamespace(
-                items=kept,
-                    threshold_count=2,
-                    topic_dedup_count=1,
-                    topic_dedup_removed=1,
-                    eligible_count=None,
-                    balanced_digest=BalancedDigestResult(items=kept),
+            return FilteringPipelineResult(
+                threshold_count=2,
+                topic_dedup_count=1,
+                eligible_count=1,
+                balanced_digest=BalancedDigestResult(items=kept),
             )
 
     monkeypatch.setattr(
@@ -353,13 +359,11 @@ def test_filter_items_applies_balanced_digest(tmp_path: Path, monkeypatch) -> No
         async def select_digest_items(self, items, **kwargs):  # type: ignore[no-untyped-def]
             assert kwargs == {"threshold": None, "topic_dedup": False, "log": False}
             kept = items[:1]
-            return SimpleNamespace(
-                items=kept,
-                    threshold_count=2,
-                    topic_dedup_count=2,
-                    topic_dedup_removed=0,
-                    eligible_count=None,
-                    balanced_digest=BalancedDigestResult(
+            return FilteringPipelineResult(
+                threshold_count=2,
+                topic_dedup_count=2,
+                eligible_count=2,
+                balanced_digest=BalancedDigestResult(
                     items=kept,
                     enabled=True,
                     group_counts={"other": 1},
@@ -385,16 +389,15 @@ def test_filter_items_matches_native_filtering_pipeline(tmp_path: Path, monkeypa
     service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
     monkeypatch.setattr(service, "_profiles", lambda ctx: PROFILES)
     service.run_store.create_run("run-parity")
-    filtering = DigestConfig(max_items=1)
-    config = SimpleNamespace(
-        ai=SimpleNamespace(provider="openai"),
-        digest=filtering,
+    config = Config(
+        ai=AIConfig(provider="openai", model="test", api_key_env="TEST_API_KEY"),
+        digest=DigestConfig(max_items=1),
         processing=ProcessingConfig(
             profile_settings={
                 "tech-news": ProfileSettingsConfig(threshold=7.0)
             }
         ),
-        sources=SimpleNamespace(twitter=None),
+        sources=SourcesConfig(),
     )
     items = [
         make_item("mid", score=8.0),
@@ -403,21 +406,13 @@ def test_filter_items_matches_native_filtering_pipeline(tmp_path: Path, monkeypa
         make_item("second", score=9.0),
     ]
 
-    def make_filtering_orchestrator() -> HorizonOrchestrator:
-        orchestrator = HorizonOrchestrator.__new__(HorizonOrchestrator)
-        orchestrator.config = config
-        orchestrator.profiles = PROFILES
-
-        async def merge_topic_duplicates(input_items, *, log=True):  # type: ignore[no-untyped-def]
-            assert log is False
-            return input_items[::2]
-
-        orchestrator.merge_topic_duplicates = merge_topic_duplicates  # type: ignore[method-assign]
-        return orchestrator
-
+    client = AsyncMock()
+    client.complete.return_value = '{"duplicates": [[0, 1]]}'
+    monkeypatch.setattr("src.orchestrator.create_ai_client", lambda config: client)
+    orchestrator = HorizonOrchestrator(config, SimpleNamespace(), profiles=PROFILES)
     native_result = asyncio.run(
-        make_filtering_orchestrator().select_digest_items(
-            items, topic_dedup=True, log=False
+        orchestrator.select_digest_items(
+            [item.model_copy(deep=True) for item in items], topic_dedup=True, log=False
         )
     )
     monkeypatch.setattr(
@@ -432,10 +427,6 @@ def test_filter_items_matches_native_filtering_pipeline(tmp_path: Path, monkeypa
         ),
     )
     monkeypatch.setattr("src.mcp.service.make_storage", lambda config_path: object())
-    monkeypatch.setattr(
-        "src.mcp.service.HorizonOrchestrator",
-        lambda loaded_config, storage, console, profiles: make_filtering_orchestrator(),
-    )
 
     mcp_result = asyncio.run(service.filter_items(run_id="run-parity"))
 
@@ -453,6 +444,35 @@ def test_filter_items_matches_native_filtering_pipeline(tmp_path: Path, monkeypa
     assert [
         item["id"] for item in service.run_store.load_items("run-parity", "filtered")
     ] == [item.id for item in native_result.items]
+
+
+def test_filter_items_counts_reanalysis_before_quotas(tmp_path, monkeypatch) -> None:
+    service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
+    run_id = service.run_store.create_run("run-reanalysis")
+    config = Config(
+        ai=AIConfig(provider="openai", model="test", api_key_env="TEST_API_KEY"),
+        sources=SourcesConfig(twitter=TwitterConfig(fetch_reply_text=True)),
+        digest=DigestConfig(max_items=1),
+        processing=ProcessingConfig(profile_settings={"tech-news": ProfileSettingsConfig(threshold=7)}),
+    )
+    tweet = make_item("tweet", score=10)
+    tweet.source_type = SourceType.TWITTER
+    items = [tweet, make_item("kept", score=9), make_item("over-quota", score=8)]
+    orchestrator = HorizonOrchestrator(config, SimpleNamespace(), profiles=PROFILES)
+    orchestrator.ai_client = AsyncMock()
+    orchestrator.ai_client.complete.return_value = '{"score": 7.5, "reason": "reply", "summary": "updated"}'
+    monkeypatch.setattr(TwitterScraper, "fetch_replies_for_item", AsyncMock(return_value=[Comment(text="reply")]))
+    monkeypatch.setattr(service, "_load_stage_items", lambda **kwargs: (items, config))
+    monkeypatch.setattr(service, "_orchestrator", lambda ctx: orchestrator)
+
+    result = asyncio.run(service.filter_items(run_id=run_id, threshold=8, topic_dedup=False))
+
+    orchestrator.ai_client.complete.assert_awaited_once()
+    assert tweet.processing.analysis.score == 7.5
+    assert result["removed_by_topic_dedup"] == 0
+    assert result["removed_after_reanalysis"] == result["meta"]["reanalysis_filtered_count"] == 1
+    assert result["removed_by_balanced_digest"] == result["meta"]["balanced_digest_removed"] == 1
+    assert [item["id"] for item in service.run_store.load_items(run_id, "filtered")] == ["kept"]
 
 
 def test_generate_summary_persists_informative_empty_summary(

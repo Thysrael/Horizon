@@ -2,6 +2,7 @@ import asyncio
 import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from rich.console import Console
 import pytest
@@ -11,6 +12,7 @@ from src.ai.errors import AIProviderUnavailableError
 from src.models import (
     ClassificationResult,
     Comment,
+    Config,
     ContentAnalysis,
     ContentItem,
     ProcessingResult,
@@ -55,13 +57,17 @@ class FakeClient:
         return json.dumps(self.response)
 
 
+def make_orchestrator() -> HorizonOrchestrator:
+    config = Config.model_validate({
+        "ai": {"provider": "openai", "model": "test", "api_key_env": "TEST_API_KEY"},
+        "sources": {},
+    })
+    return HorizonOrchestrator(config, SimpleNamespace(), console=Console(record=True))
+
+
 def run_dedup(monkeypatch, items, response):  # type: ignore[no-untyped-def]
-    client = FakeClient(response)
-    monkeypatch.setattr(orchestrator_module, "create_ai_client", lambda config: client)
-    orchestrator = HorizonOrchestrator.__new__(HorizonOrchestrator)
-    orchestrator.config = SimpleNamespace(ai=None)
-    orchestrator.console = Console(record=True)
-    return asyncio.run(orchestrator.merge_topic_duplicates(items, log=False))
+    monkeypatch.setattr(orchestrator_module, "create_ai_client", lambda config: FakeClient(response))
+    return asyncio.run(make_orchestrator().merge_topic_duplicates(items, log=False))
 
 
 def test_primary_is_highest_score_regardless_of_model_order(monkeypatch) -> None:
@@ -278,12 +284,24 @@ def test_merging_the_same_duplicate_again_is_idempotent() -> None:
     assert primary.comments == [duplicate_comment]
 
 
+@pytest.mark.parametrize("response", [RuntimeError("timeout"), "invalid response"])
+def test_recoverable_dedup_failure_preserves_candidates(response) -> None:
+    orchestrator = make_orchestrator()
+    orchestrator.ai_client = AsyncMock()
+    orchestrator.ai_client.complete.side_effect = [response]
+    items = [make_item("one", 9), make_item("two", 8)]
+
+    result = asyncio.run(orchestrator.select_digest_items(items, log=False))
+
+    assert result.items == items
+    assert result.topic_dedup_removed == 0
+
+
 def test_account_failure_stops_dedup_instead_of_continuing_pipeline(monkeypatch):
     async def complete(**kwargs):
         raise AIProviderUnavailableError("ChatGPT plan usage limit reached")
 
     monkeypatch.setattr(orchestrator_module, "create_ai_client", lambda _: SimpleNamespace(complete=complete))
-    orchestrator = HorizonOrchestrator.__new__(HorizonOrchestrator)
-    orchestrator.config = SimpleNamespace(ai=None)
+    orchestrator = make_orchestrator()
     with pytest.raises(AIProviderUnavailableError):
         asyncio.run(orchestrator.merge_topic_duplicates([make_item("one", 9), make_item("two", 8)], log=False))

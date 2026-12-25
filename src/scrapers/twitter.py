@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from html import unescape
 from typing import List, Optional
@@ -20,6 +21,49 @@ logger = logging.getLogger(__name__)
 _APIFY_BASE = "https://api.apify.com/v2"
 _POLL_INTERVAL = 3.0
 _MAX_WAIT = 180
+
+
+async def expand_twitter_discussions(
+    items: list[ContentItem],
+    config: TwitterConfig | None,
+    *,
+    icons: dict[str, str],
+    log: Callable[[str], None] | None = None,
+) -> list[ContentItem]:
+    """Fetch replies in rank order and return only tweets with new comments."""
+    if not config or not config.enabled or not config.fetch_reply_text:
+        return []
+
+    tweets = [item for item in items if item.source_type == SourceType.TWITTER]
+    tweets = tweets[:config.max_tweets_to_expand]
+    if not tweets:
+        return []
+
+    if log:
+        log(f"{icons['discussion']} Fetching reply text for {len(tweets)} Twitter items...")
+    if config.mode == "playwright":
+        if log:
+            log("   [yellow]Reply expansion not yet supported in Playwright mode.[/yellow]")
+        return []
+
+    expanded = []
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        scraper = TwitterScraper(config, client)
+        for item in tweets:
+            try:
+                replies = await scraper.fetch_replies_for_item(item)
+                before = len(item.comments)
+                if not scraper.append_discussion_content(item, replies):
+                    continue
+            except Exception as exc:
+                if log:
+                    log(f"   [yellow]{icons['warning']} Reply fetch failed for {item.id}: {exc}[/yellow]")
+                continue
+
+            expanded.append(item)
+            if log:
+                log(f"   {icons['discussion']} {len(item.comments) - before} replies added to: {item.title[:60]}")
+    return expanded
 
 
 class TwitterScraper(BaseScraper):

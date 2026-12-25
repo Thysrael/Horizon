@@ -1,8 +1,7 @@
 import asyncio
 from datetime import datetime, timezone
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from pydantic import ValidationError
@@ -26,8 +25,8 @@ from src.models import (
     TwitterConfig,
 )
 from src.orchestrator import HorizonOrchestrator
-from src.processing import ProfileRegistry
 from src.scrapers.collector import FetchReport, SourceFetchOutcome
+from src.scrapers.twitter import TwitterScraper
 
 
 def make_item(
@@ -58,8 +57,9 @@ def make_item(
 
 
 def make_orchestrator(digest: DigestConfig) -> HorizonOrchestrator:
-    orchestrator = HorizonOrchestrator.__new__(HorizonOrchestrator)
-    orchestrator.config = SimpleNamespace(
+    config = Config(
+        ai=AIConfig(provider="openai", model="test", api_key_env="TEST_API_KEY", languages=[]),
+        sources=SourcesConfig(),
         digest=digest,
         processing=ProcessingConfig(
             profile_settings={
@@ -71,8 +71,7 @@ def make_orchestrator(digest: DigestConfig) -> HorizonOrchestrator:
             }
         ),
     )
-    orchestrator.console = Console(record=True)
-    return orchestrator
+    return HorizonOrchestrator(config, SimpleNamespace(), console=Console(record=True))
 
 
 def test_unconfigured_balanced_digest_preserves_old_behavior() -> None:
@@ -216,25 +215,45 @@ def test_default_group_limit_works_without_category_groups() -> None:
 
 
 def test_filter_items_skips_ai_topic_dedup_for_disabled_profile(monkeypatch) -> None:
-    orchestrator = make_orchestrator(DigestConfig())
-    orchestrator.profiles = ProfileRegistry.load(
-        Path(__file__).resolve().parents[1] / "profiles", "tech-news"
-    )
-    items = [make_item("first", 9.0, "blog"), make_item("second", 8.0, "blog")]
-    for item in items:
-        item.profile = "tech-blog"
-        item.processing.classification.profile = "tech-blog"
-
-    async def unexpected_dedup(input_items, *, log=True):  # type: ignore[no-untyped-def]
-        raise AssertionError("AI topic dedup must be skipped for tech-blog")
-
-    monkeypatch.setattr(orchestrator, "merge_topic_duplicates", unexpected_dedup)
+    factory = Mock()
+    monkeypatch.setattr("src.orchestrator.create_ai_client", factory)
+    orchestrator = make_orchestrator(DigestConfig(max_items=1))
+    items = [
+        make_item("first", 9.0, "blog", profile="tech-blog"),
+        make_item("second", 8.0, "blog", profile="tech-blog"),
+    ]
 
     result = asyncio.run(
         orchestrator.filter_items(items, topic_dedup=True, apply_balance=False, log=False)
     )
 
+    factory.assert_not_called()
     assert [item.id for item in result.items] == ["first", "second"]
+    assert result.eligible_count is None
+    assert not result.balanced_digest.enabled
+
+
+def test_selection_deduplicates_only_within_resolved_profiles() -> None:
+    orchestrator = make_orchestrator(DigestConfig())
+    orchestrator.ai_client = AsyncMock()
+    orchestrator.ai_client.complete.return_value = '{"duplicates": [[0, 1]]}'
+    items = [
+        make_item("tech", 9, None),
+        make_item("finance", 10, None, resolved_profile="finance-news"),
+        make_item("blog", 7.5, None, profile="tech-blog"),
+        make_item("tech-dup", 8, None),
+        make_item("finance-dup", 7, None, resolved_profile="finance-news"),
+        make_item("other-blog", 6, None, profile="tech-blog"),
+        make_item("low", 5, None),
+    ]
+
+    result = asyncio.run(orchestrator.select_digest_items(items, log=False))
+
+    assert [item.id for item in result.items] == ["finance", "tech", "blog", "other-blog"]
+    assert result.threshold_count == 6
+    assert result.topic_dedup_removed == 2
+    assert result.topic_dedup_count == result.eligible_count == 4
+    assert orchestrator.ai_client.complete.await_count == 2
 
 
 def test_runtime_threshold_override_takes_priority() -> None:
@@ -408,20 +427,14 @@ def test_run_applies_balanced_digest_before_enrichment(tmp_path, monkeypatch) ->
     async def analyze_content(input_items):  # type: ignore[no-untyped-def]
         return input_items
 
-    async def merge_topic_duplicates(input_items, *, log=True):  # type: ignore[no-untyped-def]
-        return input_items
-
-    async def expand_twitter_discussion(input_items):  # type: ignore[no-untyped-def]
-        return None
-
     async def enrich_important_items(input_items):  # type: ignore[no-untyped-def]
         enriched_ids.extend(item.id for item in input_items)
         return EnrichmentBatchResult(succeeded_ids=list(enriched_ids))
 
     monkeypatch.setattr(orchestrator.collector, "fetch", AsyncMock(return_value=report))
     monkeypatch.setattr(orchestrator, "analyze_items", analyze_content)
-    monkeypatch.setattr(orchestrator, "merge_topic_duplicates", merge_topic_duplicates)
-    monkeypatch.setattr(orchestrator, "_expand_twitter_discussion", expand_twitter_discussion)
+    orchestrator.ai_client = AsyncMock()
+    orchestrator.ai_client.complete.return_value = '{"duplicates": []}'
     monkeypatch.setattr(orchestrator, "enrich_items", enrich_important_items)
     monkeypatch.chdir(tmp_path)
 
@@ -431,35 +444,21 @@ def test_run_applies_balanced_digest_before_enrichment(tmp_path, monkeypatch) ->
 
 
 def test_run_balances_after_twitter_reanalysis(tmp_path, monkeypatch) -> None:
-    config = Config(
-        ai=AIConfig(
-            provider="openai",
-            model="test",
-            api_key_env="TEST_API_KEY",
-            languages=[],
-        ),
-        sources=SourcesConfig(),
-        digest=DigestConfig(max_items=1),
-    )
-    orchestrator = HorizonOrchestrator(config, SimpleNamespace())
+    orchestrator = make_orchestrator(DigestConfig(max_items=1))
+    orchestrator.config.sources.twitter = TwitterConfig(fetch_reply_text=True)
     items = [make_item("first", 9.0, "ai"), make_item("second", 8.0, "ai")]
+    for item in items:
+        item.source_type = SourceType.TWITTER
     enriched_ids: list[str] = []
 
-    report = FetchReport([SourceFetchOutcome("RSS Feeds", "success", items)])
+    report = FetchReport([SourceFetchOutcome("Twitter", "success", items)])
 
     async def analyze_content(input_items):  # type: ignore[no-untyped-def]
         return input_items
 
-    async def merge_topic_duplicates(input_items, *, log=True):  # type: ignore[no-untyped-def]
-        return input_items
-
-    async def expand_twitter_discussion(input_items):  # type: ignore[no-untyped-def]
+    async def reanalyze(input_items):
         input_items[0].processing.analysis.score = 7.0
         input_items[1].processing.analysis.score = 10.0
-        input_items.sort(
-            key=lambda item: item.processing.analysis.score or 0,
-            reverse=True,
-        )
 
     async def enrich_important_items(input_items):  # type: ignore[no-untyped-def]
         enriched_ids.extend(item.id for item in input_items)
@@ -467,25 +466,23 @@ def test_run_balances_after_twitter_reanalysis(tmp_path, monkeypatch) -> None:
 
     monkeypatch.setattr(orchestrator.collector, "fetch", AsyncMock(return_value=report))
     monkeypatch.setattr(orchestrator, "analyze_items", analyze_content)
-    monkeypatch.setattr(orchestrator, "merge_topic_duplicates", merge_topic_duplicates)
-    monkeypatch.setattr(orchestrator, "_expand_twitter_discussion", expand_twitter_discussion)
+    orchestrator.analyzer = AsyncMock()
+    orchestrator.analyzer.client.complete.return_value = '{"duplicates": []}'
+    orchestrator.analyzer.analyze_batch.side_effect = reanalyze
+    monkeypatch.setattr(TwitterScraper, "fetch_replies_for_item", AsyncMock(return_value=[Comment(text="reply")]))
     monkeypatch.setattr(orchestrator, "enrich_items", enrich_important_items)
     monkeypatch.chdir(tmp_path)
 
     asyncio.run(orchestrator.run())
 
+    orchestrator.analyzer.analyze_batch.assert_awaited_once()
     assert enriched_ids == ["second"]
 
 
 @pytest.mark.parametrize("response", [RuntimeError("timeout"), "not json"])
 def test_failed_twitter_reanalysis_keeps_the_first_analysis(monkeypatch, response) -> None:
     orchestrator = make_orchestrator(DigestConfig())
-    orchestrator.config.sources = SimpleNamespace(
-        twitter=TwitterConfig(fetch_reply_text=True)
-    )
-    orchestrator.config.ai = SimpleNamespace(analysis_concurrency=1, throttle_sec=0.0)
-    orchestrator.icons = HorizonOrchestrator.icons
-    orchestrator.profiles = ProfileRegistry.load(Path("profiles"), "tech-news")
+    orchestrator.config.sources.twitter = TwitterConfig(fetch_reply_text=True)
 
     class FailingClient:
         async def complete(self, **kwargs):  # type: ignore[no-untyped-def]
@@ -497,9 +494,7 @@ def test_failed_twitter_reanalysis_keeps_the_first_analysis(monkeypatch, respons
         return [Comment(text="a reply", author="someone", source_type=SourceType.TWITTER)]
 
     orchestrator.ai_client = FailingClient()
-    monkeypatch.setattr(
-        "src.scrapers.twitter.TwitterScraper.fetch_replies_for_item", fetch_replies
-    )
+    monkeypatch.setattr(TwitterScraper, "fetch_replies_for_item", fetch_replies)
     # Skip the retry back-off.
     monkeypatch.setattr("asyncio.sleep", AsyncMock())
     item = make_item("tweet", 9.0, "ai")

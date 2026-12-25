@@ -442,55 +442,39 @@ class HorizonPipelineService:
         if topic_dedup and len(items) > 1:
             self._bind_chatgpt_account(ctx, run_id)
         orchestrator = self._orchestrator(ctx)
-        filtering_result = await orchestrator.select_digest_items(
+        selection = await orchestrator.select_digest_items(
             items,
             threshold=threshold,
             topic_dedup=topic_dedup,
             log=False,
         )
-        important_items = filtering_result.items
-        balanced_result = filtering_result.balanced_digest
-        balanced_enabled = balanced_result.enabled
-        balanced_group_counts = balanced_result.group_counts
-        eligible_count = (
-            filtering_result.eligible_count
-            if filtering_result.eligible_count is not None
-            else filtering_result.topic_dedup_count
-        )
+        balanced = selection.balanced_digest
 
-        self.run_store.save_items(run_id, "filtered", items_to_dicts(important_items))
+        self.run_store.save_items(run_id, "filtered", items_to_dicts(selection.items))
         meta = self.run_store.update_meta(
             run_id,
             {
-                "filtered_count": len(important_items),
+                "filtered_count": len(selection.items),
                 "filter_threshold_override": threshold,
                 "topic_dedup_enabled": topic_dedup,
-                "topic_dedup_removed": filtering_result.topic_dedup_removed,
-                "reanalysis_filtered_count": (
-                    filtering_result.topic_dedup_count - eligible_count
-                ),
-                "balanced_digest_enabled": balanced_enabled,
-                "balanced_digest_group_counts": balanced_group_counts,
-                "balanced_digest_removed": (
-                    eligible_count - len(important_items)
-                ),
+                "topic_dedup_removed": selection.topic_dedup_removed,
+                "reanalysis_filtered_count": selection.reanalysis_removed,
+                "balanced_digest_enabled": balanced.enabled,
+                "balanced_digest_group_counts": balanced.group_counts,
+                "balanced_digest_removed": selection.balanced_digest_removed,
             },
         )
 
         return {
             "run_id": run_id,
-            "kept": len(important_items),
+            "kept": len(selection.items),
             "threshold_override": threshold,
-            "removed_by_topic_dedup": filtering_result.topic_dedup_removed,
-            "removed_after_reanalysis": (
-                filtering_result.topic_dedup_count - eligible_count
-            ),
-            "removed_by_balanced_digest": (
-                eligible_count - len(important_items)
-            ),
-            "balanced_digest_enabled": balanced_enabled,
-            "group_counts": balanced_group_counts,
-            "source_counts": get_source_counts(important_items),
+            "removed_by_topic_dedup": selection.topic_dedup_removed,
+            "removed_after_reanalysis": selection.reanalysis_removed,
+            "removed_by_balanced_digest": selection.balanced_digest_removed,
+            "balanced_digest_enabled": balanced.enabled,
+            "group_counts": balanced.group_counts,
+            "source_counts": get_source_counts(selection.items),
             "artifact": str((self.run_store.run_dir(run_id) / "filtered_items.json").resolve()),
             "meta": meta,
         }
