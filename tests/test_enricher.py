@@ -51,6 +51,7 @@ def make_item() -> ContentItem:
 
 class FakeTools:
     names = {"web_search", "history_search"}
+    validate_arguments = staticmethod(ToolRegistry().validate_arguments)
 
     async def execute(self, request_id, block_id, tool, arguments, current_item=None):
         assert block_id == "background"
@@ -130,7 +131,7 @@ def test_enrichment_repairs_ambiguous_request_citation_and_deduplicates_results(
         {"title": name, "url": f"https://example.com/{name}", "text": name}
         for name in ("first", "second")
     ])
-    tools = SimpleNamespace(names=FakeTools.names, execute=AsyncMock(return_value=result))
+    tools = SimpleNamespace(names=FakeTools.names, validate_arguments=FakeTools.validate_arguments, execute=AsyncMock(return_value=result))
 
     def artifact(refs):
         return json.dumps({"title": "Release", "blocks": [
@@ -160,7 +161,7 @@ def test_two_tool_blocks_need_only_one_generation_per_language(empty):
         for block in ("background", "impact")
     ]}
     entry = {"title": "Evidence", "url": "https://example.com/context", "text": "External context"}
-    tools = SimpleNamespace(names=FakeTools.names, execute=AsyncMock(side_effect=[
+    tools = SimpleNamespace(names=FakeTools.names, validate_arguments=FakeTools.validate_arguments, execute=AsyncMock(side_effect=[
         ToolResult("tool-1", "background", "web_search", [] if empty else [entry]),
         ToolResult("tool-2", "impact", "web_search", [] if empty else [entry]),
     ]))
@@ -284,6 +285,47 @@ def test_enrichment_repairs_tool_permissions_before_executing(block_id, error):
     tools.execute.assert_awaited_once()
     assert len(results) == 1
     assert results[0].block_id == "background"
+
+
+@pytest.mark.parametrize("tool,arguments,error", [
+    ("history_search", {"query": "Atlas", "days": 730}, "days must be an integer from 1 to 365"),
+    ("history_search", {"query": "Atlas", "days": "90"}, "days must be an integer from 1 to 365"),
+    ("history_search", {"days": 90}, "history_search requires a non-empty query"),
+    ("web_search", {"query": " "}, "web_search requires a non-empty query"),
+], ids=["days-too-large", "days-as-text", "no-history-query", "blank-web-query"])
+def test_enrichment_repairs_tool_arguments_before_executing(tool, arguments, error):
+    valid = {"block_id": "background", "tool": "web_search",
+             "arguments": {"query": "project architecture"}, "purpose": "Explain the architecture"}
+    complete = AsyncMock(side_effect=[
+        json.dumps({"tool_requests": [valid, {**valid, "tool": tool, "arguments": arguments}]}),
+        json.dumps({"tool_requests": [valid]}),
+    ])
+    tools = FakeTools()
+    tools.execute = AsyncMock(wraps=tools.execute)
+    enricher = ContentEnricher(SimpleNamespace(complete=complete), PROFILES, ["en"], tools=tools)
+
+    results = asyncio.run(enricher._plan_and_execute_tools(make_item(), PROFILES.get("tech-news"), "Item"))
+
+    assert complete.await_count == 2
+    assert error in complete.await_args.kwargs["user"]
+    tools.execute.assert_awaited_once()
+    assert len(results) == 1
+
+
+def test_enrichment_ignores_arguments_of_a_history_search_that_will_not_run(tmp_path):
+    request = {"block_id": "background", "tool": "history_search",
+               "arguments": {"query": "Atlas"}, "purpose": "Find the earlier version"}
+    complete = AsyncMock(return_value=json.dumps({"tool_requests": [
+        request, {**request, "arguments": {"query": "Atlas", "days": 730}},
+    ]}))
+    enricher = ContentEnricher(
+        SimpleNamespace(complete=complete), PROFILES, ["en"], tools=ToolRegistry(tmp_path),
+    )
+
+    results = asyncio.run(enricher._plan_and_execute_tools(make_item(), PROFILES.get("tech-news"), "Item"))
+
+    complete.assert_awaited_once()
+    assert len(results) == 1
 
 
 @pytest.mark.parametrize("response", [
