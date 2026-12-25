@@ -839,7 +839,7 @@ class TestWebhookConfigModel:
             WebhookConfig(enabled=True, **{field: value})
 
     def test_each_valid_platform(self):
-        for platform in ["generic", "feishu", "lark", "dingtalk", "slack", "discord"]:
+        for platform in ["generic", "feishu", "lark", "dingtalk", "slack", "discord", "wecom"]:
             assert WebhookConfig(enabled=True, platform=platform).platform == platform
 
 
@@ -1651,3 +1651,163 @@ class TestSkipConsoleOutput:
         assert mock_console.print.call_count >= 1
         printed = " ".join(str(c) for c in mock_console.print.call_args_list)
         assert "not set" in printed.lower() or "empty" in printed.lower()
+
+
+# ── WeCom (企业微信) group robot support ──
+
+
+_WECOM_URL = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=test-key"
+_WECOM_UPLOAD_URL = "https://qyapi.weixin.qq.com/cgi-bin/webhook/upload_media?key=test-key&type=file"
+
+
+@pytest.mark.usefixtures("webhook_dns")
+class TestWeComWebhook:
+    def _notifier(self, monkeypatch, **kwargs):
+        monkeypatch.setenv("WECOM_TEST_URL", _WECOM_URL)
+        return WebhookNotifier(
+            WebhookConfig(enabled=True, url_env="WECOM_TEST_URL", platform="wecom", **kwargs)
+        )
+
+    def test_default_markdown_body_when_request_body_omitted(self, monkeypatch):
+        notifier = self._notifier(monkeypatch)
+        preview = notifier.build_preview(
+            {"message_title": "Horizon 2026-12-25 日报", "summary": "hello", "language": "zh"}
+        )
+        body = json.loads(preview["body"])
+        assert body == {
+            "msgtype": "markdown",
+            "markdown": {"content": "Horizon 2026-12-25 日报\n\nhello"},
+        }
+        assert "wecom_file_upload" not in preview
+
+    def test_oversized_markdown_reports_file_upload_in_preview(self, monkeypatch):
+        notifier = self._notifier(monkeypatch)
+        preview = notifier.build_preview(
+            {
+                "message_title": "Horizon 2026-12-25 日报",
+                "summary": "中文" * 2000,
+                "language": "zh",
+                "date": "2026-12-25",
+            }
+        )
+        upload = preview["wecom_file_upload"]
+        assert upload["url"] == "https://qyapi.weixin.qq.com/cgi-bin/webhook/upload_media"
+        assert upload["filename"] == "Horizon-2026-12-25-zh.md"
+        assert upload["bytes"] > 4096
+
+    def test_oversized_markdown_uploads_file_then_sends_file_message(self, monkeypatch):
+        notifier = self._notifier(monkeypatch)
+        variables = {
+            "message_title": "Horizon 2026-12-25 日报",
+            "summary": "中文" * 2000,
+            "language": "zh",
+            "date": "2026-12-25",
+        }
+        calls = []
+
+        async def fake_request(client, method, url, **kwargs):
+            calls.append((method, url, kwargs))
+            if "upload_media" in url:
+                return httpx.Response(200, json={"errcode": 0, "errmsg": "ok", "media_id": "MEDIA-1"})
+            return httpx.Response(200, json={"errcode": 0, "errmsg": "ok"})
+
+        monkeypatch.setattr("src.services.webhook.safe_request", fake_request)
+        result = _run_async(notifier.notify(variables))
+
+        assert result.status == WebhookDeliveryStatus.SUCCESS
+        assert calls[0][1] == _WECOM_UPLOAD_URL
+        filename, payload, content_type = calls[0][2]["files"]["media"]
+        assert filename == "Horizon-2026-12-25-zh.md"
+        assert content_type.startswith("text/markdown")
+        assert b"#" in payload or len(payload) > 4096
+        assert calls[1][1] == _WECOM_URL
+        assert json.loads(calls[1][2]["content"]) == {"msgtype": "file", "file": {"media_id": "MEDIA-1"}}
+
+    def test_small_markdown_posts_markdown_directly(self, monkeypatch):
+        notifier = self._notifier(monkeypatch)
+        calls = []
+
+        async def fake_request(client, method, url, **kwargs):
+            calls.append((method, url, kwargs))
+            return httpx.Response(200, json={"errcode": 0, "errmsg": "ok"})
+
+        monkeypatch.setattr("src.services.webhook.safe_request", fake_request)
+        result = _run_async(
+            notifier.notify({"message_title": "t", "summary": "short", "language": "zh"})
+        )
+
+        assert result.status == WebhookDeliveryStatus.SUCCESS
+        assert len(calls) == 1
+        assert calls[0][1] == _WECOM_URL
+        assert json.loads(calls[0][2]["content"])["msgtype"] == "markdown"
+
+    def test_wecom_error_response_is_platform_failure(self, monkeypatch):
+        notifier = self._notifier(monkeypatch)
+        monkeypatch.setattr(
+            "src.services.webhook.safe_request",
+            AsyncMock(return_value=httpx.Response(200, json={"errcode": 93000, "errmsg": "invalid webhook url"})),
+        )
+        result = _run_async(notifier.notify({"message_title": "t", "summary": "short"}))
+
+        assert result.status == WebhookDeliveryStatus.PLATFORM_FAILURE
+        assert "93000" in (result.detail or "")
+
+
+@pytest.mark.usefixtures("webhook_dns")
+class TestWeComOverviewBeforeFile:
+    def test_wecom_summary_sends_overview_then_digest(self, monkeypatch):
+        monkeypatch.setenv("WECOM_TEST_URL", _WECOM_URL)
+        notifier = WebhookNotifier(
+            WebhookConfig(
+                enabled=True,
+                url_env="WECOM_TEST_URL",
+                platform="wecom",
+                languages=["zh"],
+                request_body={"msgtype": "markdown", "markdown": {"content": "#{message_title}\n\n#{summary}"}},
+            )
+        )
+        summarizer = DailySummarizer()
+        messages = notifier.build_daily_summary_messages(
+            summary="# Horizon 每日速递 - 2026-12-25\n\n" + "内容" * 3000,
+            important_items=[_make_item()],
+            all_items_count=10,
+            date="2026-12-25",
+            lang="zh",
+            summarizer=summarizer,
+        )
+
+        assert [m["message_kind"] for m in messages] == ["overview", "summary"]
+        assert messages[0]["message_title"] == "Horizon 2026-12-25 总览"
+        assert "完整日报已作为 Markdown 文件发送" in messages[0]["summary"]
+        _, digest_body, _ = notifier._render_request_components(messages[1])
+        assert notifier._should_send_wecom_file(digest_body)
+
+    def test_wecom_small_digest_overview_uses_plain_details(self, monkeypatch):
+        monkeypatch.setenv("WECOM_TEST_URL", _WECOM_URL)
+        notifier = WebhookNotifier(
+            WebhookConfig(enabled=True, url_env="WECOM_TEST_URL", platform="wecom")
+        )
+        summarizer = DailySummarizer()
+        messages = notifier.build_daily_summary_messages(
+            summary="short digest",
+            important_items=[_make_item()],
+            all_items_count=10,
+            date="2026-12-25",
+            lang="zh",
+            summarizer=summarizer,
+        )
+
+        assert [m["message_kind"] for m in messages] == ["overview", "summary"]
+        assert "下面会按内容逐条发送详情" in messages[0]["summary"]
+        assert "完整日报已作为 Markdown 文件发送" not in messages[0]["summary"]
+
+    def test_wecom_language_filter_only_sends_zh(self, monkeypatch):
+        monkeypatch.setenv("WECOM_TEST_URL", _WECOM_URL)
+        notifier = WebhookNotifier(
+            WebhookConfig(enabled=True, url_env="WECOM_TEST_URL", platform="wecom", languages=["zh"])
+        )
+        summarizer = DailySummarizer()
+        assert notifier.build_daily_summary_messages(
+            summary="english", important_items=[_make_item()], all_items_count=1,
+            date="2026-12-25", lang="en", summarizer=summarizer,
+        ) == []

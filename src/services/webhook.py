@@ -18,7 +18,7 @@ from ..ai.summarizer import DailySummarizer
 from ..cli.icons import get_icons
 from ..common.url_security import UnsafeURLError, safe_request, validate_http_url
 from ..models import ContentItem, WebhookConfig
-from . import feishu
+from . import feishu, wecom
 
 logger = logging.getLogger(__name__)
 
@@ -308,6 +308,8 @@ class WebhookNotifier:
         if not raw_body and self._can_use_feishu_collapsible():
             # Failure and manual notifications carry no pre-built card.
             raw_body = feishu.TEXT_CARD_TEMPLATE
+        if not raw_body and self._is_wecom():
+            raw_body = wecom.DEFAULT_MARKDOWN_BODY
         body_variables = _prepare_variables_for_body(raw_body, variables)
 
         if raw_body:
@@ -336,14 +338,28 @@ class WebhookNotifier:
             and self.config.layout == "collapsible"
         )
 
+    def _is_wecom(self) -> bool:
+        """Return whether this notifier targets a WeCom group robot webhook."""
+        return self.config.platform == "wecom"
+
     def build_preview(self, variables: dict) -> dict[str, Any]:
         """Build the fully rendered request for dry-run preview."""
         request_url, body_content, headers = self._render_request_components(variables)
-        return {
+        preview: dict[str, Any] = {
             "url": redact_url(request_url),
             "body": body_content,
             "headers": redact_headers(headers),
         }
+        if self._is_wecom() and body_content is not None:
+            content = wecom.markdown_content_from_body(body_content)
+            if content is not None and wecom.exceeds_markdown_limit(content):
+                upload_url = wecom.upload_media_url(request_url)
+                preview["wecom_file_upload"] = {
+                    "url": redact_url(upload_url) if upload_url else None,
+                    "filename": wecom.digest_filename(variables),
+                    "bytes": wecom.markdown_byte_length(content),
+                }
+        return preview
 
     def build_daily_summary_messages(
         self,
@@ -376,6 +392,35 @@ class WebhookNotifier:
                 summarizer=summarizer,
             )
             return [{**base_vars, **message}]
+
+        if self._is_wecom():
+            # WeCom group robots reject markdown over 4096 bytes, so send a
+            # compact overview first, then the digest itself (as a file when
+            # it doesn't fit in a markdown message).
+            digest_message = {
+                **base_vars,
+                "message_title": get_labels(lang)["title_daily"].format(date=date),
+                "message_kind": "summary",
+                "summary": summary,
+            }
+            _, digest_body, _ = self._render_request_components(digest_message)
+            digest_goes_as_file = (
+                digest_body is not None and self._should_send_wecom_file(digest_body)
+            )
+            overview = summarizer.generate_webhook_overview(
+                important_items,
+                date,
+                all_items_count,
+                language=lang,
+                details_key="overview_file_details" if digest_goes_as_file else "overview_details",
+            )
+            overview_message = {
+                **base_vars,
+                "message_title": get_labels(lang)["title_overview"].format(date=date),
+                "message_kind": "overview",
+                "summary": overview,
+            }
+            return [overview_message, digest_message]
 
         if self.config.delivery == "summary_and_items":
             item_messages: List[dict[str, Any]] = []
@@ -482,6 +527,10 @@ class WebhookNotifier:
                     response = await safe_request(
                         client, "GET", request_url, headers=headers
                     )
+                elif self._should_send_wecom_file(body_content):
+                    return await self._send_wecom_file(
+                        client, request_url, body_content, variables
+                    )
                 else:
                     response = await safe_request(
                         client,
@@ -534,6 +583,103 @@ class WebhookNotifier:
                 error_type=type(e).__name__,
             )
 
+    def _should_send_wecom_file(self, body_content: str) -> bool:
+        """Return True when a WeCom markdown message must fall back to a file message."""
+        if not self._is_wecom():
+            return False
+        content = wecom.markdown_content_from_body(body_content)
+        return content is not None and wecom.exceeds_markdown_limit(content)
+
+    async def _send_wecom_file(
+        self,
+        client: httpx.AsyncClient,
+        request_url: str,
+        body_content: str,
+        variables: dict,
+    ) -> WebhookDeliveryResult:
+        """Upload the digest as a .md file and send it as a WeCom file message."""
+        content = wecom.markdown_content_from_body(body_content) or ""
+        upload_url = wecom.upload_media_url(request_url)
+        if not upload_url:
+            # Not a group-robot webhook URL; send the payload as-is.
+            response = await safe_request(
+                client,
+                "POST",
+                request_url,
+                content=body_content.encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
+            return self._handle_response_status(response, redact_url(request_url))
+        safe_upload = redact_url(upload_url)
+        filename = wecom.digest_filename(variables)
+        self.console.print(
+            f"[cyan]WeCom markdown exceeds {wecom.WECOM_MARKDOWN_BYTE_LIMIT} bytes; "
+            f"uploading {filename} as a file message...[/cyan]"
+        )
+        try:
+            upload_response = await safe_request(
+                client,
+                "POST",
+                upload_url,
+                files={
+                    "media": (
+                        filename,
+                        content.encode("utf-8"),
+                        "text/markdown; charset=utf-8",
+                    )
+                },
+            )
+        except (httpx.InvalidURL, UnsafeURLError) as e:
+            logger.error("WeCom upload URL invalid: %s", safe_upload)
+            return WebhookDeliveryResult(
+                WebhookDeliveryStatus.NETWORK_FAILURE,
+                detail=str(e),
+                error_type="invalid_url",
+            )
+        except httpx.ConnectError as e:
+            logger.error("WeCom upload connection failed: URL=%s, error=%s", safe_upload, e)
+            return WebhookDeliveryResult(
+                WebhookDeliveryStatus.NETWORK_FAILURE,
+                detail=str(e),
+                error_type="connect",
+            )
+        except httpx.TimeoutException as e:
+            logger.error("WeCom upload timeout: URL=%s, error=%s", safe_upload, e)
+            return WebhookDeliveryResult(
+                WebhookDeliveryStatus.NETWORK_FAILURE,
+                detail=str(e),
+                error_type="timeout",
+            )
+        if upload_response.status_code != 200:
+            return self._handle_response_status(upload_response, safe_upload)
+        try:
+            upload_data = upload_response.json()
+        except (json.JSONDecodeError, ValueError):
+            return WebhookDeliveryResult(
+                WebhookDeliveryStatus.PLATFORM_FAILURE,
+                status_code=upload_response.status_code,
+                detail=upload_response.text[:_MAX_RESPONSE_DETAIL_CHARS],
+            )
+        if not isinstance(upload_data, dict) or upload_data.get("errcode") not in (0, None) or not upload_data.get("media_id"):
+            detail = f"WeCom upload failed: {str(upload_data)[:_MAX_RESPONSE_DETAIL_CHARS]}"
+            logger.error("WeCom upload error: %s", detail)
+            self.console.print(f"[yellow]Webhook response failed: {detail}[/yellow]")
+            return WebhookDeliveryResult(
+                WebhookDeliveryStatus.PLATFORM_FAILURE,
+                status_code=upload_response.status_code,
+                detail=detail,
+            )
+        media_id = str(upload_data["media_id"])
+        file_body = json.dumps(wecom.file_payload(media_id), ensure_ascii=False)
+        response = await safe_request(
+            client,
+            "POST",
+            request_url,
+            content=file_body.encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        return self._handle_response_status(response, redact_url(request_url))
+
     def _check_body_error_code(self, body: str) -> Optional[str]:
         """Check if a 2xx response body contains a platform-specific error code.
 
@@ -541,6 +687,7 @@ class WebhookNotifier:
         response appears successful.
 
         Checked patterns:
+        - WeCom: {"errcode": non-zero, "errmsg": "..."}
         - Feishu/Lark: {"code": non-zero, "msg": "..."} or {"StatusCode": non-zero}
         - DingTalk: {"errcode": non-zero, "errmsg": "..."}
         - Slack/Discord: {"ok": false}
@@ -560,6 +707,12 @@ class WebhookNotifier:
             if code is not None and code != 0:
                 msg = data.get("msg") or data.get("StatusMessage") or ""
                 return f"Feishu/Lark error (code={code}): {msg}"
+
+        if platform == "wecom":
+            errcode = data.get("errcode")
+            if errcode is not None and errcode != 0:
+                msg = data.get("errmsg") or ""
+                return f"WeCom error (errcode={errcode}): {msg}"
 
         if platform == "dingtalk" or check_all:
             errcode = data.get("errcode")

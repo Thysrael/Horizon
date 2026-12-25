@@ -907,7 +907,7 @@ Webhook notification is optional and disabled unless `webhook.enabled` is `true`
 - `url_env`: Environment variable that contains the webhook URL. For example, set `HORIZON_WEBHOOK_URL=https://...` in `.env`.
 - `delivery`: Controls how messages are sent. Use `summary` for one full message, or `summary_and_items` for one overview message followed by one message per selected item.
 - `overview_position`: Controls where the overview is sent in `summary_and_items` mode. Use `first` for the traditional order, or `last` to send item details in reverse and keep the overview as the newest chat message.
-- `platform`: Optional webhook platform hint. Use `generic` by default, or `feishu` / `lark` to enable platform-specific card rendering.
+- `platform`: Optional webhook platform hint. Use `generic` by default, or `feishu` / `lark` to enable platform-specific card rendering, or `wecom` for WeCom (企业微信) group robot webhooks.
 - `layout`: Controls the message layout. Use `markdown` for templated Markdown delivery, or `collapsible` with `platform: "feishu"` / `"lark"` for a single Feishu Card JSON 2.0 message with each item in a collapsed panel.
 - `fallback_layout`: Reserved fallback layout for unsupported platform/layout combinations. The current safe fallback is `markdown`.
 - `languages`: Optional webhook-only language filter. Use `["zh"]` or `["en"]` to send only selected languages; use `null` or omit it to send all configured `ai.languages`.
@@ -929,6 +929,34 @@ When `request_body` is a JSON object or array, Horizon renders placeholders and 
 - `collapsible`: Currently supported for `platform: "feishu"` or `"lark"`. Horizon ignores `request_body` and builds one Feishu/Lark Card JSON 2.0 message with each item in a collapsed panel.
 
 For platforms without a platform-specific layout, keep `layout: "markdown"` and choose the message count with `delivery`.
+
+### WeCom Group Robot
+
+Set `platform: "wecom"` for a WeCom (企业微信) group robot webhook. WeCom rejects markdown messages whose `content` exceeds 4096 bytes (UTF-8), so Horizon handles that case automatically:
+
+- The digest is first announced by a compact overview message (title list with scores, `message_kind: "overview"`).
+- The digest itself is then sent as a markdown message when it fits within 4096 bytes.
+- When the digest exceeds 4096 bytes, Horizon uploads it as a Markdown file to the robot's `upload_media` endpoint (derived from the webhook URL, `type=file`) and sends a `file` message with the returned `media_id`. The filename is `Horizon-<date>-<lang>.md`.
+- When `request_body` is omitted, Horizon uses its default WeCom markdown body (`{"msgtype": "markdown", "markdown": {"content": "#{message_title}\n\n#{summary}"}}`).
+- WeCom responses carry `errcode`/`errmsg`; a non-zero `errcode` is reported as a platform failure.
+
+Example:
+
+```json
+{
+  "webhook": {
+    "enabled": true,
+    "url_env": "HORIZON_WEBHOOK_URL",
+    "platform": "wecom",
+    "delivery": "summary",
+    "languages": ["zh"],
+    "request_body": {
+      "msgtype": "markdown",
+      "markdown": {"content": "#{message_title}\n\n#{summary}"}
+    }
+  }
+}
+```
 
 Example `summary_and_items` Markdown delivery config:
 
