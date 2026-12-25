@@ -10,7 +10,9 @@ import math
 from pathlib import Path
 import re
 from typing import Any
-from urllib.parse import urldefrag
+from urllib.parse import quote, urldefrag
+
+from ..ai.summarizer import _URL_SAFE_CHARS
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +44,8 @@ def _tokenize(text: str) -> list[str]:
 
 
 def _url_key(url: str) -> str:
-    return urldefrag(url)[0].rstrip("/")
+    # Digest links are percent-encoded by the renderer; item URLs may not be.
+    return quote(urldefrag(url)[0], safe=_URL_SAFE_CHARS).rstrip("/")
 
 
 @dataclass(frozen=True)

@@ -66,6 +66,29 @@ def test_search_reads_current_renderer_and_does_not_index_background(tmp_path):
     assert search(tool, "Zephyr") == []
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://en.wikipedia.org/wiki/Rust_(programming_language)",
+        "https://en.wikipedia.org/wiki/Rust_%28programming_language%29",
+    ],
+)
+def test_excludes_current_url_that_the_renderer_percent_encodes(tmp_path, url):
+    item = ContentItem(
+        id="rss:example:rust",
+        source_type=SourceType.RSS,
+        title="Rust release",
+        url=url,
+        published_at=datetime(2026, 4, 1, tzinfo=timezone.utc),
+    )
+    digest = asyncio.run(DailySummarizer().generate_summary([item], "2026-04-01", 1))
+    (tmp_path / "horizon-2026-04-01-en.md").write_text(digest, encoding="utf-8")
+    tool = HistorySearchTool(tmp_path)
+
+    assert len(search(tool, "Rust")) == 1
+    assert search(tool, "Rust", exclude_url=str(item.url)) == []
+
+
 @pytest.mark.parametrize("level", [2, 3])
 def test_legacy_headings_and_chinese_search(tmp_path, level):
     (tmp_path / "horizon-2026-04-01-zh-model.md").write_text(
