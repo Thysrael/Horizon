@@ -12,6 +12,7 @@ import re
 from typing import Any
 from urllib.parse import urldefrag
 
+from ..ai.localization import LABELS
 from ..common.links import encode_digest_url
 
 logger = logging.getLogger(__name__)
@@ -22,8 +23,21 @@ _ITEM = re.compile(
     r"^#{2,3} \[((?:\\.|[^\\\]])+)\]\((https?://\S+)\)[^\n]*\n",
     re.MULTILINE,
 )
-_TAGS = re.compile(r"^\*\*(?:Tags|标签)\*\*[:：]\s*(.*)$", re.MULTILINE)
-_WORDS = re.compile(r"[a-z0-9]+(?:\.[a-z0-9]+)*[+#]*|[\u3400-\u9fff]+")
+_TAG_LABELS = "|".join(re.escape(labels["tags"]) for labels in LABELS.values())
+_TAGS = re.compile(rf"^\*\*(?:{_TAG_LABELS})\*\*[:：]\s*(.*)$", re.MULTILINE)
+# A word ends where the script changes: Arabic writes "and" or "to" together with the next
+# word, also with a Latin name, and Japanese writes kana right behind kanji.
+# Group 1 is indexed in pairs of characters: Chinese and Japanese have no spaces, and
+# Korean words carry endings.
+_LATIN = "0-9a-z\u00e0-\u00f6\u00f8-\u02af\u1e00-\u1eff"  # with digits and accents
+_HAN = "\u3005-\u3007\u3400-\u9fff"
+_KANA = "\u3041-\u30fa\u30fc-\u30ff"  # without the middle dot
+_HANGUL = "\uac00-\ud7a3"
+_WORDS = re.compile(
+    rf"([{_HAN}]+|[{_KANA}]+|[{_HANGUL}]+)"
+    rf"|[{_LATIN}]+(?:\.[{_LATIN}]+)*[+#]*"
+    rf"|[^\W_{_LATIN}{_HAN}{_KANA}{_HANGUL}]+"
+)
 _STOP_WORDS = set("a an and are as at be by for from in is it of on or the to was with".split())
 
 
@@ -33,10 +47,11 @@ def _plain_text(text: str) -> str:
 
 
 def _tokenize(text: str) -> list[str]:
-    """Use Latin words and overlapping Chinese bigrams, without a segmenter."""
+    """Use whole words and overlapping CJK bigrams, without a segmenter."""
     terms = []
-    for word in _WORDS.findall(text.casefold()):
-        if "\u3400" <= word[0] <= "\u9fff" and len(word) > 1:
+    for match in _WORDS.finditer(text.casefold()):
+        word = match[0]
+        if match[1] and len(word) > 1:
             terms.extend(word[index:index + 2] for index in range(len(word) - 1))
         elif word not in _STOP_WORDS:
             terms.append(word)
