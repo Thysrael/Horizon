@@ -1,10 +1,12 @@
 """Trafilatura-based article extractor."""
 
 import asyncio
+import codecs
 import logging
 from typing import Optional
 
 import httpx
+from bs4.dammit import EncodingDetector
 
 from .base import BaseExtractor
 from ..models import TrafilaturaExtractorConfig
@@ -27,6 +29,37 @@ ARTICLE_HEADERS = {
     "Accept": "text/html,application/xhtml+xml,*/*",
     "Accept-Language": "en-US,en;q=0.9",
 }
+
+# Browsers read these charsets as their larger supersets, and pages rely on it.
+_SUPERSETS = {
+    "gb2312": "gb18030",
+    "big5": "big5hkscs",
+    "shift_jis": "cp932",
+    "euc_kr": "cp949",
+    "iso8859-1": "cp1252",
+    "ascii": "utf-8",  # Browsers use cp1252; this stays with the UTF-8 default.
+}
+
+
+def _decode_page(response: httpx.Response) -> str:
+    """Decode by byte order mark, else HTTP header, else the charset in the HTML, else UTF-8.
+
+    ``response.text`` only knows the header, which many servers send without a charset.
+    """
+    content, charset = EncodingDetector.strip_byte_order_mark(response.content)
+    charset = charset or response.charset_encoding
+    if not charset:
+        # The HTML standard wants the declaration in the first 1024 bytes, and the regex gets
+        # very slow on crafted pages when it may search more.
+        charset = EncodingDetector.find_declared_encoding(content[:1024], is_html=True)
+        # A name we could read as ASCII can't mean UTF-16, so any UTF name means UTF-8.
+        if charset and charset.startswith("utf"):
+            charset = "utf-8"
+    try:
+        codec = codecs.lookup(charset or "utf-8").name
+        return content.decode(_SUPERSETS.get(codec, codec), errors="replace")
+    except LookupError:  # Not a text encoding Python knows.
+        return response.text
 
 
 class TrafilaturaExtractor(BaseExtractor):
@@ -56,7 +89,7 @@ class TrafilaturaExtractor(BaseExtractor):
         try:
             text = await asyncio.to_thread(
                 trafilatura.extract,
-                response.text,
+                _decode_page(response),
                 favor_precision=self._config.favor_precision,
                 favor_recall=self._config.favor_recall,
             )
