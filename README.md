@@ -77,7 +77,7 @@
 ## What's New
 
 <!-- whats-new:start -->
-- **[v2.0.0 — Custom Processing Profiles](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
+- **[v2.0.0: Custom Processing Profiles](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->
 
 [All releases →](https://github.com/Thysrael/Horizon/releases) · [Changelog](CHANGELOG.md)

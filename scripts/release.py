@@ -124,16 +124,20 @@ def default_headline(notes: str) -> str:
     return subjects[0] if len(subjects) == 1 else f"{subjects[0]} and More"
 
 
+def release_label(tag: str, headline: str) -> str:
+    return f"{tag}: {headline}"
+
+
 def write_whats_new(tag: str, headline: str) -> bool:
     for readme in READMES:
         _, start, readme_rest = readme.read_text(encoding="utf-8").partition(WHATS_NEW_START)
         middle, end, _ = readme_rest.partition(WHATS_NEW_END)
         if not start or not end:
             raise SystemExit(f"Missing What's New markers in {readme}.")
-        if re.search(rf"\[{re.escape(tag)}(?:\s|—|\])", middle):
+        if re.search(rf"\[{re.escape(tag)}(?:\s|:|—|\])", middle):
             return False
     repo = os.environ.get("GITHUB_REPOSITORY", "Thysrael/Horizon")
-    entry = f"- **[{tag} — {headline}](https://github.com/{repo}/releases/tag/{tag})**"
+    entry = f"- **[{release_label(tag, headline)}](https://github.com/{repo}/releases/tag/{tag})**"
     for readme in READMES:
         before, start, readme_rest = readme.read_text(encoding="utf-8").partition(WHATS_NEW_START)
         middle, end, after = readme_rest.partition(WHATS_NEW_END)
@@ -215,9 +219,9 @@ def publish() -> None:
     if READMES[0].exists():
         _, _, rest = READMES[0].read_text(encoding="utf-8").partition(WHATS_NEW_START)
         middle, _, _ = rest.partition(WHATS_NEW_END)
-        match = re.search(rf"^- \*\*\[{re.escape(tag)} — ([^\]]+)\]\(", middle, re.M)
+        match = re.search(rf"^- \*\*\[{re.escape(tag)}\s*[:—]\s+([^\]]+)\]\(", middle, re.M)
         if match:
-            release_title = f"Horizon {tag} — {match.group(1)}"
+            release_title = f"Horizon {release_label(tag, match.group(1))}"
     subprocess.run(
         ["gh", "release", "create", tag, "--target", sha, "--title", release_title,
          "--notes-file", "-"],
@@ -252,7 +256,7 @@ def sync_whats_new() -> None:
         f"@{owner} — `{tag}` was published without a subtitle, so a placeholder title was used. "
         "Edit `README*.md` on this branch if you want a custom phrasing, then squash and merge."
         if not raw_headline
-        else f"@{owner} — synced `{tag} — {headline}` from the published GitHub Release into `README*.md`. Squash and merge, or edit the wording first."
+        else f"@{owner} — synced `{release_label(tag, headline)}` from the published GitHub Release into `README*.md`. Squash and merge, or edit the wording first."
     )
     output("gh", "pr", "create", "--base", "main", "--head", branch,
            "--title", f"docs(readme): add {tag} to What's New",
