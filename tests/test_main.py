@@ -123,3 +123,37 @@ def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch, tmp_path)
         main_module.main()
 
     assert logging_calls == ["DEBUG"]
+
+
+def test_collection_window_error_escapes_rich_markup(monkeypatch):
+    import io
+    from rich.console import Console
+    from src.models import Config
+
+    buf = io.StringIO()
+    config = Config.model_validate({
+        "ai": {"provider": "ollama", "model": "test", "api_key_env": ""},
+        "sources": {},
+    })
+
+    class FixedStorage:
+        def __init__(self, data_dir, config_path):
+            pass
+
+        def load_config(self):
+            return config
+
+    def bad_window(*args):
+        raise ValueError("bad [/bold red] value")
+
+    monkeypatch.setattr(main_module, "StorageManager", FixedStorage)
+    monkeypatch.setattr(main_module, "configure_logging", lambda console, level=None: None)
+    monkeypatch.setattr(main_module, "collection_hours", bad_window)
+    monkeypatch.setattr(main_module, "console", Console(file=buf, force_terminal=False))
+    monkeypatch.setattr("sys.argv", ["horizon"])
+
+    with pytest.raises(SystemExit) as exc_info:
+        main_module.main()
+
+    assert exc_info.value.code == 2
+    assert "bad [/bold red] value" in buf.getvalue()

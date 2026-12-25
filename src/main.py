@@ -8,6 +8,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from rich.console import Console
+from rich.markup import escape
 
 from . import __version__
 from .cli.arguments import add_data_dir_arguments, add_log_level_argument
@@ -112,7 +113,7 @@ def main():
         try:
             window = collection_hours(config.collection.time_window_hours, args.hours)
         except ValueError as exc:
-            console.print(f"[bold red]{icons['error']} {exc}[/bold red]")
+            console.print(f"[bold red]{icons['error']} {escape(str(exc))}[/bold red]")
             sys.exit(2)
 
         orchestrator = HorizonOrchestrator(config, storage, console=console)

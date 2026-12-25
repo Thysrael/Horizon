@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from dotenv import load_dotenv
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 
 from ..ai.summarizer import DailySummarizer
@@ -248,7 +249,7 @@ def main() -> None:
             )
             sys.exit(1)
         except ConfigError as e:
-            console.print(f"[bold red]Error loading configuration: {e}[/bold red]")
+            console.print(f"[bold red]Error loading configuration: {escape(str(e))}[/bold red]")
             sys.exit(1)
 
         if not config.webhook or not config.webhook.enabled:
