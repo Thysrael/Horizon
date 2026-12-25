@@ -222,6 +222,58 @@ def pipeline_config(tmp_path: Path, monkeypatch) -> dict[str, str]:
     }
 
 
+@pytest.mark.parametrize("method", ["fetch_items", "run_pipeline"])
+@pytest.mark.parametrize(
+    "configured, override, expected",
+    [
+        (96, {}, 96),
+        (96, {"hours": 6}, 6),
+        (None, {}, 24),
+        (0, {}, None),
+        (0, {"hours": 6}, 6),
+        (96, {"hours": 0}, None),
+    ],
+)
+def test_mcp_collection_window(
+    tmp_path, monkeypatch, pipeline_config, method, configured, override, expected
+):
+    from src.mcp import server
+
+    config_path = Path(pipeline_config["config_path"])
+    config = json.loads(config_path.read_text())
+    if configured is not None:
+        config["collection"] = {"time_window_hours": configured}
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    monkeypatch.setattr(server, "service", service)
+    fetch = AsyncMock(return_value=FetchReport([]))
+    monkeypatch.setattr(SourceCollector, "fetch", fetch)
+
+    # An empty source result avoids model calls while exercising both the service
+    # and the public MCP tool's real argument defaults and run metadata.
+    arguments = {**pipeline_config, **override}
+    tool = getattr(server, f"hz_{method}")
+    if expected is None:
+        with pytest.raises(HorizonMcpError, match="hours must be greater than 0") as exc:
+            asyncio.run(getattr(service, method)(**arguments))
+        assert exc.value.code == "HZ_INVALID_INPUT"
+        result = asyncio.run(tool(**arguments))
+        assert result["ok"] is False
+        assert result["error"]["code"] == "HZ_INVALID_INPUT"
+        fetch.assert_not_called()
+        return
+
+    response = asyncio.run(getattr(service, method)(**arguments))
+    assert response["meta"]["hours"] == expected
+    result = asyncio.run(tool(**arguments))
+    assert result["ok"] is True
+    assert result["data"]["meta"]["hours"] == expected
+    assert fetch.await_count == 2
+    for call in fetch.await_args_list:
+        seconds = (datetime.now(timezone.utc) - call.args[0]).total_seconds()
+        assert abs(seconds - expected * 3600) < 5
+
+
 def test_disabled_github_sources_do_not_trigger_token_warning(tmp_path, pipeline_config, monkeypatch):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     path = Path(pipeline_config["config_path"])
