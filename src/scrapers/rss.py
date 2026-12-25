@@ -3,6 +3,7 @@
 import asyncio
 import calendar
 import hashlib
+import io
 import logging
 import math
 import os
@@ -114,7 +115,7 @@ def _link_entries(response: httpx.Response, base_url: str, entries: list) -> lis
     # Supply the document URL before feedparser normalizes away leading ../ segments.
     headers = dict(response.headers)
     headers["content-location"] = urljoin(base_url, location)
-    resolved = feedparser.parse(response.content, response_headers=headers)
+    resolved = feedparser.parse(io.BytesIO(response.content), response_headers=headers)
     return resolved.entries if len(resolved.entries) == len(entries) else entries
 
 
@@ -209,7 +210,7 @@ class RSSScraper(BaseScraper):
             )
             await asyncio.sleep(delay)
         response.raise_for_status()
-        feed = feedparser.parse(response.content, response_headers=dict(response.headers))
+        feed = feedparser.parse(io.BytesIO(response.content), response_headers=dict(response.headers))
         # No version means the body is not a feed at all (e.g. a block page answered with 200);
         # a real but mislabelled feed still has one.
         if not feed.entries and (
