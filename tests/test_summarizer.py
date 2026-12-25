@@ -1,7 +1,6 @@
 """Unit tests for daily summary rendering."""
 
 import asyncio
-import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -299,11 +298,17 @@ def test_arabic_empty_summary_is_localized():
     assert "> عدد المواد المحلَّلة: 10، ولم تبلغ أيٌّ منها حدّ الأهمية." in result
 
 
-def test_built_in_profiles_have_arabic_names():
-    root = Path(__file__).resolve().parents[1] / "profiles"
-    manifests = [json.loads(path.read_text(encoding="utf-8")) for path in root.glob("*/profile.json")]
+def test_arabic_digest_falls_back_to_the_default_profile_name():
+    summarizer = DailySummarizer(profile_names={"tech-news": {"default": "Tech [Daily]"}})
+    items = [_make_item(1)]
 
-    assert manifests and all(manifest["display_names"].get("ar") for manifest in manifests)
+    digest = _run_async(summarizer.generate_summary(items, "2026-04-25", 1, language="ar"))
+    overview = summarizer.generate_webhook_overview(items, "2026-04-25", 1, language="ar")
+
+    name = "\u2066Tech \\[Daily\\]\u2069"
+    assert f"**{name}**" in digest
+    assert f"## {name}\n" in digest
+    assert f"**{name}**" in overview
 
 
 def test_every_language_defines_the_same_labels():

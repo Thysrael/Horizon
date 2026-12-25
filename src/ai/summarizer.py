@@ -43,6 +43,11 @@ def _escape_markdown(value: object) -> str:
     return _MARKDOWN_ORDERED_START.sub(r"\1\\\2", escaped)
 
 
+def _markdown_text(value: object, language: str) -> str:
+    """Escape literal text before isolating its direction in an RTL digest."""
+    return isolate_ltr(_escape_markdown(value), language)
+
+
 def _code_span(value: object) -> str:
     """Text for a Markdown code span, where backslashes and entities would show literally.
 
@@ -222,12 +227,12 @@ class DailySummarizer:
         body_sections = []
         view = self.build_view(items, language)
         for group in view.groups:
-            profile_name = isolate_ltr(_escape_markdown(group.name), language)
+            profile_name = _markdown_text(group.name, language)
             if language == "zh":
                 profile_name = _pangu(profile_name)
             toc_entries = [f"**{profile_name}**"]
             for view_item in group.items:
-                title = isolate_ltr(_escape_markdown(view_item.title), language)
+                title = _markdown_text(view_item.title, language)
                 if language == "zh":
                     title = _pangu(title)
                 toc_entries.append(
@@ -274,12 +279,12 @@ class DailySummarizer:
         sections = []
         view = self.build_view(items, language)
         for group in view.groups:
-            profile_name = isolate_ltr(_escape_markdown(group.name), language)
+            profile_name = _markdown_text(group.name, language)
             if language == "zh":
                 profile_name = _pangu(profile_name)
             entries = [f"**{profile_name}**"]
             for view_item in group.items:
-                title = isolate_ltr(_escape_markdown(view_item.title), language)
+                title = _markdown_text(view_item.title, language)
                 if language == "zh":
                     title = _pangu(title)
                 url = _safe_url(view_item.item.url)
@@ -334,8 +339,7 @@ class DailySummarizer:
         """Format a single ContentItem into Markdown."""
         artifact = item.processing.artifacts.get(language) if item.processing else None
         analysis = item.processing.analysis if item.processing else None
-        _title = title_override or (artifact.title if artifact else item.title)
-        title = isolate_ltr(_escape_markdown(_title), language)
+        title = _markdown_text(title_override or (artifact.title if artifact else item.title), language)
         raw_url = str(item.url)
         url = _safe_url(raw_url)
         score = (
@@ -347,17 +351,13 @@ class DailySummarizer:
         )
         meta = item.metadata
 
-        summary = analysis.summary if not artifact and analysis else ""
+        summary = _markdown_text(analysis.summary, language) if not artifact and analysis else ""
         primary_block = (
             next((block for block in artifact.blocks if block.primary), None)
             if artifact
             else None
         )
-
-        summary = isolate_ltr(_escape_markdown(summary), language)
-        primary_content = (
-            isolate_ltr(_escape_markdown(primary_block.content), language) if primary_block else ""
-        )
+        primary_content = _markdown_text(primary_block.content, language) if primary_block else ""
 
         if language == "zh":
             title = _pangu(title)
@@ -368,10 +368,10 @@ class DailySummarizer:
         source_type = item.source_type.value
         source_parts = [_escape_markdown(source_type)]
         if meta.get("subreddit"):
-            source_parts.append(isolate_ltr(_escape_markdown(f"r/{meta['subreddit']}"), language))
+            source_parts.append(_markdown_text(f"r/{meta['subreddit']}", language))
         # Names are isolated one by one: horizon.js finds the source line by its first word.
         name = meta.get("feed_name") or item.author or "unknown"
-        source_parts.append(isolate_ltr(_escape_markdown(name), language))
+        source_parts.append(_markdown_text(name, language))
         if item.published_at:
             source_parts.append(labels["published_at"].format(dt=item.published_at))
         source_line = " \u00b7 ".join(source_parts)  # ·
@@ -399,7 +399,7 @@ class DailySummarizer:
                 if block.primary:
                     continue
                 block_title = _escape_markdown(block.title)
-                block_content = isolate_ltr(_escape_markdown(block.content), language)
+                block_content = _markdown_text(block.content, language)
                 if language == "zh":
                     block_title = _pangu(block_title)
                     block_content = _pangu(block_content)
