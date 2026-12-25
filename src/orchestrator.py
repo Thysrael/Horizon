@@ -1,22 +1,19 @@
 """Main orchestrator coordinating the entire workflow."""
 
 import asyncio
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from pathlib import Path
-import re
 from typing import Dict, List, Literal, Optional
 import httpx
 from rich.console import Console
 
 from .console_icons import get_icons
-from .models import Config, ContentItem
-from .storage.manager import StorageManager, safe_output_path
-from .services.email import EmailManager
-from .services.webhook import WebhookNotifier
-from .services.wechat import WeChatNotifier
+from .models import Config, ContentItem, SourceType
+from .storage.manager import StorageManager
+from .services.publisher import DigestPublisher
 from .scrapers.base import BaseScraper
 from .scrapers.github import GitHubScraper
 from .scrapers.hackernews import HackerNewsScraper
@@ -31,31 +28,11 @@ from .scrapers.google_news import GoogleNewsScraper
 from .ai.client import AIClient, create_ai_client
 from .ai.errors import AIProviderUnavailableError
 from .ai.analyzer import ContentAnalyzer
-from .ai.summarizer import DailySummarizer
 from .ai.enricher import ContentEnricher, EnrichmentBatchResult
 from .ai.tokens import get_usage_snapshot
 from .processing import ProfileRegistry, deduplication, filtering
 from .processing.filtering import BalancedDigestResult
 from .processing.tools import ToolRegistry
-
-
-_JEKYLL_ENDRAW_RE = re.compile(r"\{%-?\s*endraw\s*-?%\}", re.IGNORECASE)
-
-
-def _escape_jekyll_liquid(content: str) -> str:
-    """Wrap Markdown body in Liquid raw tags for GitHub Pages (Jekyll 3.x/4.x).
-
-    Neutralizes embedded ``{% endraw %}`` (including whitespace-control and
-    multiline variants) so untrusted titles or snippets cannot break out of
-    the raw block and execute Liquid tags.
-    """
-    if not content:
-        return content
-    escaped = _JEKYLL_ENDRAW_RE.sub(
-        lambda match: "{% endraw %}{{ '{%' }}" + match.group(0)[2:] + "{% raw %}",
-        content,
-    )
-    return "{% raw %}\n" + escaped + "\n{% endraw %}\n"
 
 
 @dataclass
@@ -183,23 +160,21 @@ class HorizonOrchestrator:
                 if profile.id not in configured_profiles
             )
         self.profiles.validate_digest_references(config.digest)
-        self.email_manager = EmailManager(config.email, console=self.console) if config.email else None
-        self.webhook_notifier = (
-            WebhookNotifier(config.webhook, console=self.console, icons=self.icons)
-            if config.webhook and config.webhook.enabled
-            else None
-        )
-        self.wechat_notifier = (
-            WeChatNotifier(config.wechat, self.storage, console=self.console, icons=self.icons)
-            if config.wechat and config.wechat.enabled
-            else None
-        )
+        self.publisher = DigestPublisher(config, storage, self.profiles, self.console, self.icons)
         self.last_fetch_report: Optional[FetchReport] = None
 
     @cached_property
     def ai_client(self) -> AIClient:
         """Share one client and account selection across the run's AI stages."""
         return create_ai_client(self.config.ai)
+
+    @cached_property
+    def analyzer(self) -> ContentAnalyzer:
+        return ContentAnalyzer(
+            self.ai_client, self.profiles, console=self.console,
+            concurrency=self.config.ai.analysis_concurrency,
+            throttle_sec=self.config.ai.throttle_sec,
+        )
 
     async def run(self, force_hours: Optional[int] = None) -> None:
         """Execute the complete workflow.
@@ -212,25 +187,15 @@ class HorizonOrchestrator:
             f"[bold cyan]{self.icons['start']} Horizon - Starting aggregation...[/bold cyan]\n"
         )
 
-        # Check email subscriptions if configured
-        if (
-            self.email_manager
-            and self.config.email
-            and self.config.email.enabled
-            and self.config.email.imap_enabled
-        ):
-            self.console.print(f"{self.icons['email']} Checking for new email subscriptions...")
-            self.email_manager.check_subscriptions(self.storage)
+        self.publisher.check_subscriptions()
 
         try:
-            # 1. Determine time window
             since = self._determine_time_window(force_hours)
             self.console.print(
                 f"{self.icons['date']} Fetching content since: "
                 f"{since.strftime('%Y-%m-%d %H:%M:%S')}\n"
             )
 
-            # 2. Fetch content from all sources
             all_items = await self.fetch_all_sources(since)
             self.console.print(
                 f"{self.icons['fetched']} Fetched {len(all_items)} items from all sources\n"
@@ -243,7 +208,6 @@ class HorizonOrchestrator:
                 self.console.print("[yellow]No new content found. Exiting.[/yellow]")
                 return
 
-            # 3. Merge cross-source duplicates (same URL from different sources)
             merged_items = self.merge_cross_source_duplicates(all_items)
             if len(merged_items) < len(all_items):
                 self.console.print(
@@ -252,154 +216,52 @@ class HorizonOrchestrator:
                     f"→ {len(merged_items)} unique items\n"
                 )
 
-            # 4. Analyze with AI
             analyzed_items = await self.analyze_items(merged_items)
             self.console.print(
                 f"{self.icons['ai']} Analyzed {len(analyzed_items)} items with AI\n"
             )
 
-            # 5. Filter, deduplicate, and balance the digest
-            filtering_result = await self.select_digest_items(
-                analyzed_items,
-            )
-            important_items = filtering_result.items
-
-            # Show per-sub-source selection breakdown
-            selected_counts: Dict[str, int] = defaultdict(int)
-            for item in important_items:
-                key = f"{item.source_type.value}/{self._sub_source_label(item)}"
-                selected_counts[key] += 1
-            for source_key, count in sorted(selected_counts.items()):
-                self.console.print(f"      {self.icons['detail']} {source_key}: {count}")
-            self.console.print("")
-
-            # 6. Search related stories + enrich with background knowledge (2nd AI pass)
-            enrichment_result = await self.enrich_items(important_items)
-            if enrichment_result.status == "failure":
+            selected = await self.select_digest_items(analyzed_items)
+            self._print_selection(selected.items)
+            enrichment = await self.enrich_items(selected.items)
+            if enrichment.status == "failure":
                 raise RuntimeError(
-                    f"Enrichment failed for all {len(important_items)} selected items: "
-                    + ", ".join(enrichment_result.failed_ids)
+                    f"Enrichment failed for all {len(selected.items)} selected items: "
+                    + ", ".join(enrichment.failed_ids)
                 )
 
-            # 7. Generate and save daily summaries for each configured language
-            today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-            for lang in self.config.ai.languages:
-                language_items = [
-                    item for item in important_items
-                    if item.processing and lang in item.processing.artifacts
-                ]
-                summarizer = DailySummarizer(
-                    profile_names=self.profiles.names,
-                    profile_order=self.config.digest.profile_order,
-                )
-                summary = await summarizer.generate_summary(language_items, today, len(all_items), language=lang)
-
-                # Save to data/summaries/
-                summary_path = self.storage.save_daily_summary(today, summary, language=lang)
-                self.console.print(
-                    f"{self.icons['save']} Saved {lang.upper()} summary to: {summary_path}\n"
-                )
-
-                # Copy to docs/ for GitHub Pages
-                try:
-                    from pathlib import Path
-
-                    post_filename = f"{today}-summary-{lang}.md"
-                    posts_dir = Path("docs/_posts")
-                    posts_dir.mkdir(parents=True, exist_ok=True)
-
-                    dest_path = safe_output_path(posts_dir, post_filename)
-
-                    # Add Jekyll front matter
-                    front_matter = (
-                        "---\n"
-                        "layout: default\n"
-                        f"title: \"Horizon Summary: {today} ({lang.upper()})\"\n"
-                        f"date: {today}\n"
-                        f"lang: {lang}\n"
-                        "---\n\n"
-                    )
-
-                    # Strip leading H1 header to avoid duplication with Jekyll title
-                    summary_content = summary
-                    first_line = summary_content.strip().split("\n")[0]
-                    if first_line.startswith("# "):
-                        parts = summary_content.split("\n", 1)
-                        if len(parts) > 1:
-                            summary_content = parts[1].strip()
-
-                    with open(dest_path, "w", encoding="utf-8") as f:
-                        f.write(front_matter + _escape_jekyll_liquid(summary_content))
-
-                    self.console.print(
-                        f"{self.icons['document']} Copied {lang.upper()} summary "
-                        f"to GitHub Pages: {dest_path}\n"
-                    )
-                except Exception as e:
-                    self.console.print(
-                        f"[yellow]{self.icons['warning']} Failed to copy "
-                        f"{lang.upper()} summary to docs/: {e}[/yellow]\n"
-                    )
-
-                # Send email if configured
-                if self.email_manager and self.config.email and self.config.email.enabled:
-                    self.console.print(
-                        f"{self.icons['email']} Sending {lang.upper()} email summary..."
-                    )
-                    subscribers = self.storage.load_subscribers()
-                    subject = f"Horizon Summary ({lang.upper()}) - {today}"
-                    self.email_manager.send_daily_summary(summary, subject, subscribers)
-
-                # Send webhook notification if configured
-                if self.webhook_notifier:
-                    await self.webhook_notifier.send_daily_summary(
-                        summary=summary,
-                        important_items=language_items,
-                        all_items_count=len(all_items),
-                        date=today,
-                        lang=lang,
-                        summarizer=summarizer,
-                    )
-                if self.wechat_notifier:
-                    await self.wechat_notifier.send_daily_summary(summary, lang)
-
-            self.console.print(
-                f"[bold green]{self.icons['success']} "
-                "Horizon completed successfully![/bold green]"
+            await self.publisher.publish(
+                selected.items,
+                total_fetched=len(all_items),
+                date=datetime.now(timezone.utc).date().isoformat(),
             )
-            usage = get_usage_snapshot()
-            if usage.total_tokens > 0:
-                self.console.print(
-                    f"\n{self.icons['tokens']} Token usage this run: "
-                    f"{usage.total_tokens} tokens "
-                    f"(input: {usage.total_input_tokens}, output: {usage.total_output_tokens})"
-                )
-                for provider, u in sorted(usage.per_provider.items()):
-                    if u.total <= 0:
-                        continue
-                    self.console.print(
-                        f"   {self.icons['detail']} {provider}: {u.total} tokens "
-                        f"(in: {u.input_tokens}, out: {u.output_tokens})"
-                    )
-
-        except Exception as e:
-            self.console.print(
-                f"[bold red]{self.icons['error']} Error: {e}[/bold red]"
-            )
-
-            # Send webhook failure notification if configured
-            if self.webhook_notifier:
-                await self.webhook_notifier.send_failure(
-                    date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                    error_message=str(e),
-                )
-            if self.wechat_notifier:
-                await self.wechat_notifier.send_failure(
-                    date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                    error_message=str(e),
-                )
-
+        except Exception as exc:
+            self.console.print(f"[bold red]{self.icons['error']} Error: {exc}[/bold red]")
+            await self.publisher.notify_failure(exc)
             raise
+
+        self.console.print(f"[bold green]{self.icons['success']} Horizon completed successfully![/bold green]")
+        self._print_token_usage()
+
+    def _print_selection(self, items: List[ContentItem]) -> None:
+        counts = Counter(f"{item.source_type.value}/{self._sub_source_label(item)}" for item in items)
+        for source, count in sorted(counts.items()):
+            self.console.print(f"      {self.icons['detail']} {source}: {count}")
+        self.console.print("")
+
+    def _print_token_usage(self) -> None:
+        usage = get_usage_snapshot()
+        if not usage.total_tokens:
+            return
+        self.console.print(
+            f"\n{self.icons['tokens']} Token usage this run: {usage.total_tokens} tokens "
+            f"(input: {usage.total_input_tokens}, output: {usage.total_output_tokens})"
+        )
+        for provider, counts in sorted(usage.per_provider.items()):
+            self.console.print(
+                f"   {self.icons['detail']} {provider}: {counts.total} tokens "
+                f"(in: {counts.input_tokens}, out: {counts.output_tokens})"
+            )
 
     def _determine_time_window(self, force_hours: Optional[int] = None) -> datetime:
         hours = force_hours if force_hours is not None else self.config.collection.time_window_hours
@@ -466,7 +328,7 @@ class HorizonOrchestrator:
 
             # OSS Insight was shut down on 2026-12-04 (api.ossinsight.io returns 410 Gone).
             # The config section is still accepted so existing configs keep loading.
-            if self.config.sources.ossinsight and self.config.sources.ossinsight.enabled:
+            if self.config.sources.ossinsight.enabled:
                 self.console.print(
                     f"[yellow]{self.icons['warning']} OSS Insight API was shut down on "
                     "2026-12-04; skipping this source. Remove `sources.ossinsight` "
@@ -525,9 +387,7 @@ class HorizonOrchestrator:
             self.console.print(f"[yellow]   {name}/{source}: {error}[/yellow]")
 
         # Show per-sub-source breakdown when there are multiple sub-sources
-        sub_counts: Dict[str, int] = defaultdict(int)
-        for item in items:
-            sub_counts[self._sub_source_label(item)] += 1
+        sub_counts = Counter(self._sub_source_label(item) for item in items)
         if len(sub_counts) > 1:
             for sub, count in sorted(sub_counts.items()):
                 self.console.print(f"      {self.icons['detail']} {sub}: {count}")
@@ -797,8 +657,6 @@ class HorizonOrchestrator:
         if not tw_cfg or not tw_cfg.enabled or not tw_cfg.fetch_reply_text:
             return
 
-        from .models import SourceType
-
         twitter_items = [
             item for item in items
             if item.source_type == SourceType.TWITTER
@@ -812,12 +670,13 @@ class HorizonOrchestrator:
             f"{len(twitter_items)} Twitter items..."
         )
 
+        if tw_cfg.mode == "playwright":
+            self.console.print(
+                "   [yellow]Reply expansion not yet supported in Playwright mode.[/yellow]"
+            )
+            return
+
         async with httpx.AsyncClient(timeout=30.0) as client:
-            if tw_cfg.mode == "playwright":
-                self.console.print(
-                    "   [yellow]Reply expansion not yet supported in Playwright mode.[/yellow]"
-                )
-                return
             scraper = TwitterScraper(tw_cfg, client)
             expanded = []
             for item in twitter_items:
@@ -843,14 +702,8 @@ class HorizonOrchestrator:
         self.console.print(
             f"   Re-analyzing {len(expanded)} Twitter items with reply context...\n"
         )
-        ai_client = self.ai_client
-        analyzer = ContentAnalyzer(
-            ai_client, self.profiles, console=self.console,
-            concurrency=self.config.ai.analysis_concurrency,
-            throttle_sec=self.config.ai.throttle_sec,
-        )
         previous = [item.processing.analysis for item in expanded]
-        await analyzer.analyze_batch(expanded)
+        await self.analyzer.analyze_batch(expanded)
         # A failed re-analysis leaves no score; keep the one the item already had.
         for item, analysis in zip(expanded, previous):
             if item.processing.analysis.score is None:
@@ -903,14 +756,7 @@ class HorizonOrchestrator:
         """
         self.console.print(f"{self.icons['ai']} Analyzing content with AI...")
 
-        ai_client = self.ai_client
-        analyzer = ContentAnalyzer(
-            ai_client, self.profiles, console=self.console,
-            concurrency=self.config.ai.analysis_concurrency,
-            throttle_sec=self.config.ai.throttle_sec,
-        )
-
-        analyzed = await analyzer.analyze_batch(items)
+        analyzed = await self.analyzer.analyze_batch(items)
         # Zero is a valid score; only missing scores indicate failed analysis.
         if items and not any(filtering.score_of(item) >= 0 for item in analyzed):
             raise RuntimeError(

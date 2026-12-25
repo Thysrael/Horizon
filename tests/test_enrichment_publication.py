@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from io import StringIO
 import re
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from rich.console import Console
@@ -18,11 +18,13 @@ from src.models import (
     ContentArtifact,
     ContentBlock,
     ContentItem,
+    EmailConfig,
     ProcessingResult,
     SourcesConfig,
     SourceType,
 )
 from src.orchestrator import HorizonOrchestrator
+from src.services.pages import _escape_jekyll_liquid
 from src.storage.manager import StorageManager
 
 
@@ -53,10 +55,8 @@ def pipeline(tmp_path, monkeypatch):
     orchestrator.ai_client = AsyncMock()
     monkeypatch.setattr("src.ai.analyzer.ContentAnalyzer.analyze_batch", AsyncMock(return_value=items))
     monkeypatch.setattr(orchestrator, "select_digest_items", AsyncMock(return_value=SimpleNamespace(items=items)))
-    for channel in ("webhook_notifier", "wechat_notifier"):
-        setattr(orchestrator, channel, SimpleNamespace(
-            send_daily_summary=AsyncMock(), send_failure=AsyncMock(),
-        ))
+    orchestrator.publisher.webhook = AsyncMock()
+    orchestrator.publisher.wechat = AsyncMock()
     monkeypatch.chdir(tmp_path)
     return orchestrator, items
 
@@ -89,12 +89,12 @@ def test_partial_enrichment_excludes_failures_from_digest_and_delivery(pipeline,
         assert "Original English title" not in text
         assert "English analysis fallback" not in text
         assert str(failed.url) not in text
-    delivery = orchestrator.webhook_notifier.send_daily_summary.await_args.kwargs
+    delivery = orchestrator.publisher.webhook.send_daily_summary.await_args.kwargs
     assert delivery["summary"] == summary
     assert delivery["important_items"] == [successful]
     assert delivery["all_items_count"] == 2
-    orchestrator.wechat_notifier.send_daily_summary.assert_awaited_once_with(summary, "zh")
-    orchestrator.webhook_notifier.send_failure.assert_not_awaited()
+    orchestrator.publisher.wechat.send_daily_summary.assert_awaited_once_with(summary, "zh")
+    orchestrator.publisher.webhook.send_failure.assert_not_awaited()
 
 
 def test_all_analysis_failures_abort_publication(pipeline):
@@ -108,7 +108,7 @@ def test_all_analysis_failures_abort_publication(pipeline):
 
     orchestrator.select_digest_items.assert_not_awaited()
     assert not list(orchestrator.storage.summaries_dir.glob("*.md"))
-    for notifier in (orchestrator.webhook_notifier, orchestrator.wechat_notifier):
+    for notifier in (orchestrator.publisher.webhook, orchestrator.publisher.wechat):
         notifier.send_daily_summary.assert_not_awaited()
         notifier.send_failure.assert_awaited_once()
 
@@ -124,7 +124,7 @@ def test_all_enrichment_failures_abort_publication(pipeline, tmp_path, monkeypat
 
     assert not list(orchestrator.storage.summaries_dir.glob("*.md"))
     assert not (tmp_path / "docs" / "_posts").exists()
-    for notifier in (orchestrator.webhook_notifier, orchestrator.wechat_notifier):
+    for notifier in (orchestrator.publisher.webhook, orchestrator.publisher.wechat):
         notifier.send_daily_summary.assert_not_awaited()
         notifier.send_failure.assert_awaited_once()
 
@@ -139,8 +139,67 @@ def test_empty_selection_still_publishes_empty_digest(pipeline, monkeypatch):
     asyncio.run(orchestrator.run())
 
     assert len(list(orchestrator.storage.summaries_dir.glob("*.md"))) == 1
-    assert orchestrator.webhook_notifier.send_daily_summary.await_args.kwargs["important_items"] == []
-    orchestrator.webhook_notifier.send_failure.assert_not_awaited()
+    assert orchestrator.publisher.webhook.send_daily_summary.await_args.kwargs["important_items"] == []
+    orchestrator.publisher.webhook.send_failure.assert_not_awaited()
+
+
+def test_pages_write_failure_does_not_block_local_archive_or_delivery(pipeline, tmp_path):
+    orchestrator, _ = pipeline
+    (tmp_path / "docs").write_text("not a directory")
+    publisher = orchestrator.publisher
+    asyncio.run(publisher.publish([], total_fetched=2, date="2026-04-01"))
+
+    summary = (orchestrator.storage.summaries_dir / "horizon-2026-04-01-zh.md").read_text(encoding="utf-8")
+    assert "Failed to copy" in orchestrator.console.file.getvalue()
+    publisher.webhook.send_daily_summary.assert_awaited_once()
+    publisher.wechat.send_daily_summary.assert_awaited_once_with(summary, "zh")
+
+
+def test_publisher_delivers_only_the_artifacts_for_each_language(pipeline):
+    orchestrator, items = pipeline
+    publisher = orchestrator.publisher
+    publisher.languages = ["zh", "en"]
+    for item, lang in zip(items, publisher.languages, strict=True):
+        item.processing.artifacts[lang] = ContentArtifact(
+            language=lang, title=f"Title {lang}",
+            blocks=[ContentBlock(id="summary", title="Summary", content="Text", primary=True)],
+        )
+
+    asyncio.run(publisher.publish(items, total_fetched=5, date="2026-04-01"))
+
+    deliveries = [call.kwargs for call in publisher.webhook.send_daily_summary.await_args_list]
+    assert [(d["lang"], d["important_items"]) for d in deliveries] == [
+        ("zh", [items[0]]), ("en", [items[1]]),
+    ]
+    assert all(d["all_items_count"] == 5 for d in deliveries)
+
+
+@pytest.mark.parametrize("enabled,imap_enabled", [(False, True), (True, False), (True, True)])
+def test_email_delivery_does_not_require_imap(tmp_path, monkeypatch, enabled, imap_enabled):
+    config = Config(
+        ai=AIConfig(provider="openai", model="test", api_key_env="TEST_API_KEY"),
+        sources=SourcesConfig(),
+        email=EmailConfig(
+            enabled=enabled, imap_enabled=imap_enabled, email_address="news@example.com",
+            smtp_server="smtp.example.com", imap_server="imap.example.com",
+        ),
+    )
+    storage = StorageManager(str(tmp_path / "data"))
+    storage.add_subscriber("reader@example.com")
+    check, send = Mock(), Mock()
+    monkeypatch.setattr("src.services.email.EmailManager.check_subscriptions", check)
+    monkeypatch.setattr("src.services.email.EmailManager.send_daily_summary", send)
+    publisher = HorizonOrchestrator(config, storage).publisher
+    monkeypatch.chdir(tmp_path)
+    publisher.check_subscriptions()
+    asyncio.run(publisher.publish([], total_fetched=2, date="2026-04-01"))
+
+    assert check.called == (enabled and imap_enabled)
+    if enabled:
+        summary = (storage.summaries_dir / "horizon-2026-04-01-en.md").read_text(encoding="utf-8")
+        send.assert_called_once_with(summary, "Horizon Summary (EN) - 2026-04-01", ["reader@example.com"])
+    else:
+        send.assert_not_called()
 
 
 _LIQUID_ENDRAW_RE = re.compile(r"\{%-?\s*endraw\s*-?%\}", re.IGNORECASE)
@@ -164,8 +223,6 @@ def _assert_no_unescaped_liquid_outside_raw(body: str) -> None:
 
 
 def test_escape_jekyll_liquid_neutralizes_endraw_breakouts():
-    from src.orchestrator import _escape_jekyll_liquid
-
     assert _escape_jekyll_liquid("") == ""
 
     plain = _escape_jekyll_liquid("Hello {{ site.github.token }} and {% include x.html %}")
@@ -216,7 +273,7 @@ def test_published_pages_post_escapes_liquid_while_preserving_other_outputs(pipe
     # Non-Jekyll outputs must NOT be polluted with Jekyll raw directives
     assert "{% raw %}" not in summary
     assert payload in summary
-    delivery = orchestrator.webhook_notifier.send_daily_summary.await_args.kwargs
+    delivery = orchestrator.publisher.webhook.send_daily_summary.await_args.kwargs
     assert delivery["summary"] == summary
     assert "{% raw %}" not in delivery["summary"]
-    orchestrator.wechat_notifier.send_daily_summary.assert_awaited_once_with(summary, "zh")
+    orchestrator.publisher.wechat.send_daily_summary.assert_awaited_once_with(summary, "zh")

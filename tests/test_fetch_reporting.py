@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timezone
 from io import StringIO
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import Mock
 
 import pytest
 import httpx
@@ -20,6 +20,7 @@ from src.scrapers.reddit import RedditScraper
 from src.scrapers.telegram import TelegramScraper
 from src.scrapers.gdelt import GDELTScraper
 from src.scrapers.google_news import GoogleNewsScraper
+from src.services.publisher import DigestPublisher
 from src.models import (
     GitHubSourceConfig, HackerNewsConfig, RSSSourceConfig, RedditConfig,
     RedditSubredditConfig, TelegramConfig, TelegramChannelConfig, GDELTConfig,
@@ -46,8 +47,7 @@ def make_orchestrator() -> HorizonOrchestrator:
     orchestrator = object.__new__(HorizonOrchestrator)
     orchestrator.console = Console(file=StringIO())
     orchestrator.last_fetch_report = None
-    orchestrator.webhook_notifier = None
-    orchestrator.wechat_notifier = None
+    orchestrator.publisher = Mock(spec=DigestPublisher)
     return orchestrator
 
 
@@ -143,16 +143,11 @@ def test_partial_failure_keeps_items_and_source_names(monkeypatch) -> None:
     assert source_reports[1]["error"] == "ValueError: unavailable"
 
 
-@pytest.mark.parametrize("channel", ["webhook_notifier", "wechat_notifier"])
-def test_native_run_raises_when_every_attempted_source_failed(monkeypatch, channel) -> None:
+def test_native_run_raises_when_every_attempted_source_failed(monkeypatch) -> None:
     orchestrator = make_orchestrator()
     orchestrator.config = SimpleNamespace(  # type: ignore[assignment]
-        email=None,
         collection=SimpleNamespace(time_window_hours=24),
     )
-    orchestrator.email_manager = None
-    send_failure = AsyncMock()
-    setattr(orchestrator, channel, SimpleNamespace(send_failure=send_failure))
     report = FetchReport(
         [
             SourceFetchOutcome("GitHub", "failure", error="RuntimeError: down"),
@@ -166,21 +161,18 @@ def test_native_run_raises_when_every_attempted_source_failed(monkeypatch, chann
 
     monkeypatch.setattr(orchestrator, "fetch_all_sources", fetch_all_sources)
 
-    with pytest.raises(RuntimeError, match="All 2 attempted sources failed.*GitHub.*RSS Feeds"):
+    with pytest.raises(RuntimeError, match="All 2 attempted sources failed.*GitHub.*RSS Feeds") as exc:
         asyncio.run(orchestrator.run())
 
-    send_failure.assert_awaited_once()
+    orchestrator.publisher.notify_failure.assert_awaited_once_with(exc.value)
+    orchestrator.publisher.publish.assert_not_awaited()
 
 
 def test_native_run_treats_all_success_empty_as_no_content(monkeypatch) -> None:
     orchestrator = make_orchestrator()
     orchestrator.config = SimpleNamespace(  # type: ignore[assignment]
-        email=None,
         collection=SimpleNamespace(time_window_hours=24),
     )
-    orchestrator.email_manager = None
-    send_failure = AsyncMock()
-    orchestrator.webhook_notifier = SimpleNamespace(send_failure=send_failure)  # type: ignore[assignment]
 
     async def fetch_all_sources(since):  # type: ignore[no-untyped-def]
         orchestrator.last_fetch_report = FetchReport(
@@ -192,7 +184,8 @@ def test_native_run_treats_all_success_empty_as_no_content(monkeypatch) -> None:
 
     asyncio.run(orchestrator.run())
 
-    send_failure.assert_not_awaited()
+    orchestrator.publisher.notify_failure.assert_not_awaited()
+    orchestrator.publisher.publish.assert_not_awaited()
 
 
 @pytest.mark.parametrize("scraper_type,config,empty_payload", [
