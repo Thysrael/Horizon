@@ -8,6 +8,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 LOG_PREFIX="[$(date '+%Y-%m-%d %H:%M:%S')]"
+RUN_TIMEOUT_SEC="${HORIZON_RUN_TIMEOUT_SEC:-3600}"
 
 retry() {
     local attempt
@@ -35,8 +36,15 @@ git merge --ff-only origin/main
 # 2. Install/update dependencies using the committed lockfile
 uv sync --locked --quiet
 
-# 3. Run Horizon
-uv run --locked horizon --hours 24
+# 3. Run Horizon with a hard upper bound so one stuck network request cannot
+# block all future daily runs.
+if command -v timeout >/dev/null 2>&1; then
+    timeout --signal=TERM --kill-after=60s "${RUN_TIMEOUT_SEC}s" \
+        uv run --locked horizon --hours 24
+else
+    echo "$LOG_PREFIX WARNING: timeout command unavailable; running without an outer timeout." >&2
+    uv run --locked horizon --hours 24
+fi
 
 # 4. Deploy docs to gh-pages
 echo "$LOG_PREFIX Deploying to gh-pages..."
