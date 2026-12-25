@@ -21,7 +21,7 @@ def project(tmp_path, monkeypatch):
     for readme in release.READMES:
         readme.write_text(
             "## What's New\n\n<!-- whats-new:start -->\n"
-            "- **[v2.0.0: Custom Processing Profiles](https://github.com/owner/Horizon/releases/tag/v2.0.0)**\n"
+            "- **[v2.0.0: Custom Profiles](https://github.com/owner/Horizon/releases/tag/v2.0.0)**\n"
             "<!-- whats-new:end -->\n"
         )
     return tmp_path
@@ -84,13 +84,19 @@ def test_prepare_updates_project_lock_changelog_and_whats_new(project, monkeypat
     assert tomllib.loads((project / "uv.lock").read_text())["package"][0]["version"] == "2.1.0"
     text = release.CHANGELOG.read_text()
     assert text.index("## 2.1.0") < text.index("### Added") < text.index("### Fixed") < text.index("## 2.0.0")
+    title = release.release_title("v2.1.0")
+    assert title == "v2.1.0: Add weekly review"
     for readme in release.READMES:
         whats_new = readme.read_text()
-        assert whats_new.index("v2.1.0: Add weekly review") < whats_new.index("v2.0.0: Custom Processing Profiles")
+        assert whats_new.index(title) < whats_new.index("v2.0.0: Custom Profiles")
 
 
-@pytest.mark.parametrize("separator", [": ", " — "])
-def test_sync_whats_new_from_manual_github_release(project, monkeypatch, separator):
+@pytest.mark.parametrize("title", [
+    "v2.1.0: Weekly Review",
+    "Horizon v2.1.0: Weekly Review",
+    "Horizon v2.1.0 — Weekly Review",
+])
+def test_sync_whats_new_from_manual_github_release(project, monkeypatch, title):
     event_file = project / "event.json"
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_file))
     runs = Mock()
@@ -100,12 +106,11 @@ def test_sync_whats_new_from_manual_github_release(project, monkeypatch, separat
 
     # Already present (v2.0.0) or patch release (v2.0.1) should be ignored.
     for tag in ("v2.0.0", "v2.0.1"):
-        event_file.write_text(json.dumps({"release": {"tag_name": tag, "name": f"Horizon {tag}{separator}Fix"}}))
+        event_file.write_text(json.dumps({"release": {"tag_name": tag, "name": f"{tag}: Fix"}}))
         release.sync_whats_new()
     runs.assert_not_called()
 
     # Manual minor release with explicit subtitle syncs title and opens a PR.
-    title = f"Horizon v2.1.0{separator}Weekly Review"
     event_file.write_text(json.dumps({"release": {"tag_name": "v2.1.0", "name": title}}))
     release.sync_whats_new()
     for readme in release.READMES:
@@ -131,6 +136,7 @@ def test_prepare_patch_skips_whats_new(project, monkeypatch):
     monkeypatch.setattr(release, "output", lambda *args: git(*args) if args[0] == "git" else real_output(*args))
     release.prepare("patch")
     assert release.project_version() == "2.0.1"
+    assert release.release_title("v2.0.1") == "v2.0.1"
     assert {readme: readme.read_text() for readme in release.READMES} == before
 
 
@@ -154,6 +160,6 @@ def test_publish_only_reviewed_release_at_tested_commit(project, monkeypatch):
     release.publish()
     create.assert_called_once()
     assert create.call_args.args[0][:8] == [
-        "gh", "release", "create", "v2.0.0", "--target", sha, "--title", "Horizon v2.0.0: Custom Processing Profiles"
+        "gh", "release", "create", "v2.0.0", "--target", sha, "--title", "v2.0.0: Custom Profiles"
     ]
     assert create.call_args.kwargs["input"] == "Highlights\n\nPrevious notes."

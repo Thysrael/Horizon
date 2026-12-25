@@ -128,6 +128,16 @@ def release_label(tag: str, headline: str) -> str:
     return f"{tag}: {headline}"
 
 
+def release_title(tag: str) -> str:
+    """Reuse the What's New headline for major/minor releases; patches use the tag."""
+    if not tag.endswith(".0") or not READMES[0].exists():
+        return tag
+    _, _, rest = READMES[0].read_text(encoding="utf-8").partition(WHATS_NEW_START)
+    middle, _, _ = rest.partition(WHATS_NEW_END)
+    match = re.search(rf"^- \*\*\[{re.escape(tag)}\s*[:—]\s+([^\]]+)\]\(", middle, re.M)
+    return release_label(tag, match.group(1)) if match else tag
+
+
 def write_whats_new(tag: str, headline: str) -> bool:
     for readme in READMES:
         _, start, readme_rest = readme.read_text(encoding="utf-8").partition(WHATS_NEW_START)
@@ -215,15 +225,8 @@ def publish() -> None:
             raise SystemExit(f"Refusing to publish over existing tag {tag}.")
         print(f"{tag} already points to the tested commit; skipping.")
         return
-    release_title = f"Horizon {tag}"
-    if READMES[0].exists():
-        _, _, rest = READMES[0].read_text(encoding="utf-8").partition(WHATS_NEW_START)
-        middle, _, _ = rest.partition(WHATS_NEW_END)
-        match = re.search(rf"^- \*\*\[{re.escape(tag)}\s*[:—]\s+([^\]]+)\]\(", middle, re.M)
-        if match:
-            release_title = f"Horizon {release_label(tag, match.group(1))}"
     subprocess.run(
-        ["gh", "release", "create", tag, "--target", sha, "--title", release_title,
+        ["gh", "release", "create", tag, "--target", sha, "--title", release_title(tag),
          "--notes-file", "-"],
         input=f"{highlights.strip()}\n\n{notes.strip()}".strip(), text=True, check=True,
     )
