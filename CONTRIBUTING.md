@@ -22,6 +22,14 @@ If you want to contribute code or docs:
 
 Please keep pull requests focused and easy to review.
 
+### Where to put code
+
+- Give each module a clear responsibility. For example, the orchestrator decides when to publish; the publisher decides how to deliver a digest.
+- Keep related behavior together. Changing how one source parses a feed should rarely require edits to the rest of the pipeline.
+- Keep a helper near its caller until another part of Horizon needs the same behavior.
+- Use public interfaces across packages. Avoid circular imports and dependencies on another package's private helpers.
+- Treat the current layout as a guide. If a new responsibility doesn't fit an existing module, introduce one and explain the boundary in your PR.
+
 ### PR titles and commits
 
 We recommend [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
