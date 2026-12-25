@@ -294,6 +294,7 @@ even when a search returns nothing. The model sees the combined evidence, labele
 by destination block. It must use each result only in that block. Horizon checks
 the citation IDs against the results for that block, not the truth of the prose.
 Invalid output gets one correction attempt without repeating the searches.
+Invalid search arguments also get one correction attempt, before any search runs.
 
 The profile and output contract stay in the system message. The article,
 comments and tool results form a shared user-message prefix, followed by the

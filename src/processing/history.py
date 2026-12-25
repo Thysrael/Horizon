@@ -124,6 +124,15 @@ class HistorySearchTool:
         self._entries: list[HistoryEntry] | None = None
         self._load_lock = asyncio.Lock()
 
+    @staticmethod
+    def validate_arguments(arguments: dict[str, Any]) -> None:
+        query = arguments.get("query")
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("history_search requires a non-empty query")
+        days = arguments.get("days", 90)
+        if type(days) is not int or not 1 <= days <= 365:
+            raise ValueError("history_search days must be an integer from 1 to 365")
+
     async def execute(
         self,
         arguments: dict[str, Any],
@@ -131,12 +140,9 @@ class HistorySearchTool:
         before: date | None = None,
         exclude_url: str = "",
     ) -> list[dict[str, str]]:
-        query = arguments.get("query")
-        if not isinstance(query, str) or not query.strip():
-            raise ValueError("history_search requires a non-empty query")
+        self.validate_arguments(arguments)
+        query = arguments["query"]
         days = arguments.get("days", 90)
-        if type(days) is not int or not 1 <= days <= 365:
-            raise ValueError("history_search days must be an integer from 1 to 365")
         if self.summaries_dir is None:
             return []
 

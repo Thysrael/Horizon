@@ -28,10 +28,15 @@ class WebSearchTool:
     name = "web_search"
     default_timeout_sec = 60.0
 
-    async def execute(self, arguments: dict[str, Any]) -> list[dict[str, str]]:
+    @staticmethod
+    def validate_arguments(arguments: dict[str, Any]) -> None:
         query = arguments.get("query")
         if not isinstance(query, str) or not query.strip():
             raise ValueError("web_search requires a non-empty query")
+
+    async def execute(self, arguments: dict[str, Any]) -> list[dict[str, str]]:
+        self.validate_arguments(arguments)
+        query = arguments["query"]
         try:
             timeout_sec = max(0.1, float(os.getenv("HORIZON_WEB_SEARCH_TIMEOUT", self.default_timeout_sec)))
         except ValueError:
@@ -74,6 +79,10 @@ class ToolRegistry:
     @property
     def names(self) -> set[str]:
         return set(self._tools)
+
+    def validate_arguments(self, tool: str, arguments: dict[str, Any]) -> None:
+        """Raise ValueError if the tool would reject these arguments."""
+        self._tools[tool].validate_arguments(arguments)
 
     async def execute(
         self,

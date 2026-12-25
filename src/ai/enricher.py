@@ -287,6 +287,8 @@ class ContentEnricher:
                     raise ValueError(
                         f"Tool {request.tool} is not allowed for block {request.block_id}"
                     )
+            for request in self._requests_to_run(plan):
+                self.tools.validate_arguments(request.tool, request.arguments)
 
         plan = await self._complete_model(
             ToolPlan,
@@ -297,6 +299,22 @@ class ContentEnricher:
         )
 
         results = []
+        for request in self._requests_to_run(plan):
+            results.append(
+                await self.tools.execute(
+                    request_id=f"tool-{len(results) + 1}",
+                    block_id=request.block_id,
+                    tool=request.tool,
+                    arguments=request.arguments,
+                    current_item=item,
+                )
+            )
+        return results
+
+    @staticmethod
+    def _requests_to_run(plan: ToolPlan) -> list[ToolRequest]:
+        """Drop repeated requests and every history search after the first."""
+        requests = []
         seen = set()
         history_requested = False
         for request in plan.tool_requests[:MAX_TOOL_REQUESTS]:
@@ -308,16 +326,8 @@ class ContentEnricher:
             if key in seen:
                 continue
             seen.add(key)
-            results.append(
-                await self.tools.execute(
-                    request_id=f"tool-{len(results) + 1}",
-                    block_id=request.block_id,
-                    tool=request.tool,
-                    arguments=request.arguments,
-                    current_item=item,
-                )
-            )
-        return results
+            requests.append(request)
+        return requests
 
     @staticmethod
     def _sources_from_tool_results(
