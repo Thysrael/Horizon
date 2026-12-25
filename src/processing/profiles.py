@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 if TYPE_CHECKING:
-    from ..models import DigestConfig
+    from ..models import Config, DigestConfig
 
 BUILTIN_PROFILES_DIR = Path(__file__).resolve().parents[1] / "_builtin_profiles"
 
@@ -84,6 +84,18 @@ class ProfileRegistry:
         self.default_profile = default_profile
 
     @classmethod
+    def from_config(cls, config: "Config", *, base_dir: Path | None = None) -> "ProfileRegistry":
+        """Load the workspace's profiles and check all runtime references."""
+        processing = config.processing
+        registry = cls.load(
+            Path(processing.profiles_dir).expanduser(),
+            processing.default_profile,
+            base_dir=base_dir,
+        )
+        registry.validate_config(config)
+        return registry
+
+    @classmethod
     def load(
         cls,
         profiles_dir: Path,
@@ -134,6 +146,28 @@ class ProfileRegistry:
         except KeyError as exc:
             raise ValueError(f"Unknown processing profile: {profile_id}") from exc
 
+    def validate_config(self, config: "Config") -> None:
+        """Check references against this catalog without changing the config."""
+        self.validate_source_references(config.sources.model_dump(mode="json"))
+        for profile_id in config.processing.profile_settings:
+            self.get(profile_id)
+        self.validate_digest_references(config.digest)
+
+    def candidate_ids(self, requested: list[str]) -> tuple[str, ...]:
+        """Normalize and validate an ordered set of candidates for AI routing."""
+        if not requested:
+            raise ValueError("profile candidate list cannot be empty")
+        if any(not isinstance(value, str) or not value.strip() for value in requested):
+            raise ValueError("profile candidates must be non-empty strings")
+        ids = tuple(value.strip() for value in requested)
+        if len(ids) != len(set(ids)):
+            raise ValueError("profile candidates must be unique")
+        if "auto" in ids:
+            raise ValueError("profile candidate list cannot contain 'auto'")
+        for profile_id in ids:
+            self.get(profile_id)
+        return ids
+
     def validate_source_references(self, value: object) -> None:
         """Reject unknown explicit profile IDs anywhere in source config."""
         if isinstance(value, dict):
@@ -143,21 +177,7 @@ class ProfileRegistry:
                 if normalized and normalized != "auto":
                     self.get(normalized)
             elif isinstance(requested, list):
-                normalized = [
-                    profile_id.strip()
-                    for profile_id in requested
-                    if isinstance(profile_id, str) and profile_id.strip()
-                ]
-                if not normalized:
-                    raise ValueError("profile candidate list cannot be empty")
-                if len(normalized) != len(requested):
-                    raise ValueError("profile candidates must be non-empty strings")
-                if len(normalized) != len(set(normalized)):
-                    raise ValueError("profile candidates must be unique")
-                if "auto" in normalized:
-                    raise ValueError("profile candidate list cannot contain 'auto'")
-                for profile_id in normalized:
-                    self.get(profile_id)
+                self.candidate_ids(requested)
             for child in value.values():
                 self.validate_source_references(child)
         elif isinstance(value, list):
@@ -165,7 +185,12 @@ class ProfileRegistry:
                 self.validate_source_references(child)
 
     def validate_digest_references(self, digest: "DigestConfig") -> None:
-        """Reject unknown profile IDs in profile-based digest quota groups."""
+        """Section order always refers to profiles; quota groups may use categories."""
+        unknown = set(digest.profile_order) - self.ids
+        if unknown:
+            raise ValueError(
+                f"digest.profile_order contains unknown profiles ({', '.join(sorted(unknown))})"
+            )
         if digest.group_by != "profile":
             return
         requested = {
@@ -179,6 +204,12 @@ class ProfileRegistry:
                 'digest.category_groups contains unknown profiles for group_by "profile" '
                 f"({', '.join(sorted(unknown))})"
             )
+
+    def digest_order(self, digest: "DigestConfig") -> list[str]:
+        """Complete explicit priorities in discovery order, or keep item order."""
+        if not digest.profile_order:
+            return []
+        return list(dict.fromkeys([*digest.profile_order, *self._profiles]))
 
     @property
     def ids(self) -> set[str]:

@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -25,6 +26,7 @@ from src.models import (
     TwitterConfig,
 )
 from src.orchestrator import HorizonOrchestrator
+from src.processing import ProfileRegistry
 from src.scrapers.collector import FetchReport, SourceFetchOutcome
 from src.scrapers.twitter import TwitterScraper
 
@@ -271,7 +273,8 @@ def test_profile_without_threshold_bypasses_score_filter() -> None:
     assert orchestrator.passes_profile_filter(make_item("item", 1.0, "ai"))
 
 
-def test_rejects_settings_for_unknown_profile() -> None:
+@pytest.mark.parametrize("preloaded", [False, True])
+def test_rejects_settings_for_unknown_profile(preloaded) -> None:
     config = Config(
         ai=AIConfig(
             provider="openai",
@@ -286,11 +289,12 @@ def test_rejects_settings_for_unknown_profile() -> None:
         ),
     )
 
+    profiles = ProfileRegistry.load(Path("profiles"), "tech-news") if preloaded else None
     with pytest.raises(ValueError, match="Unknown processing profile: missing"):
-        HorizonOrchestrator(config, SimpleNamespace())
+        HorizonOrchestrator(config, SimpleNamespace(), profiles=profiles)
 
 
-def test_appends_profiles_missing_from_configured_order() -> None:
+def test_publisher_completes_profile_order_without_changing_config() -> None:
     config = Config(
         ai=AIConfig(
             provider="openai",
@@ -301,9 +305,10 @@ def test_appends_profiles_missing_from_configured_order() -> None:
         digest=DigestConfig(profile_order=["tech-news", "tech-blog"]),
     )
 
-    HorizonOrchestrator(config, SimpleNamespace())
+    orchestrator = HorizonOrchestrator(config, SimpleNamespace())
 
-    assert config.digest.profile_order == [
+    assert config.digest.profile_order == ["tech-news", "tech-blog"]
+    assert orchestrator.publisher.summarizer.profile_order == [
         "tech-news",
         "tech-blog",
         "ai-creator",

@@ -28,7 +28,7 @@ class DigestPublisher:
         self.icons = icons
         self.languages = config.ai.languages
         self.summarizer = DailySummarizer(
-            profile_names=profiles.names, profile_order=config.digest.profile_order
+            profile_names=profiles.names, profile_order=profiles.digest_order(config.digest)
         )
         self.email = (
             EmailManager(config.email, console=console)

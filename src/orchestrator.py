@@ -32,6 +32,8 @@ class HorizonOrchestrator:
         storage: StorageManager,
         console: Optional[Console] = None,
         profiles: Optional[ProfileRegistry] = None,
+        *,
+        base_dir: Path | None = None,
     ):
         """Initialize orchestrator.
 
@@ -39,33 +41,18 @@ class HorizonOrchestrator:
             config: Application configuration
             storage: Storage manager
             console: Shared Rich Console instance
+            profiles: Preloaded profiles, if supplied by the caller
+            base_dir: Workspace for relative profile paths when loading profiles
         """
         self.config = config
         self.storage = storage
         self.console = console or Console(stderr=True)
         self.icons = get_icons(config.display.icon_style)
-        self.profiles = profiles or ProfileRegistry.load(
-            Path(config.processing.profiles_dir), config.processing.default_profile
-        )
-        self.profiles.validate_source_references(
-            config.sources.model_dump(mode="json")
-        )
-        for profile_id in config.processing.profile_settings:
-            self.profiles.get(profile_id)
-        if config.digest.profile_order:
-            configured_profiles = set(config.digest.profile_order)
-            unknown_profiles = configured_profiles - self.profiles.ids
-            if unknown_profiles:
-                raise ValueError(
-                    "digest.profile_order contains unknown profiles "
-                    f"({', '.join(sorted(unknown_profiles))})"
-                )
-            config.digest.profile_order.extend(
-                profile.id
-                for profile in self.profiles.profiles
-                if profile.id not in configured_profiles
-            )
-        self.profiles.validate_digest_references(config.digest)
+        if profiles is None:
+            profiles = ProfileRegistry.from_config(config, base_dir=base_dir)
+        else:
+            profiles.validate_config(config)
+        self.profiles = profiles
         self.collector = SourceCollector(config, self.console, self.icons)
         self.selector = DigestSelector(config, self.console, self.icons, get_analyzer=lambda: self.analyzer)
         self.publisher = DigestPublisher(config, storage, self.profiles, self.console, self.icons)

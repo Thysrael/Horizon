@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from src.ai.classifier import ContentClassifier
 from src.ai.prompting.classification import classification_user_prompt
 from src.models import (
@@ -125,7 +127,7 @@ def test_candidate_profiles_restrict_ai_catalog():
         url="https://example.com/finance",
         content="The central bank reduced its benchmark rate.",
         published_at=datetime.now(timezone.utc),
-        profile=["tech-news", "finance-news"],
+        profile=[" tech-news ", "finance-news"],
     )
 
     profile = asyncio.run(
@@ -138,6 +140,15 @@ def test_candidate_profiles_restrict_ai_catalog():
     assert "## tech-news:" in requests[0]["user"]
     assert "## finance-news:" in requests[0]["user"]
     assert "## tech-blog:" not in requests[0]["user"]
+
+
+@pytest.mark.parametrize("candidates", [[], ["other", " other "], ["auto"]])
+def test_invalid_candidate_list_does_not_fall_back_to_unrestricted_routing(candidates):
+    item = make_processed_item(requested="tech-news", classified="tech-news")
+    item.profile = candidates
+
+    with pytest.raises(ValueError, match="profile candidate"):
+        asyncio.run(ContentClassifier(SimpleNamespace(), PROFILES).resolve(item))
 
 
 def test_candidate_classification_failure_falls_back_within_candidates():

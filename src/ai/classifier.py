@@ -31,11 +31,12 @@ class ContentClassifier:
         self.profiles = profiles
 
     async def resolve(self, item: ContentItem) -> LoadedProfile:
-        requested = item.profile or "auto"
-        candidate_ids = (
-            self._candidate_ids(requested) if isinstance(requested, list) else None
-        )
-        requested_id = requested.strip() if isinstance(requested, str) else None
+        if isinstance(item.profile, list):
+            candidate_ids = self.profiles.candidate_ids(item.profile)
+            requested_id = None
+        else:
+            candidate_ids = None
+            requested_id = (item.profile or "auto").strip()
         if (
             item.processing
             and item.processing.classification.method == "ai_match"
@@ -99,20 +100,6 @@ class ContentClassifier:
 
         item.processing = ProcessingResult(classification=classification)
         return profile
-
-    def _candidate_ids(self, requested: list[str]) -> tuple[str, ...]:
-        candidate_ids = tuple(profile_id.strip() for profile_id in requested)
-        if not candidate_ids:
-            raise ValueError("profile candidate list cannot be empty")
-        if any(not profile_id for profile_id in candidate_ids):
-            raise ValueError("profile candidates must be non-empty strings")
-        if len(candidate_ids) != len(set(candidate_ids)):
-            raise ValueError("profile candidates must be unique")
-        for profile_id in candidate_ids:
-            if profile_id == "auto":
-                raise ValueError("profile candidate list cannot contain 'auto'")
-            self.profiles.get(profile_id)
-        return candidate_ids
 
     async def _classify(
         self,

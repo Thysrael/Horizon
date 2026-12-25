@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 import src.processing.profiles as profile_module
-from src.models import ProcessingConfig, ProfileSettingsConfig
+from src.models import Config, ProcessingConfig, ProfileSettingsConfig
 from src.processing import ProfileRegistry
 
 
@@ -35,12 +35,33 @@ def test_loads_builtin_profiles():
     assert finance_impact.optional is True
 
 
+def test_from_config_resolves_workspace_profiles_without_mutating_config(tmp_path):
+    source_profiles = Path(__file__).resolve().parents[1] / "profiles"
+    for profile_id in ("tech-blog", "tech-news"):
+        shutil.copytree(source_profiles / profile_id, tmp_path / "custom" / profile_id)
+    config = Config.model_validate({
+        "ai": {"provider": "openai", "model": "test", "api_key_env": "TEST_API_KEY"},
+        "sources": {"hackernews": {"profile": ["tech-news", " tech-blog "]}},
+        "processing": {"profiles_dir": "custom", "default_profile": "tech-blog"},
+        "digest": {"profile_order": ["tech-news"]},
+    })
+    original = config.model_dump()
+
+    registry = ProfileRegistry.from_config(config, base_dir=tmp_path)
+
+    assert registry.default_profile == "tech-blog"
+    assert registry.ids == {"tech-news", "tech-blog"}
+    assert registry.digest_order(config.digest) == ["tech-news", "tech-blog"]
+    assert config.model_dump() == original
+
+
 @pytest.mark.parametrize(
     ("route", "message"),
     [
         ([], "cannot be empty"),
         (["tech-news", ""], "non-empty strings"),
         (["tech-news", "tech-news"], "must be unique"),
+        (["tech-news", " tech-news "], "must be unique"),
         (["tech-news", "auto"], "cannot contain 'auto'"),
         (["tech-news", "missing"], "Unknown processing profile"),
     ],

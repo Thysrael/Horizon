@@ -65,6 +65,8 @@ def make_item(item_id: str, score: float | None = None) -> ContentItem:
         ),
     )
     return item
+
+
 def test_validate_config_smoke(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     config_path = tmp_path / "config.json"
@@ -106,14 +108,21 @@ def test_validate_config_checks_model_list_keys(tmp_path: Path, monkeypatch) -> 
     assert result["missing_env"] == ["HZ_TEST_BACKUP"]
 
 
-def test_validate_config_rejects_unknown_group_by_profile(tmp_path: Path) -> None:
+@pytest.mark.parametrize("overrides", [
+    {"sources": {"telegram": {"channels": [{"channel": "news", "profile": ["tech-news", "missing-profile"]}]}}},
+    {"processing": {"profile_settings": {"missing-profile": {"threshold": 7}}}},
+    {"digest": {"profile_order": ["missing-profile"]}},
+    {"digest": {
+        "group_by": "profile",
+        "category_groups": {"tech": {"limit": 1, "categories": ["tech-news", "missing-profile"]}},
+    }},
+])
+def test_validate_config_rejects_unknown_profile_references(tmp_path: Path, overrides) -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    config = json.loads(
-        (repo_root / "data" / "config.example.json").read_text(encoding="utf-8")
-    )
-    config["digest"]["group_by"] = "profile"
-    config["digest"]["category_groups"] = {
-        "tech": {"limit": 1, "categories": ["tech-news", "missing-profile"]}
+    config = {
+        "ai": {"provider": "openai", "model": "test", "api_key_env": "TEST_API_KEY"},
+        "sources": {},
+        **overrides,
     }
     config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
@@ -200,7 +209,6 @@ def test_metrics_tool_smoke() -> None:
 
 def test_fetch_items_uses_public_orchestrator_api(tmp_path: Path, monkeypatch) -> None:
     service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
-    monkeypatch.setattr(service, "_profiles", lambda ctx: PROFILES)
     config_path = tmp_path / "config.json"
 
     monkeypatch.setattr(
@@ -221,9 +229,9 @@ def test_fetch_items_uses_public_orchestrator_api(tmp_path: Path, monkeypatch) -
     items = [make_item("item-1"), make_item("item-2")]
     report = FetchReport([SourceFetchOutcome("RSS Feeds", "success", items)])
 
-    def build_orchestrator(config, storage, console, profiles):  # type: ignore[no-untyped-def]
+    def build_orchestrator(config, storage, console, base_dir):  # type: ignore[no-untyped-def]
         assert console is service.console
-        assert profiles is PROFILES
+        assert base_dir == tmp_path
         return SimpleNamespace(
             collector=SimpleNamespace(fetch=AsyncMock(return_value=report)),
             merge_cross_source_duplicates=lambda items: items[:1],
@@ -294,7 +302,6 @@ def test_fetch_items_includes_fetch_report_in_response_and_metadata(
 
 def test_filter_items_uses_public_filtering_pipeline_api(tmp_path: Path, monkeypatch) -> None:
     service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
-    monkeypatch.setattr(service, "_profiles", lambda ctx: PROFILES)
     service.run_store.create_run("run-topic-dedup")
 
     monkeypatch.setattr(
@@ -302,13 +309,9 @@ def test_filter_items_uses_public_filtering_pipeline_api(tmp_path: Path, monkeyp
         "_load_stage_items",
         lambda **kwargs: (
             [make_item("item-1", score=9.0), make_item("item-2", score=8.0)],
-            SimpleNamespace(
-                config_path=tmp_path / "config.json",
-                config=SimpleNamespace(ai=SimpleNamespace(provider="openai"), digest=SimpleNamespace()),
-            ),
+            SimpleNamespace(config=SimpleNamespace(ai=SimpleNamespace(provider="openai"))),
         ),
     )
-    monkeypatch.setattr("src.mcp.service.make_storage", lambda config_path: object())
 
     class FakeOrchestrator:
         async def select_digest_items(self, items, **kwargs):  # type: ignore[no-untyped-def]
@@ -321,10 +324,7 @@ def test_filter_items_uses_public_filtering_pipeline_api(tmp_path: Path, monkeyp
                 balanced_digest=BalancedDigestResult(items=kept),
             )
 
-    monkeypatch.setattr(
-        "src.mcp.service.HorizonOrchestrator",
-        lambda config, storage, console, profiles: FakeOrchestrator(),
-    )
+    monkeypatch.setattr(service, "_orchestrator", lambda ctx: FakeOrchestrator())
 
     result = asyncio.run(service.filter_items(run_id="run-topic-dedup", topic_dedup=True))
 
@@ -335,25 +335,15 @@ def test_filter_items_uses_public_filtering_pipeline_api(tmp_path: Path, monkeyp
 
 def test_filter_items_applies_balanced_digest(tmp_path: Path, monkeypatch) -> None:
     service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
-    monkeypatch.setattr(service, "_profiles", lambda ctx: PROFILES)
     service.run_store.create_run("run-balanced")
-    filtering = SimpleNamespace(
-        max_items=1,
-        category_groups={},
-    )
-
     monkeypatch.setattr(
         service,
         "_load_stage_items",
         lambda **kwargs: (
             [make_item("item-1", score=9.0), make_item("item-2", score=8.0)],
-            SimpleNamespace(
-                config_path=tmp_path / "config.json",
-                config=SimpleNamespace(digest=filtering),
-            ),
+            SimpleNamespace(),
         ),
     )
-    monkeypatch.setattr("src.mcp.service.make_storage", lambda config_path: object())
 
     class FakeOrchestrator:
         async def select_digest_items(self, items, **kwargs):  # type: ignore[no-untyped-def]
@@ -370,10 +360,7 @@ def test_filter_items_applies_balanced_digest(tmp_path: Path, monkeypatch) -> No
                 ),
             )
 
-    monkeypatch.setattr(
-        "src.mcp.service.HorizonOrchestrator",
-        lambda config, storage, console, profiles: FakeOrchestrator(),
-    )
+    monkeypatch.setattr(service, "_orchestrator", lambda ctx: FakeOrchestrator())
 
     result = asyncio.run(
         service.filter_items(run_id="run-balanced", topic_dedup=False)
@@ -387,7 +374,6 @@ def test_filter_items_applies_balanced_digest(tmp_path: Path, monkeypatch) -> No
 
 def test_filter_items_matches_native_filtering_pipeline(tmp_path: Path, monkeypatch) -> None:
     service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
-    monkeypatch.setattr(service, "_profiles", lambda ctx: PROFILES)
     service.run_store.create_run("run-parity")
     config = Config(
         ai=AIConfig(provider="openai", model="test", api_key_env="TEST_API_KEY"),
@@ -421,6 +407,7 @@ def test_filter_items_matches_native_filtering_pipeline(tmp_path: Path, monkeypa
         lambda **kwargs: (
             items,
             SimpleNamespace(
+                horizon_path=Path(__file__).resolve().parents[1],
                 config_path=tmp_path / "config.json",
                 config=config,
             ),
@@ -475,44 +462,17 @@ def test_filter_items_counts_reanalysis_before_quotas(tmp_path, monkeypatch) -> 
     assert [item["id"] for item in service.run_store.load_items(run_id, "filtered")] == ["kept"]
 
 
-def test_generate_summary_persists_informative_empty_summary(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_generate_summary_persists_informative_empty_summary(tmp_path: Path) -> None:
     service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
-    profile_order = ["tech-news", "tech-blog", "finance-news"]
-    received_orders = []
-
-    class RecordingSummarizer(DailySummarizer):
-        def __init__(self, *, profile_names=None, profile_order=None):  # type: ignore[no-untyped-def]
-            received_orders.append(profile_order)
-            super().__init__(
-                profile_names=profile_names,
-                profile_order=profile_order,
-            )
-
-    monkeypatch.setattr(service, "_profiles", lambda ctx: PROFILES)
-    monkeypatch.setattr("src.mcp.service.DailySummarizer", RecordingSummarizer)
     service.run_store.create_run("run-empty")
     service.run_store.save_items("run-empty", "raw", [])
     service.run_store.save_items("run-empty", "filtered", [])
 
-    monkeypatch.setattr(
-        service,
-        "_build_context",
-        lambda **kwargs: (
-            SimpleNamespace(
-                config=SimpleNamespace(
-                    digest=SimpleNamespace(profile_order=profile_order)
-                ),
-            ),
-            [],
-            [],
-        ),
-    )
-
     result = asyncio.run(
         service.generate_summary(
-            run_id="run-empty", language="en", source_stage="filtered"
+            run_id="run-empty", language="en", source_stage="filtered",
+            horizon_path=str(Path(__file__).resolve().parents[1]),
+            config_path="data/config.example.json",
         )
     )
 
@@ -523,9 +483,39 @@ def test_generate_summary_persists_informative_empty_summary(
     persisted = Path(result["summary_path"]).read_text(encoding="utf-8")
 
     assert result["items_used"] == 0
-    assert received_orders == [profile_order]
     assert persisted == expected
     assert result["preview"] == expected[:1200]
+
+
+@pytest.mark.parametrize("order,expected", [
+    ([], ["Technology Blog", "Financial News", "Technology News"]),
+    (["tech-news"], ["Technology News", "Financial News", "Technology Blog"]),
+])
+def test_summary_profile_order_matches_publisher(tmp_path, order, expected) -> None:
+    service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
+    run_id = service.run_store.create_run()
+    config = Config(
+        ai=AIConfig(provider="openai", model="test", api_key_env="TEST_API_KEY"),
+        sources=SourcesConfig(),
+        digest=DigestConfig(profile_order=order),
+    )
+    path = tmp_path / "config.json"
+    path.write_text(config.model_dump_json(), encoding="utf-8")
+    items = [make_item(profile, 8) for profile in ("tech-blog", "finance-news", "tech-news")]
+    for item in items:
+        item.processing.classification.profile = item.id
+    service.run_store.save_items(run_id, "filtered", [item.model_dump(mode="json") for item in items])
+
+    result = asyncio.run(service.generate_summary(
+        run_id, language="en", horizon_path=str(Path(__file__).resolve().parents[1]), config_path=str(path)
+    ))
+    markdown = Path(result["summary_path"]).read_text(encoding="utf-8")
+    publisher = HorizonOrchestrator(config, SimpleNamespace(), profiles=PROFILES).publisher
+    groups = publisher.summarizer.build_view(items, "en").groups
+
+    assert [group.name for group in groups] == expected
+    assert [line[3:] for line in markdown.splitlines() if line.startswith("## ")] == expected
+    assert config.digest.profile_order == order
 
 
 def test_run_pipeline_skips_enrichment_when_filter_is_empty(

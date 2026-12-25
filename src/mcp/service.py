@@ -232,14 +232,7 @@ class HorizonPipelineService:
             sources=sources,
         )
 
-        try:
-            self._profiles(ctx).validate_digest_references(ctx.config.digest)
-        except ValueError as exc:
-            raise HorizonMcpError(
-                code="HZ_CONFIG_INVALID",
-                message="Config references unknown processing profiles.",
-                details={"config_path": str(ctx.config_path), "error": str(exc)},
-            ) from exc
+        self._profiles(ctx)
 
         warnings: list[str] = []
         missing_env: list[str] = []
@@ -558,9 +551,9 @@ class HorizonPipelineService:
         total_fetched = self._total_fetched(run_id, fallback=len(items))
         date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
+        profiles = self._profiles(ctx)
         summarizer = DailySummarizer(
-            profile_names=self._profiles(ctx).names,
-            profile_order=ctx.config.digest.profile_order,
+            profile_names=profiles.names, profile_order=profiles.digest_order(ctx.config.digest)
         )
         summary = await summarizer.generate_summary(
             items,
@@ -734,7 +727,7 @@ class HorizonPipelineService:
             ctx.config,
             storage,
             console=self.console,
-            profiles=self._profiles(ctx),
+            base_dir=ctx.horizon_path,
         )
 
     def _pick_summary_stage(self, run_id: str) -> str:
@@ -756,11 +749,14 @@ class HorizonPipelineService:
 
     @staticmethod
     def _profiles(ctx: PipelineContext) -> ProfileRegistry:
-        return ProfileRegistry.load(
-            Path(ctx.config.processing.profiles_dir).expanduser(),
-            ctx.config.processing.default_profile,
-            base_dir=ctx.horizon_path,
-        )
+        try:
+            return ProfileRegistry.from_config(ctx.config, base_dir=ctx.horizon_path)
+        except ValueError as exc:
+            raise HorizonMcpError(
+                code="HZ_CONFIG_INVALID",
+                message="Invalid processing profile configuration.",
+                details={"config_path": str(ctx.config_path), "error": str(exc)},
+            ) from exc
 
     @staticmethod
     def _score_distribution(items: list[ContentItem]) -> dict[str, int]:
