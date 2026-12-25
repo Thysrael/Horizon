@@ -1,9 +1,10 @@
 """GitHub scraper implementation."""
 
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 import httpx
+from bs4 import BeautifulSoup
 
 from .base import BaseScraper, FetchResult
 from ..models import ContentItem, SourceType, GitHubSourceConfig
@@ -56,10 +57,80 @@ class GitHubScraper(BaseScraper):
                 await result.collect(source.username, self._fetch_user_events(source, since))
             elif source.type == "repo_releases" and source.owner and source.repo:
                 await result.collect(f"{source.owner}/{source.repo}", self._fetch_repo_releases(source, since))
+            elif source.type == "trending":
+                await result.collect("trending", self._fetch_trending(source, since))
             else:
                 result.fail(source.username or source.repo or source.type, ValueError("Invalid GitHub source configuration"))
 
         return result
+
+    async def _fetch_trending(
+        self,
+        source: GitHubSourceConfig,
+        since: datetime,
+    ) -> List[ContentItem]:
+        """Scrape the GitHub Trending page (https://github.com/trending).
+
+        GitHub has no public Trending API, so the daily trending page is
+        parsed with BeautifulSoup. Item ids are date-scoped so a repository
+        that trends on consecutive days re-enters the digest each day.
+        The ``since`` window does not apply: the page is a live snapshot.
+        """
+        url = "https://github.com/trending?since=daily"
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
+        response = await self.client.get(url, headers=headers, follow_redirects=True)
+        response.raise_for_status()
+        soup = BeautifulSoup(response.text, "html.parser")
+        today = datetime.now(timezone.utc).date().isoformat()
+        items: List[ContentItem] = []
+        for article in soup.select("article.Box-row"):
+            link = article.select_one("h2 a")
+            href = (link.get("href") or "").strip() if link else ""
+            repo_path = href.strip("/")
+            if not repo_path or "/" not in repo_path:
+                continue
+            owner, _, repo = repo_path.partition("/")
+            desc_el = article.select_one("p")
+            description = desc_el.get_text(" ", strip=True) if desc_el else ""
+            today_el = article.select_one("span.d-inline-block.float-sm-right")
+            stars_today = today_el.get_text(" ", strip=True) if today_el else ""
+            stars_el = article.select_one("a[href*=stargazers]")
+            stars_total = stars_el.get_text(strip=True) if stars_el else ""
+            lang_el = article.select_one("span[itemprop=programmingLanguage]")
+            language = lang_el.get_text(strip=True) if lang_el else ""
+            content_parts = [
+                f"GitHub trending repository (daily): {owner}/{repo}",
+                f"Description: {description}" if description else "",
+                f"Programming language: {language}" if language else "",
+                f"Total stars: {stars_total}" if stars_total else "",
+                stars_today,
+            ]
+            items.append(
+                ContentItem(
+                    id=self._generate_id("github", "trending", f"{today}:{repo_path}"),
+                    source_type=SourceType.GITHUB,
+                    title=f"{owner}/{repo}",
+                    url=f"https://github.com/{repo_path}",
+                    content="\n".join(part for part in content_parts if part) or None,
+                    author=owner,
+                    published_at=datetime.now(timezone.utc),
+                    profile=source.profile,
+                    metadata={
+                        "stars_today": stars_today,
+                        "stars_total": stars_total,
+                        "language": language,
+                        "trending_period": "daily",
+                    },
+                )
+            )
+        return items
 
     async def _fetch_user_events(
         self,
