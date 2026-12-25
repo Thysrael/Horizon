@@ -11,8 +11,13 @@ Horizon fetches content from multiple source types. Scrapers inherit from `BaseS
 Its status distinguishes `success`, `empty`, `partial_failure`, and `failure`.
 A successful request with no new items still counts as successful. Missing
 credentials/dependencies and exhausted request failures must be reported rather
-than returned as an empty success. The orchestrator aggregates these results for
-both CLI and MCP, retaining items from healthy sources.
+than returned as an empty success.
+
+Both the CLI and MCP call `SourceCollector.fetch(since)` in `src/scrapers/collector.py`.
+It returns a `FetchReport` with per-source `outcomes` and the combined `items`
+in `SOURCE_REGISTRY` order. If a source fails, the report keeps items from
+the other sources. `HorizonOrchestrator.fetch_all_sources(since)` still returns
+just the list of items.
 
 For independent feeds, users, or queries, use
 `await result.collect(label, fetch_items())`; the inner coroutine returns a list

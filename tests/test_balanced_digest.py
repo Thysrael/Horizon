@@ -27,6 +27,7 @@ from src.models import (
 )
 from src.orchestrator import HorizonOrchestrator
 from src.processing import ProfileRegistry
+from src.scrapers.collector import FetchReport, SourceFetchOutcome
 
 
 def make_item(
@@ -402,8 +403,7 @@ def test_run_applies_balanced_digest_before_enrichment(tmp_path, monkeypatch) ->
     ]
     enriched_ids: list[str] = []
 
-    async def fetch_all_sources(since):  # type: ignore[no-untyped-def]
-        return items
+    report = FetchReport([SourceFetchOutcome("RSS Feeds", "success", items)])
 
     async def analyze_content(input_items):  # type: ignore[no-untyped-def]
         return input_items
@@ -418,7 +418,7 @@ def test_run_applies_balanced_digest_before_enrichment(tmp_path, monkeypatch) ->
         enriched_ids.extend(item.id for item in input_items)
         return EnrichmentBatchResult(succeeded_ids=list(enriched_ids))
 
-    monkeypatch.setattr(orchestrator, "fetch_all_sources", fetch_all_sources)
+    monkeypatch.setattr(orchestrator.collector, "fetch", AsyncMock(return_value=report))
     monkeypatch.setattr(orchestrator, "analyze_items", analyze_content)
     monkeypatch.setattr(orchestrator, "merge_topic_duplicates", merge_topic_duplicates)
     monkeypatch.setattr(orchestrator, "_expand_twitter_discussion", expand_twitter_discussion)
@@ -445,8 +445,7 @@ def test_run_balances_after_twitter_reanalysis(tmp_path, monkeypatch) -> None:
     items = [make_item("first", 9.0, "ai"), make_item("second", 8.0, "ai")]
     enriched_ids: list[str] = []
 
-    async def fetch_all_sources(since):  # type: ignore[no-untyped-def]
-        return items
+    report = FetchReport([SourceFetchOutcome("RSS Feeds", "success", items)])
 
     async def analyze_content(input_items):  # type: ignore[no-untyped-def]
         return input_items
@@ -466,7 +465,7 @@ def test_run_balances_after_twitter_reanalysis(tmp_path, monkeypatch) -> None:
         enriched_ids.extend(item.id for item in input_items)
         return EnrichmentBatchResult(succeeded_ids=list(enriched_ids))
 
-    monkeypatch.setattr(orchestrator, "fetch_all_sources", fetch_all_sources)
+    monkeypatch.setattr(orchestrator.collector, "fetch", AsyncMock(return_value=report))
     monkeypatch.setattr(orchestrator, "analyze_items", analyze_content)
     monkeypatch.setattr(orchestrator, "merge_topic_duplicates", merge_topic_duplicates)
     monkeypatch.setattr(orchestrator, "_expand_twitter_discussion", expand_twitter_discussion)

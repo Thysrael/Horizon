@@ -24,6 +24,7 @@ from src.models import (
     SourceType,
 )
 from src.orchestrator import HorizonOrchestrator
+from src.scrapers.collector import FetchReport, SourceFetchOutcome
 from src.services.pages import _escape_jekyll_liquid
 from src.storage.manager import StorageManager
 
@@ -51,7 +52,8 @@ def pipeline(tmp_path, monkeypatch):
         )
         for index in range(2)
     ]
-    monkeypatch.setattr(orchestrator, "fetch_all_sources", AsyncMock(return_value=items))
+    report = FetchReport([SourceFetchOutcome("RSS Feeds", "success", items)])
+    monkeypatch.setattr(orchestrator.collector, "fetch", AsyncMock(return_value=report))
     orchestrator.ai_client = AsyncMock()
     monkeypatch.setattr("src.ai.analyzer.ContentAnalyzer.analyze_batch", AsyncMock(return_value=items))
     monkeypatch.setattr(orchestrator, "select_digest_items", AsyncMock(return_value=SimpleNamespace(items=items)))

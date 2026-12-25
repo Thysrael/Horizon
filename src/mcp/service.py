@@ -349,10 +349,10 @@ class HorizonPipelineService:
             ) from exc
         since = datetime.now(timezone.utc) - timedelta(hours=hours)
 
-        raw_items = await orchestrator.fetch_all_sources(since)
+        report = await orchestrator.collector.fetch(since)
+        raw_items = report.items
         merged_items = orchestrator.merge_cross_source_duplicates(raw_items)
-        report = orchestrator.last_fetch_report
-        fetch_report = report.to_dict() if report is not None else None
+        fetch_report = report.to_dict()
 
         self.run_store.save_items(run_id, "raw", items_to_dicts(merged_items))
         meta_updates = {
@@ -364,24 +364,21 @@ class HorizonPipelineService:
             "unknown_sources": unknown_sources,
             "raw_count_before_merge": len(raw_items),
             "raw_count": len(merged_items),
+            "fetch_status": fetch_report["status"],
+            "fetch_report": fetch_report,
         }
-        if fetch_report is not None:
-            meta_updates["fetch_status"] = fetch_report.get("status")
-            meta_updates["fetch_report"] = fetch_report
         meta = self.run_store.update_meta(run_id, meta_updates)
 
-        response = {
+        return {
             "run_id": run_id,
             "fetched": len(merged_items),
             "raw_before_merge": len(raw_items),
+            "fetch_status": fetch_report["status"],
+            "fetch_report": fetch_report,
             "source_counts": get_source_counts(merged_items),
             "artifact": str((self.run_store.run_dir(run_id) / "raw_items.json").resolve()),
             "meta": meta,
         }
-        if fetch_report is not None:
-            response["fetch_status"] = fetch_report.get("status")
-            response["fetch_report"] = fetch_report
-        return response
 
     async def score_items(
         self,

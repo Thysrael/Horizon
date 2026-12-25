@@ -1,12 +1,12 @@
 """Main orchestrator coordinating the entire workflow."""
 
-import asyncio
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from pathlib import Path
-from typing import Dict, List, Literal, Optional
+from typing import Dict, List, Optional
+
 import httpx
 from rich.console import Console
 
@@ -14,17 +14,8 @@ from .cli.icons import get_icons
 from .models import Config, ContentItem, SourceType
 from .storage.manager import StorageManager
 from .services.publisher import DigestPublisher
-from .scrapers.base import BaseScraper
-from .scrapers.github import GitHubScraper
-from .scrapers.hackernews import HackerNewsScraper
-from .scrapers.rss import RSSScraper
-from .scrapers.reddit import RedditScraper
-from .scrapers.telegram import TelegramScraper
+from .scrapers.collector import SourceCollector, sub_source_label
 from .scrapers.twitter import TwitterScraper
-from .scrapers.twitter_playwright import TwitterPlaywrightScraper
-from .scrapers.openbb import OpenBBScraper
-from .scrapers.gdelt import GDELTScraper
-from .scrapers.google_news import GoogleNewsScraper
 from .ai.client import AIClient, create_ai_client
 from .ai.errors import AIProviderUnavailableError
 from .ai.analyzer import ContentAnalyzer
@@ -45,74 +36,6 @@ class FilteringPipelineResult:
     topic_dedup_removed: int
     balanced_digest: BalancedDigestResult
     eligible_count: Optional[int] = None
-
-
-@dataclass
-class SourceFetchOutcome:
-    """Result of fetching one configured source."""
-
-    source_name: str
-    status: Literal["success", "empty", "partial_failure", "failure"]
-    items: List[ContentItem] = field(default_factory=list)
-    error: Optional[str] = None
-    failures: Dict[str, str] = field(default_factory=dict)
-
-    def to_dict(self) -> Dict[str, object]:
-        result: Dict[str, object] = {
-            "source": self.source_name,
-            "status": self.status,
-            "item_count": len(self.items),
-        }
-        if self.error is not None:
-            result["error"] = self.error
-        if self.failures:
-            result["failures"] = self.failures
-        return result
-
-
-@dataclass
-class FetchReport:
-    """Aggregate diagnostics for one fetch across configured sources."""
-
-    outcomes: List[SourceFetchOutcome] = field(default_factory=list)
-
-    @property
-    def status(self) -> Literal["not_attempted", "success", "partial_failure", "failure"]:
-        if not self.outcomes:
-            return "not_attempted"
-        if self.all_failed:
-            return "failure"
-        if self.failed_count:
-            return "partial_failure"
-        return "success"
-
-    @property
-    def failed_count(self) -> int:
-        return sum(outcome.status in {"failure", "partial_failure"} for outcome in self.outcomes)
-
-    @property
-    def all_failed(self) -> bool:
-        return bool(self.outcomes) and all(outcome.status == "failure" for outcome in self.outcomes)
-
-    def failure_message(self) -> str:
-        failures = "; ".join(
-            f"{outcome.source_name}: {outcome.error or 'unknown error'}"
-            for outcome in self.outcomes
-            if outcome.status == "failure"
-        )
-        return f"All {len(self.outcomes)} attempted sources failed ({failures})"
-
-    def to_dict(self) -> Dict[str, object]:
-        return {
-            "status": self.status,
-            "attempted": len(self.outcomes),
-            "successful": len(self.outcomes) - self.failed_count,
-            "empty": sum(outcome.status == "empty" for outcome in self.outcomes),
-            "failed": self.failed_count,
-            "partial_failure": sum(outcome.status == "partial_failure" for outcome in self.outcomes),
-            "item_count": sum(len(outcome.items) for outcome in self.outcomes),
-            "sources": [outcome.to_dict() for outcome in self.outcomes],
-        }
 
 
 class HorizonOrchestrator:
@@ -160,8 +83,8 @@ class HorizonOrchestrator:
                 if profile.id not in configured_profiles
             )
         self.profiles.validate_digest_references(config.digest)
+        self.collector = SourceCollector(config, self.console, self.icons)
         self.publisher = DigestPublisher(config, storage, self.profiles, self.console, self.icons)
-        self.last_fetch_report: Optional[FetchReport] = None
 
     @cached_property
     def ai_client(self) -> AIClient:
@@ -196,13 +119,14 @@ class HorizonOrchestrator:
                 f"{since.strftime('%Y-%m-%d %H:%M:%S')}\n"
             )
 
-            all_items = await self.fetch_all_sources(since)
+            report = await self.collector.fetch(since)
+            all_items = report.items
             self.console.print(
                 f"{self.icons['fetched']} Fetched {len(all_items)} items from all sources\n"
             )
 
-            if self.last_fetch_report and self.last_fetch_report.all_failed:
-                raise RuntimeError(self.last_fetch_report.failure_message())
+            if report.all_failed:
+                raise RuntimeError(report.failure_message())
 
             if not all_items:
                 self.console.print("[yellow]No new content found. Exiting.[/yellow]")
@@ -244,7 +168,7 @@ class HorizonOrchestrator:
         self._print_token_usage()
 
     def _print_selection(self, items: List[ContentItem]) -> None:
-        counts = Counter(f"{item.source_type.value}/{self._sub_source_label(item)}" for item in items)
+        counts = Counter(f"{item.source_type.value}/{sub_source_label(item)}" for item in items)
         for source, count in sorted(counts.items()):
             self.console.print(f"      {self.icons['detail']} {source}: {count}")
         self.console.print("")
@@ -268,161 +192,8 @@ class HorizonOrchestrator:
         return datetime.now(timezone.utc) - timedelta(hours=hours)
 
     async def fetch_all_sources(self, since: datetime) -> List[ContentItem]:
-        """Fetch content from all configured sources.
-
-        This is a stable stage entry point for integrations such as MCP.
-
-        Args:
-            since: Fetch items published after this time
-
-        Returns:
-            List[ContentItem]: All fetched items
-        """
-        self.last_fetch_report = None
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            tasks = []
-
-            # GitHub sources
-            if self.config.sources.github:
-                github_scraper = GitHubScraper(self.config.sources.github, client)
-                tasks.append(self._fetch_with_progress("GitHub", github_scraper, since))
-
-            # Hacker News
-            if self.config.sources.hackernews.enabled:
-                hn_scraper = HackerNewsScraper(self.config.sources.hackernews, client)
-                tasks.append(self._fetch_with_progress("Hacker News", hn_scraper, since))
-
-            # RSS feeds
-            if self.config.sources.rss:
-                from .extractors import ExtractorRegistry
-                rss_scraper = RSSScraper(
-                    self.config.sources.rss,
-                    client,
-                    ExtractorRegistry(self.config.extractors),
-                )
-                tasks.append(self._fetch_with_progress("RSS Feeds", rss_scraper, since))
-
-            # Reddit
-            if self.config.sources.reddit.enabled:
-                reddit_scraper = RedditScraper(self.config.sources.reddit, client)
-                tasks.append(self._fetch_with_progress("Reddit", reddit_scraper, since))
-
-            # Telegram
-            if self.config.sources.telegram.enabled:
-                telegram_scraper = TelegramScraper(self.config.sources.telegram, client)
-                tasks.append(self._fetch_with_progress("Telegram", telegram_scraper, since))
-
-            # Twitter (Apify or Playwright mode)
-            if self.config.sources.twitter and self.config.sources.twitter.enabled:
-                tw_cfg = self.config.sources.twitter
-                if tw_cfg.mode == "playwright":
-                    twitter_scraper = TwitterPlaywrightScraper(tw_cfg)
-                else:
-                    twitter_scraper = TwitterScraper(tw_cfg, client)
-                tasks.append(self._fetch_with_progress("Twitter", twitter_scraper, since))
-
-            # OpenBB (financial news / filings via the OpenBB Platform SDK)
-            if self.config.sources.openbb and self.config.sources.openbb.enabled:
-                openbb_scraper = OpenBBScraper(self.config.sources.openbb, client)
-                tasks.append(self._fetch_with_progress("OpenBB", openbb_scraper, since))
-
-            # OSS Insight was shut down on 2026-12-04 (api.ossinsight.io returns 410 Gone).
-            # The config section is still accepted so existing configs keep loading.
-            if self.config.sources.ossinsight.enabled:
-                self.console.print(
-                    f"[yellow]{self.icons['warning']} OSS Insight API was shut down on "
-                    "2026-12-04; skipping this source. Remove `sources.ossinsight` "
-                    "from your config to silence this warning.[/yellow]"
-                )
-
-            # GDELT 2.0 DOC API (key-less global news)
-            if self.config.sources.gdelt and self.config.sources.gdelt.enabled:
-                gdelt_scraper = GDELTScraper(self.config.sources.gdelt, client)
-                tasks.append(self._fetch_with_progress("GDELT", gdelt_scraper, since))
-
-            # Google News RSS (key-less news search)
-            if self.config.sources.google_news and self.config.sources.google_news.enabled:
-                gn_scraper = GoogleNewsScraper(self.config.sources.google_news, client)
-                tasks.append(self._fetch_with_progress("Google News", gn_scraper, since))
-
-            # Fetch all concurrently
-            outcomes = await asyncio.gather(*tasks)
-            self.last_fetch_report = FetchReport(outcomes=list(outcomes))
-
-            # Flatten successful and empty outcomes; failures remain in the report.
-            all_items: List[ContentItem] = []
-            for outcome in outcomes:
-                all_items.extend(outcome.items)
-
-            return all_items
-
-    async def _fetch_with_progress(
-        self, name: str, scraper: BaseScraper, since: datetime
-    ) -> SourceFetchOutcome:
-        """Fetch from a scraper with progress indication.
-
-        Args:
-            name: Source name for display
-            scraper: Scraper instance
-            since: Fetch items after this time
-
-        Returns:
-            SourceFetchOutcome: Named fetch result and diagnostics
-        """
-        self.console.print(f"{self.icons['fetch']} Fetching from {name}...")
-        try:
-            result = await scraper.fetch(since)
-        except Exception as exc:
-            error = f"{type(exc).__name__}: {exc}"
-            self.console.print(f"[red]   Failed to fetch {name}: {error}[/red]")
-            return SourceFetchOutcome(
-                source_name=name,
-                status="failure",
-                error=error,
-            )
-
-        items = result.items
-        self.console.print(f"   Found {len(items)} items from {name}")
-        for source, error in result.failures.items():
-            self.console.print(f"[yellow]   {name}/{source}: {error}[/yellow]")
-
-        # Show per-sub-source breakdown when there are multiple sub-sources
-        sub_counts = Counter(self._sub_source_label(item) for item in items)
-        if len(sub_counts) > 1:
-            for sub, count in sorted(sub_counts.items()):
-                self.console.print(f"      {self.icons['detail']} {sub}: {count}")
-
-        return SourceFetchOutcome(
-            source_name=name,
-            status=result.status,
-            items=items,
-            error="; ".join(f"{source}: {error}" for source, error in result.failures.items()) or None,
-            failures=result.failures,
-        )
-
-    @staticmethod
-    def _sub_source_label(item: ContentItem) -> str:
-        """Return a human-readable sub-source label for an item."""
-        meta = item.metadata
-        if meta.get("subreddit"):
-            return f"r/{meta['subreddit']}"
-        if meta.get("feed_name"):
-            return meta["feed_name"]
-        if meta.get("channel"):
-            return f"@{meta['channel']}"
-        if meta.get("period") and meta.get("repo"):
-            return f"ossinsight:{meta.get('primary_language', 'all')}"
-        if meta.get("repo"):
-            return meta["repo"]
-        if meta.get("watchlist"):
-            return meta["watchlist"]
-        if meta.get("source_name"):
-            return meta["source_name"]
-        if meta.get("gn_query"):
-            return f"google_news:{meta['gn_query']}"
-        if meta.get("domain"):
-            return meta["domain"]
-        return item.author or "unknown"
+        """List-only API for integrations. Use collector.fetch() for diagnostics."""
+        return (await self.collector.fetch(since)).items
 
     def merge_cross_source_duplicates(self, items: List[ContentItem]) -> List[ContentItem]:
         """Merge same-URL items using the same content policy as topic dedup."""

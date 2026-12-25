@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-import json
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -23,12 +24,8 @@ from src.ai.enricher import EnrichmentBatchResult
 from src.mcp.server import hz_get_metrics
 from src.mcp.errors import HorizonMcpError
 from src.mcp.service import HorizonPipelineService
-from src.orchestrator import (
-    BalancedDigestResult,
-    FetchReport,
-    HorizonOrchestrator,
-    SourceFetchOutcome,
-)
+from src.orchestrator import BalancedDigestResult, HorizonOrchestrator
+from src.scrapers.collector import FetchReport, SourceFetchOutcome
 from src.services.webhook import WebhookDeliveryResult, WebhookDeliveryStatus
 from src.processing import ProfileRegistry
 
@@ -213,19 +210,16 @@ def test_fetch_items_uses_public_orchestrator_api(tmp_path: Path, monkeypatch) -
     )
     monkeypatch.setattr("src.mcp.service.make_storage", lambda config_path: object())
 
-    class FakeOrchestrator:
-        last_fetch_report = None
-
-        async def fetch_all_sources(self, since):  # type: ignore[no-untyped-def]
-            return [make_item("item-1"), make_item("item-2")]
-
-        def merge_cross_source_duplicates(self, items):  # type: ignore[no-untyped-def]
-            return items[:1]
+    items = [make_item("item-1"), make_item("item-2")]
+    report = FetchReport([SourceFetchOutcome("RSS Feeds", "success", items)])
 
     def build_orchestrator(config, storage, console, profiles):  # type: ignore[no-untyped-def]
         assert console is service.console
         assert profiles is PROFILES
-        return FakeOrchestrator()
+        return SimpleNamespace(
+            collector=SimpleNamespace(fetch=AsyncMock(return_value=report)),
+            merge_cross_source_duplicates=lambda items: items[:1],
+        )
 
     monkeypatch.setattr(
         "src.mcp.service.HorizonOrchestrator",
@@ -236,6 +230,7 @@ def test_fetch_items_uses_public_orchestrator_api(tmp_path: Path, monkeypatch) -
 
     assert result["fetched"] == 1
     assert result["raw_before_merge"] == 2
+    assert result["fetch_report"]["item_count"] == 2
     assert service.run_store.load_items(result["run_id"], "raw")[0]["id"] == "item-1"
 
 
@@ -263,42 +258,22 @@ def test_fetch_items_includes_fetch_report_in_response_and_metadata(
     tmp_path: Path, monkeypatch
 ) -> None:
     service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
-    monkeypatch.setattr(service, "_profiles", lambda ctx: PROFILES)
-    config_path = tmp_path / "config.json"
-
+    ctx = SimpleNamespace(horizon_path=tmp_path, config_path=tmp_path / "config.json")
     monkeypatch.setattr(
         service,
         "_build_context",
-        lambda **kwargs: (
-            SimpleNamespace(
-                horizon_path=tmp_path,
-                config_path=config_path,
-                config=SimpleNamespace(),
-            ),
-            ["rss", "github"],
-            [],
-        ),
+        lambda **kwargs: (ctx, ["rss", "github"], []),
     )
-    monkeypatch.setattr("src.mcp.service.make_storage", lambda config_path: object())
 
-    class FakeOrchestrator:
-        last_fetch_report = FetchReport(
-            [
-                SourceFetchOutcome("RSS Feeds", "success", [make_item("item-1")]),
-                SourceFetchOutcome("GitHub", "failure", error="RuntimeError: down"),
-            ]
-        )
-
-        async def fetch_all_sources(self, since):  # type: ignore[no-untyped-def]
-            return [make_item("item-1")]
-
-        def merge_cross_source_duplicates(self, items):  # type: ignore[no-untyped-def]
-            return items
-
-    monkeypatch.setattr(
-        "src.mcp.service.HorizonOrchestrator",
-        lambda config, storage, console, profiles: FakeOrchestrator(),
+    report = FetchReport([
+        SourceFetchOutcome("RSS Feeds", "success", [make_item("item-1")]),
+        SourceFetchOutcome("GitHub", "failure", error="RuntimeError: down"),
+    ])
+    orchestrator = SimpleNamespace(
+        collector=SimpleNamespace(fetch=AsyncMock(return_value=report)),
+        merge_cross_source_duplicates=lambda items: items,
     )
+    monkeypatch.setattr(service, "_orchestrator", lambda ctx: orchestrator)
 
     result = asyncio.run(service.fetch_items(hours=6))
 
