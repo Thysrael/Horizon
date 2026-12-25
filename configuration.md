@@ -117,9 +117,14 @@ to produce both English and Russian digests. The same language setting applies
 to the overview and individual articles in multipart Markdown webhooks, webhook
 message titles, Feishu/Lark collapsible cards, and WeChat delivery notes.
 
+Set `ai.languages` to `["ar"]` for Modern Standard Arabic digests. GitHub Pages
+posts and email summaries are laid out right to left for Arabic (`ar`) and for
+the other right-to-left tags `fa`, `he` and `ur`. Use the bare tag `ar`: a
+region tag such as `ar-SA` gets the right-to-left layout but English labels.
+
 Fixed interface text (headings, labels, dates, message titles) is built in for
-`en`, `zh`, and `ru`. Other language tags still get AI-generated content in that
-language, but the fixed interface text falls back to English.
+`en`, `zh`, `ru`, and `ar`. Other language tags still get AI-generated content in
+that language, but the fixed interface text falls back to English.
 
 For eligible ChatGPT subscribers, [Sign in with ChatGPT](chatgpt.md) provides an
 optional `openai-chatgpt` provider using the official ChatGPT plan-usage flow.

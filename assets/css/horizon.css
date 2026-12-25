@@ -80,7 +80,7 @@ h1, h2, h3, h4, h5, h6 {
   font-size: 0.75em;
   font-weight: 700;
   color: #fff;
-  margin-left: 0.4em;
+  margin-inline-start: 0.4em;
   vertical-align: middle;
 }
 
@@ -109,8 +109,8 @@ h1, h2, h3, h4, h5, h6 {
 .source-line {
   font-size: 0.85em;
   color: var(--hz-text-muted);
-  border-left: 2px solid var(--hz-accent);
-  padding-left: 0.6em;
+  border-inline-start: 2px solid var(--hz-accent);
+  padding-inline-start: 0.6em;
 }
 
 /* --- Collapsible References --- */
@@ -128,27 +128,39 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .main-content details > ul {
-  padding: 0.4em 0.8em 0.4em 2em;
+  padding-block: 0.4em;
+  padding-inline: 2em 0.8em;
   margin: 0;
 }
 
 /* --- TOC Ordered List --- */
-.main-content > ol {
+.main-content > ol,
+.main-content > [dir="rtl"] > ol {
   border: 1px solid var(--hz-border);
   border-radius: 4px;
-  padding: 0.8em 0.8em 0.8em 2em;
+  padding-block: 0.8em;
+  padding-inline: 2em 0.8em;
   background: var(--hz-surface);
 }
 
-.main-content > ol > li {
+.main-content > ol > li,
+.main-content > [dir="rtl"] > ol > li {
   padding: 0.3em 0;
 }
 
 /* --- Summary Blockquote --- */
-.main-content > blockquote:first-of-type {
-  border-left-color: var(--hz-accent);
+.main-content > blockquote:first-of-type,
+.main-content > [dir="rtl"] > blockquote:first-of-type {
+  border-inline-start-color: var(--hz-accent);
   color: var(--hz-text-muted);
   font-style: normal;
+}
+
+/* --- Right-to-left posts --- */
+.main-content [dir="rtl"] blockquote {
+  margin-inline: 0 40px; /* mirror the theme's left-only margin reset */
+  border-left: 0;
+  border-inline-start: 0.3rem solid #dce6f0;
 }
 
 /* --- Language Toggle (fixed top-right) --- */
