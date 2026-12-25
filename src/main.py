@@ -97,12 +97,7 @@ def main():
                     "Or run [bold cyan]uv run horizon-wizard[/bold cyan] to launch the interactive setup wizard.\n"
                 )
             sys.exit(1)
-        except ConfigError as e:
-            console.print(
-                f"[bold red]{icons['error']} Error loading configuration: {e}[/bold red]"
-            )
-            sys.exit(1)
-        except Exception as e:
+        except (ConfigError, OSError, UnicodeError) as e:
             console.print(
                 f"[bold red]{icons['error']} Error loading configuration: {e}[/bold red]"
             )

@@ -64,10 +64,7 @@ class GDELTScraper(BaseScraper):
         Returns:
             List[ContentItem]: Fetched content items.
         """
-        if not self.gdelt_config.enabled:
-            return []
-
-        query = (self.gdelt_config.query or "").strip()
+        query = self.gdelt_config.query.strip()
         if not query:
             return []
 

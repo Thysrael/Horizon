@@ -353,8 +353,7 @@ def merge_configs(new_config: Config, existing_config: Config) -> Config:
     Rules:
     - ai: use the newly selected provider settings
     - collection / digest: preserve existing values because the wizard does not prompt for them
-    - sources: deduplicate by unique key, append new ones
-    - existing enabled=false sources are preserved
+    - sources: preserve all existing routes and append only new targets
 
     Args:
         new_config: Newly generated config.
@@ -366,41 +365,23 @@ def merge_configs(new_config: Config, existing_config: Config) -> Config:
     merged = existing_config.model_copy(deep=True)
     merged.ai = new_config.ai.model_copy(deep=True)
 
-    merged.sources.github = _merge_source_list(
-        new_config.sources.github, existing_config.sources.github, _gh_key
-    )
-    merged.sources.rss = _merge_source_list(
-        new_config.sources.rss, existing_config.sources.rss, lambda source: str(source.url)
-    )
-    merged.sources.reddit.subreddits = _merge_source_list(
-        new_config.sources.reddit.subreddits,
-        existing_config.sources.reddit.subreddits,
-        lambda source: source.subreddit,
-    )
-    merged.sources.reddit.users = _merge_source_list(
-        new_config.sources.reddit.users,
-        existing_config.sources.reddit.users,
-        lambda source: source.username,
-    )
-    merged.sources.telegram.channels = _merge_source_list(
-        new_config.sources.telegram.channels,
-        existing_config.sources.telegram.channels,
-        lambda source: source.channel,
-    )
-
+    target, incoming = merged.sources, new_config.sources
+    _append_new(target.github, incoming.github, _gh_key)
+    _append_new(target.rss, incoming.rss, lambda feed: str(feed.url))
+    _append_new(target.reddit.subreddits, incoming.reddit.subreddits, lambda sub: sub.subreddit)
+    _append_new(target.reddit.users, incoming.reddit.users, lambda user: user.username)
+    _append_new(target.telegram.channels, incoming.telegram.channels, lambda channel: channel.channel)
     return merged
 
 
-def _merge_source_list(new_sources, existing_sources, key):
-    """Merge and deduplicate sources without replacing existing settings."""
-    merged_by_key = {}
-    for source in existing_sources or []:
+def _append_new(existing, additions, key):
+    """Existing targets may intentionally appear under multiple profiles."""
+    seen = {key(source) for source in existing}
+    for source in additions:
         source_key = key(source)
-        merged_by_key.setdefault(source_key, source.model_copy(deep=True))
-    for source in new_sources or []:
-        source_key = key(source)
-        merged_by_key.setdefault(source_key, source.model_copy(deep=True))
-    return list(merged_by_key.values())
+        if source_key not in seen:
+            existing.append(source.model_copy(deep=True))
+            seen.add(source_key)
 
 
 def _gh_key(src: GitHubSourceConfig) -> str:
@@ -522,22 +503,4 @@ def main():
 
 def _count_sources(config: Config) -> int:
     """Count total number of enabled sources."""
-    count = 0
-    count += len([s for s in config.sources.github if s.enabled])
-    if config.sources.hackernews.enabled:
-        count += 1
-    count += len([s for s in config.sources.rss if s.enabled])
-    if config.sources.reddit.enabled:
-        count += len([s for s in config.sources.reddit.subreddits if s.enabled])
-        count += len([s for s in config.sources.reddit.users if s.enabled])
-    if config.sources.telegram.enabled:
-        count += len([s for s in config.sources.telegram.channels if s.enabled])
-    if config.sources.twitter and config.sources.twitter.enabled:
-        count += len(config.sources.twitter.users) + len(config.sources.twitter.keywords)
-    if config.sources.openbb and config.sources.openbb.enabled:
-        count += len([s for s in config.sources.openbb.watchlists if s.enabled])
-    if config.sources.gdelt and config.sources.gdelt.enabled:
-        count += 1
-    if config.sources.google_news and config.sources.google_news.enabled:
-        count += 1
-    return count
+    return sum(config.sources.enabled_target_counts().values())

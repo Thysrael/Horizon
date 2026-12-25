@@ -331,9 +331,10 @@ class WebhookNotifier:
 
     def _can_use_feishu_collapsible(self) -> bool:
         """Return whether this notifier should render Feishu collapsible cards."""
-        platform = getattr(self.config, "platform", "generic")
-        layout = getattr(self.config, "layout", "markdown")
-        return platform.lower() in {"feishu", "lark"} and layout == "collapsible"
+        return (
+            self.config.platform in {"feishu", "lark"}
+            and self.config.layout == "collapsible"
+        )
 
     def build_preview(self, variables: dict) -> dict[str, Any]:
         """Build the fully rendered request for dry-run preview."""
@@ -354,8 +355,7 @@ class WebhookNotifier:
         summarizer: DailySummarizer,
     ) -> List[dict[str, Any]]:
         """Build the variables for all webhook messages for one language."""
-        webhook_languages = getattr(self.config, "languages", None)
-        if webhook_languages and lang not in webhook_languages:
+        if self.config.languages and lang not in self.config.languages:
             return []
 
         base_vars = {
@@ -377,8 +377,7 @@ class WebhookNotifier:
             )
             return [{**base_vars, **message}]
 
-        delivery = getattr(self.config, "delivery", "summary")
-        if delivery == "summary_and_items":
+        if self.config.delivery == "summary_and_items":
             item_messages: List[dict[str, Any]] = []
             overview = summarizer.generate_webhook_overview(
                 important_items,
@@ -426,7 +425,7 @@ class WebhookNotifier:
                         }
                     )
 
-            if getattr(self.config, "overview_position", "first") == "last":
+            if self.config.overview_position == "last":
                 return list(reversed(item_messages)) + [overview_message]
 
             return [overview_message] + item_messages
@@ -553,8 +552,8 @@ class WebhookNotifier:
         if not isinstance(data, dict):
             return None
 
-        platform = (self.config.platform or "").lower()
-        check_all = platform in ("", "generic")
+        platform = self.config.platform
+        check_all = platform == "generic"
 
         if platform in ("feishu", "lark") or check_all:
             code = data.get("code") or data.get("StatusCode")
@@ -659,11 +658,8 @@ class WebhookNotifier:
         date: str,
         lang: str,
         summarizer: DailySummarizer,
-    ) -> None:
-        """Send daily summary webhook notification.
-
-        Handles language filtering, delivery mode (summary vs summary_and_items),
-        and variable construction internally.
+    ) -> list[WebhookDeliveryResult]:
+        """Return one result per message in delivery order, or [] for a filtered language.
 
         Args:
             summary: Full markdown summary text
@@ -686,13 +682,12 @@ class WebhookNotifier:
                 f"{self.icons['webhook_skip']} Skipping {lang.upper()} webhook notification "
                 f"(filtered by webhook.languages)"
             )
-            return
+            return []
 
         self.console.print(
             f"{self.icons['webhook']} Sending {lang.upper()} webhook notification..."
         )
-        for message in messages:
-            await self.notify(message)
+        return [await self.notify(message) for message in messages]
 
     async def send_failure(
         self,

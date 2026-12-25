@@ -35,6 +35,10 @@ RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 LANGUAGE_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
+class InvalidStageError(ValueError):
+    """The requested stage is not part of the pipeline."""
+
+
 @dataclass
 class RunStore:
     """Store intermediate artifacts per pipeline run."""
@@ -87,7 +91,7 @@ class RunStore:
         try:
             start = STAGE_ORDER.index(stage)
         except ValueError as exc:
-            raise ValueError(f"Unsupported stage: {stage}") from exc
+            raise InvalidStageError(f"Unsupported stage: {stage}") from exc
         invalidated = STAGE_ORDER[start:] if include_stage else STAGE_ORDER[start + 1:]
         run_dir = self.run_dir(run_id)
         for name in invalidated:
@@ -189,7 +193,7 @@ class RunStore:
     def _stage_file(stage: str) -> str:
         if stage not in STAGES:
             supported = ", ".join(sorted(STAGES))
-            raise ValueError(
+            raise InvalidStageError(
                 f"Unsupported stage '{stage}', expected one of: {supported}"
             )
         return STAGES[stage]

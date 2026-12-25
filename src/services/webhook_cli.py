@@ -22,6 +22,7 @@ from ..models import (
     ContentItem,
     ProcessingResult,
     SourceType,
+    WebhookConfig,
 )
 from ..storage.manager import ConfigError, StorageManager
 from .webhook import WebhookNotifier
@@ -128,7 +129,7 @@ def _preview_message(
 
 
 async def _run_test(
-    webhook_config,
+    webhook_config: WebhookConfig,
     lang: str,
     dry_run: bool,
     delivery_override: str | None = None,
@@ -195,7 +196,7 @@ async def _run_test(
         return
 
     console.print(f"\n[bold]── Sending Test Notification (lang={lang}) ──[/bold]")
-    await notifier.send_daily_summary(
+    results = await notifier.send_daily_summary(
         summary=summary,
         important_items=items,
         all_items_count=len(items),
@@ -203,6 +204,8 @@ async def _run_test(
         lang=lang,
         summarizer=summarizer,
     )
+    if any(not result.sent for result in results):
+        sys.exit(1)
 
 
 def main() -> None:

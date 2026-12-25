@@ -67,7 +67,13 @@ cp -r docs/* "$TMPDIR/"
 
 cd "$TMPDIR"
 git add -A
-git commit -m "Daily Summary: $(date '+%Y-%m-%d')" || { echo "$LOG_PREFIX Nothing to commit."; exit 0; }
+diff_status=0
+git diff --cached --quiet || diff_status=$?
+case "$diff_status" in
+    0) echo "$LOG_PREFIX Nothing to commit."; exit 0 ;;
+    1) git commit -m "Daily Summary: $(date '+%Y-%m-%d')" ;;
+    *) exit "$diff_status" ;;
+esac
 retry git push origin HEAD:gh-pages
 
 echo "$LOG_PREFIX Done."

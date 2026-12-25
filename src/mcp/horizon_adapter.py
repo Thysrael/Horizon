@@ -124,7 +124,7 @@ def apply_source_filter(
     for source_name, definition in SOURCE_REGISTRY.items():
         if source_name in wanted:
             continue
-        source_config = getattr(clone.sources, definition.config_field, None)
+        source_config = getattr(clone.sources, definition.config_field)
         if definition.config_is_list:
             setattr(clone.sources, definition.config_field, [])
         elif source_config is not None:
@@ -136,20 +136,8 @@ def apply_source_filter(
 
 
 def get_enabled_sources(config: Config) -> list[str]:
-    """List enabled top-level source types in effective config."""
-
-    enabled: list[str] = []
-    for source_name, definition in SOURCE_REGISTRY.items():
-        source_config = getattr(config.sources, definition.config_field, None)
-        if definition.config_is_list:
-            is_enabled = any(
-                getattr(item, "enabled", True) for item in source_config or []
-            )
-        else:
-            is_enabled = getattr(source_config, "enabled", False)
-        if is_enabled:
-            enabled.append(source_name)
-    return enabled
+    """List the source types the collector will attempt."""
+    return list(config.sources.enabled_target_counts())
 
 
 def items_to_dicts(items: list[ContentItem]) -> list[dict[str, Any]]:

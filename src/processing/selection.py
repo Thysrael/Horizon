@@ -95,7 +95,8 @@ class DigestSelector:
                 candidates = self._eligible_items(candidates, threshold)
 
         balanced = (
-            self.balance(candidates, log=log) if apply_balance else BalancedDigestResult(items=candidates)
+            self.balance(candidates, presorted=True, log=log)
+            if apply_balance else BalancedDigestResult(items=candidates)
         )
         return FilteringPipelineResult(
             threshold_count=threshold_count,
@@ -126,13 +127,14 @@ class DigestSelector:
         for item in items:
             groups[item.processing.classification.profile].append(item)
 
-        kept = []
+        # Merges retain the original objects; item.id can be shared across profiles.
+        kept: set[int] = set()
         for profile, group in groups.items():
             settings = self.config.processing.profile_settings.get(profile)
             if settings is None or settings.topic_dedup:
                 group = await self.merge_topic_duplicates(group, log=log)
-            kept.extend(group)
-        return sorted(kept, key=filtering.score_of, reverse=True)
+            kept.update(map(id, group))
+        return [item for item in items if id(item) in kept]
 
     async def merge_topic_duplicates(
         self, items: list[ContentItem], *, log: bool = True
@@ -174,9 +176,13 @@ class DigestSelector:
             if item.processing.analysis.score is None:
                 item.processing.analysis = analysis
 
-    def balance(self, items: list[ContentItem], *, log: bool = True) -> BalancedDigestResult:
+    def balance(
+        self, items: list[ContentItem], *, presorted: bool = False, log: bool = True
+    ) -> BalancedDigestResult:
         digest = self.config.digest
-        result = filtering.apply_balanced_digest(items, digest, warn=self.console.print if log else None)
+        result = filtering.apply_balanced_digest(
+            items, digest, presorted=presorted, warn=self.console.print if log else None
+        )
         if not log or not result.enabled:
             return result
 

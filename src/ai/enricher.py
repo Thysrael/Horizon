@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional, TypeVar
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, ValidationError, field_validator
 from rich.console import Console
 from rich.progress import (
     BarColumn,
@@ -46,7 +46,7 @@ class ToolRequest(BaseModel):
 
 
 class ToolPlan(BaseModel):
-    tool_requests: list[ToolRequest] = Field(default_factory=list)
+    tool_requests: list[ToolRequest]
 
 
 class GeneratedArtifact(BaseModel):
@@ -259,22 +259,15 @@ class ContentEnricher:
         blocks: list[ContentBlock],
         tool_results: list[ToolResult],
     ) -> None:
-        """Expand a request-level citation to its concrete result citations."""
-        request_sources = {
-            (result.block_id, result.request_id): [
-                f"{result.request_id}-{index}"
-                for index, _ in enumerate(result.results, start=1)
-            ]
+        """Accept a request ID only as an alias for its single result."""
+        aliases = {
+            (result.block_id, result.request_id): f"{result.request_id}-1"
             for result in tool_results
-            if result.results
+            if len(result.results) == 1
         }
         for block in blocks:
-            expanded = []
-            for source_ref in block.source_refs:
-                expanded.extend(
-                    request_sources.get((block.id, source_ref), [source_ref])
-                )
-            block.source_refs = list(dict.fromkeys(expanded))
+            refs = (aliases.get((block.id, ref), ref) for ref in block.source_refs)
+            block.source_refs = list(dict.fromkeys(refs))
 
     async def _plan_and_execute_tools(
         self, item: ContentItem, profile: LoadedProfile, context: str

@@ -174,6 +174,21 @@ def test_mcp_source_registry_covers_model_source_types() -> None:
     } - RETIRED_SOURCE_TYPES
 
 
+def test_source_reporting_ignores_enabled_sources_without_targets() -> None:
+    config = Config.model_validate({
+        "ai": {"provider": "openai", "model": "test", "api_key_env": "KEY"},
+        "sources": {
+            "reddit": {"users": [{"username": "alice", "enabled": False}]},
+            "twitter": {"keywords": [" "]},
+            "openbb": {"watchlists": [{"name": "empty"}]},
+            "gdelt": {"enabled": True, "query": " "},
+        },
+    })
+
+    assert get_enabled_sources(config) == ["hackernews"]
+    assert apply_source_filter(config, None)[1] == ["hackernews"]
+
+
 def test_mcp_filter_and_reporting_support_every_registered_source() -> None:
     config = Config.model_validate(
         {

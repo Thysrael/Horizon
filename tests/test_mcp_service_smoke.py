@@ -222,6 +222,39 @@ def pipeline_config(tmp_path: Path, monkeypatch) -> dict[str, str]:
     }
 
 
+def test_disabled_github_sources_do_not_trigger_token_warning(tmp_path, pipeline_config, monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    path = Path(pipeline_config["config_path"])
+    config = json.loads(path.read_text())
+    config["sources"]["github"] = [{"type": "user_events", "username": "alice", "enabled": False}]
+    path.write_text(json.dumps(config))
+
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    result = asyncio.run(service.validate_config(**pipeline_config))
+
+    assert "github" not in result["enabled_sources"]
+    assert not any("GITHUB_TOKEN" in warning for warning in result["warnings"])
+
+
+@pytest.mark.parametrize("stage,code", [
+    ("unknown", "HZ_INVALID_STAGE"),
+    ("", "HZ_INVALID_STAGE"),
+    ("raw", "HZ_STAGE_NOT_FOUND"),
+])
+def test_stage_errors_match_across_read_and_pipeline_tools(tmp_path, pipeline_config, stage, code):
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    run_id = service.run_store.create_run()
+    with pytest.raises(HorizonMcpError) as read_error:
+        service.get_run_stage(run_id, stage)
+    assert read_error.value.code == code
+
+    for tool in (service.score_items, service.filter_items, service.enrich_items, service.generate_summary):
+        with pytest.raises(HorizonMcpError) as exc:
+            asyncio.run(tool(run_id, source_stage=stage, **pipeline_config))
+        assert exc.value.code == code
+        assert exc.value.details == read_error.value.details
+
+
 def test_pipeline_counts_before_merging_but_scores_only_unique_items(
     tmp_path, monkeypatch, pipeline_config
 ) -> None:

@@ -75,10 +75,7 @@ class GoogleNewsScraper(BaseScraper):
         Returns:
             List[ContentItem]: Fetched content items.
         """
-        if not self.gn_config.enabled:
-            return []
-
-        base_query = (self.gn_config.query or "").strip()
+        base_query = self.gn_config.query.strip()
         if not base_query:
             return []
 

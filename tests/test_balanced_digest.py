@@ -235,6 +235,42 @@ def test_filter_items_skips_ai_topic_dedup_for_disabled_profile(monkeypatch) -> 
     assert not result.balanced_digest.enabled
 
 
+def test_topic_dedup_keeps_interleaved_score_ties_before_max_items() -> None:
+    orchestrator = make_orchestrator(DigestConfig(max_items=2))
+    orchestrator.ai_client = AsyncMock()
+    orchestrator.ai_client.complete.return_value = '{"duplicates": []}'
+    items = [
+        make_item("A1", 9, None),
+        make_item("B1", 9, None, resolved_profile="finance-news"),
+        make_item("A2", 9, None),
+    ]
+
+    result = asyncio.run(orchestrator.filter_items(items, log=False))
+
+    assert [item.id for item in result.items] == ["A1", "B1"]
+    assert result.topic_dedup_removed == 0
+
+
+def test_topic_merge_preserves_order_and_same_id_in_another_profile() -> None:
+    orchestrator = make_orchestrator(DigestConfig())
+    orchestrator.ai_client = AsyncMock()
+    orchestrator.ai_client.complete.return_value = '{"duplicates": [[0, 1]]}'
+    primary = make_item("A1", 9, None)
+    finance = make_item("shared", 9, None, resolved_profile="finance-news")
+    duplicate = make_item("shared", 9, None)
+    duplicate.content = "extra context"
+    other = make_item("A2", 9, None)
+
+    result = asyncio.run(orchestrator.filter_items(
+        [primary, finance, duplicate, other], apply_balance=False, log=False
+    ))
+
+    assert result.items == [primary, finance, other]
+    assert result.items[1] is finance
+    assert result.topic_dedup_removed == 1
+    assert "extra context" in primary.content
+
+
 def test_selection_deduplicates_only_within_resolved_profiles() -> None:
     orchestrator = make_orchestrator(DigestConfig())
     orchestrator.ai_client = AsyncMock()

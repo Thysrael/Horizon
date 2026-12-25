@@ -98,8 +98,8 @@ class ContentAnalyzer:
             item: Content item to analyze (modified in-place)
         """
         profile = await self.classifier.resolve(item)
-        if item.processing:
-            item.processing.artifacts.clear()
+        assert item.processing is not None, "ContentClassifier.resolve must initialize processing"
+        item.processing.artifacts.clear()
 
         selected_content = select_content(
             item.content or "",
@@ -171,16 +171,13 @@ class ContentAnalyzer:
                 item.id,
                 failure,
             )
-            if item.processing:
-                item.processing.analysis = ContentAnalysis(
-                    score=None,
-                    reason="Analysis response parse failed",
-                    summary=item.title,
-                )
-            return
+            result = ContentAnalysis(
+                score=None,
+                reason="Analysis response parse failed",
+                summary=item.title,
+            )
 
-        if item.processing:
-            item.processing.analysis = result
+        item.processing.analysis = result
 
     @classmethod
     def _validate_analysis_response(

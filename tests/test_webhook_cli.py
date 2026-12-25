@@ -1,7 +1,10 @@
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
+import httpx
 import pytest
 
+from src.models import WebhookConfig
 from src.services import webhook_cli
 
 
@@ -108,6 +111,57 @@ def test_exits_when_webhook_not_enabled(monkeypatch):
     assert exc_info.value.code == 1
 
 
+@pytest.fixture
+def webhook_request(monkeypatch):
+    _silence(monkeypatch)
+    monkeypatch.setattr("sys.argv", ["horizon-webhook"])
+    monkeypatch.setenv("TEST_WEBHOOK_URL", "https://example.com/webhook")
+    storage = Mock()
+    storage.return_value.load_config.return_value = _fake_config(
+        webhook=WebhookConfig(enabled=True, url_env="TEST_WEBHOOK_URL", languages=["en"])
+    )
+    monkeypatch.setattr(webhook_cli, "StorageManager", storage)
+    request = AsyncMock(return_value=httpx.Response(200))
+    monkeypatch.setattr("src.services.webhook.safe_request", request)
+    return request
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.Response(503), httpx.Response(200, json={"ok": False}), httpx.ConnectError("offline")],
+)
+def test_partial_failure_exits_after_all_messages(monkeypatch, webhook_request, failure):
+    monkeypatch.setattr("sys.argv", ["horizon-webhook", "--delivery", "summary_and_items"])
+    webhook_request.side_effect = [httpx.Response(200), failure, httpx.Response(200)]
+
+    with pytest.raises(SystemExit) as exc_info:
+        webhook_cli.main()
+
+    assert exc_info.value.code == 1
+    assert webhook_request.await_count == 3
+
+
+def test_missing_url_exits_without_request(monkeypatch, webhook_request):
+    monkeypatch.delenv("TEST_WEBHOOK_URL")
+
+    with pytest.raises(SystemExit) as exc_info:
+        webhook_cli.main()
+
+    assert exc_info.value.code == 1
+    webhook_request.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "args, requests", [([], 1), (["--lang", "zh"], 0), (["--dry-run"], 0)]
+)
+def test_success_and_intentional_skips(monkeypatch, webhook_request, args, requests):
+    monkeypatch.setattr("sys.argv", ["horizon-webhook", *args])
+
+    webhook_cli.main()
+
+    assert webhook_request.await_count == requests
+
+
 def test_lang_dry_run_and_delivery_flags_are_forwarded_to_run_test(monkeypatch):
     run_calls = []
 
@@ -122,7 +176,7 @@ def test_lang_dry_run_and_delivery_flags_are_forwarded_to_run_test(monkeypatch):
             }
         )
 
-    webhook_config = SimpleNamespace(enabled=True)
+    webhook_config = WebhookConfig(enabled=True)
 
     class FixedStorage:
         def __init__(self, data_dir, config_path):
@@ -163,7 +217,7 @@ def test_lang_defaults_to_first_configured_language(monkeypatch):
             pass
 
         def load_config(self):
-            return _fake_config(webhook=SimpleNamespace(enabled=True), languages=["zh", "en"])
+            return _fake_config(webhook=WebhookConfig(enabled=True), languages=["zh", "en"])
 
     _silence(monkeypatch)
     monkeypatch.setattr(webhook_cli, "StorageManager", FixedStorage)

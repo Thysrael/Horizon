@@ -581,6 +581,31 @@ class SourcesConfig(BaseModel):
     gdelt: Optional[GDELTConfig] = None
     google_news: Optional[GoogleNewsConfig] = None
 
+    def enabled_target_counts(self) -> dict[str, int]:
+        """Count configured targets, not empty source sections or fetched stories."""
+        counts = {}
+        for name, definition in SOURCE_REGISTRY.items():
+            source = getattr(self, definition.config_field)
+            if definition.config_is_list:
+                count = sum(item.enabled for item in source)
+            elif source is None or not source.enabled:
+                continue
+            elif isinstance(source, TwitterConfig):
+                count = sum(bool(value.strip()) for value in (*source.users, *source.keywords))
+            elif isinstance(source, OpenBBConfig):
+                count = sum(w.enabled and bool(w.symbols) for w in source.watchlists)
+            elif isinstance(source, (GDELTConfig, GoogleNewsConfig)):
+                count = int(bool(source.query.strip()))
+            elif definition.item_fields:
+                count = sum(
+                    item.enabled for field in definition.item_fields for item in getattr(source, field)
+                )
+            else:
+                count = 1
+            if count:
+                counts[name] = count
+        return counts
+
 
 class WebhookConfig(BaseModel):
     """Webhook notification configuration."""

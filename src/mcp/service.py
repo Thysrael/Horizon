@@ -33,7 +33,7 @@ from .horizon_adapter import (
     resolve_config_path,
     resolve_horizon_path,
 )
-from .run_store import RunStore
+from .run_store import InvalidStageError, RunStore
 from ..services.webhook import WebhookNotifier
 
 
@@ -142,9 +142,19 @@ class HorizonPipelineService:
 
         if max_items <= 0:
             raise HorizonMcpError(code="HZ_INVALID_INPUT", message="max_items must be greater than 0.")
+        items = self._read_stage_payload(run_id, stage)
+        return {
+            "run_id": run_id,
+            "stage": stage,
+            "count": len(items),
+            "items": items[:max_items],
+            "truncated": len(items) > max_items,
+        }
+
+    def _read_stage_payload(self, run_id: str, stage: str) -> list[dict[str, Any]]:
         try:
-            items = self.run_store.load_items(run_id, stage)
-        except ValueError as exc:
+            return self.run_store.load_items(run_id, stage)
+        except InvalidStageError as exc:
             raise HorizonMcpError(
                 code="HZ_INVALID_STAGE",
                 message=str(exc),
@@ -156,14 +166,6 @@ class HorizonPipelineService:
                 message=f"run_id={run_id} is missing stage artifact: {stage}",
                 details={"run_id": run_id, "stage": stage},
             ) from exc
-
-        return {
-            "run_id": run_id,
-            "stage": stage,
-            "count": len(items),
-            "items": items[:max_items],
-            "truncated": len(items) > max_items,
-        }
 
     def get_run_summary(self, run_id: str, language: str = "zh") -> dict[str, Any]:
         """Read generated markdown summary for a run."""
@@ -221,6 +223,7 @@ class HorizonPipelineService:
         warnings: list[str] = []
         missing_env: list[str] = []
         auth_status: dict | None = None
+        enabled_sources = get_enabled_sources(ctx.config)
         models = configured_models(ctx.config.ai)
         primary = models[0]
 
@@ -243,15 +246,15 @@ class HorizonPipelineService:
                 if key not in missing_env and not os.getenv(key):
                     missing_env.append(key)
 
-            if ctx.config.sources.github and not os.getenv("GITHUB_TOKEN"):
+            if "github" in enabled_sources and not os.getenv("GITHUB_TOKEN"):
                 warnings.append("GITHUB_TOKEN is not set; GitHub fetching may hit strict rate limits.")
 
-            if getattr(ctx.config, "email", None) and ctx.config.email and ctx.config.email.enabled:
+            if ctx.config.email and ctx.config.email.enabled:
                 pwd_key = ctx.config.email.password_env
                 if not os.getenv(pwd_key):
                     missing_env.append(pwd_key)
 
-            if getattr(ctx.config, "webhook", None) and ctx.config.webhook and ctx.config.webhook.enabled:
+            if ctx.config.webhook and ctx.config.webhook.enabled:
                 if ctx.config.webhook.url_env and not os.getenv(ctx.config.webhook.url_env):
                     missing_env.append(ctx.config.webhook.url_env)
 
@@ -279,7 +282,7 @@ class HorizonPipelineService:
                 "default_group": ctx.config.digest.default_group,
                 "default_group_limit": ctx.config.digest.default_group_limit,
             },
-            "enabled_sources": get_enabled_sources(ctx.config),
+            "enabled_sources": enabled_sources,
             "processing": {
                 "profiles_dir": ctx.config.processing.profiles_dir,
                 "default_profile": ctx.config.processing.default_profile,
@@ -544,7 +547,7 @@ class HorizonPipelineService:
         config_path: str | None = None,
         save_to_horizon_data: bool = False,
     ) -> dict[str, Any]:
-        stage = source_stage or self.run_store.latest_stage(run_id)
+        stage = self.run_store.latest_stage(run_id) if source_stage is None else source_stage
         if stage is None:
             raise HorizonMcpError(
                 code="HZ_STAGE_NOT_FOUND",
@@ -660,7 +663,7 @@ class HorizonPipelineService:
             result["enrich"] = await self._enrich(run_id, items, orchestrator)
             if result["enrich"]["status"] == "failure":
                 # Enrichment mutates items in place. Only the saved filter output is clean.
-                items = dicts_to_items(self.run_store.load_items(run_id, "filtered"))
+                items = dicts_to_items(self._read_stage_payload(run_id, "filtered"))
             else:
                 stage = "enriched"
 
@@ -705,17 +708,9 @@ class HorizonPipelineService:
         horizon_path: str | None,
         config_path: str | None,
     ) -> tuple[list[ContentItem], PipelineContext]:
+        payload = self._read_stage_payload(run_id, stage)
         ctx, _, _ = self._build_context(horizon_path=horizon_path, config_path=config_path, sources=None)
-        try:
-            payload = self.run_store.load_items(run_id, stage)
-        except FileNotFoundError as exc:
-            raise HorizonMcpError(
-                code="HZ_STAGE_NOT_FOUND",
-                message=f"run_id={run_id} is missing stage artifact: {stage}",
-                details={"run_id": run_id, "stage": stage},
-            ) from exc
-        items = dicts_to_items(payload)
-        return items, ctx
+        return dicts_to_items(payload), ctx
 
     def _bind_chatgpt_account(self, config: Config, run_id: str) -> None:
         """Persist only the selected registration ID across separate MCP stages."""

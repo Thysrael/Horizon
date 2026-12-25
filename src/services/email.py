@@ -90,6 +90,16 @@ def _search_unseen_subject(mail: imaplib.IMAP4, keyword: str):
     return mail.search("UTF-8", "UNSEEN", "SUBJECT")
 
 
+def _fetch_messages(mail: imaplib.IMAP4, message_ids: set[bytes]):
+    """Yield one decoded message per IMAP sequence number, oldest first."""
+    for message_id in sorted(message_ids, key=int):
+        _, data = mail.fetch(message_id, "(RFC822)")
+        for part in data:
+            if isinstance(part, tuple):
+                yield email.message_from_bytes(part[1], policy=default)
+                break
+
+
 def _render_email_markdown(value: str) -> str:
     parser = markdown.Markdown()
     parser.inlinePatterns.register(
@@ -127,87 +137,53 @@ class EmailManager:
             status, _ = mail.select("INBOX")
             mailbox_selected = status == "OK"
 
-            keyword = self.config.subscribe_keyword
-            status, messages = _search_unseen_subject(mail, keyword)
+            # SUBJECT matches substrings, so finish both searches before RFC822 marks mail seen.
+            message_ids: set[bytes] = set()
+            for keyword in (self.config.subscribe_keyword, self.config.unsubscribe_keyword):
+                status, messages = _search_unseen_subject(mail, keyword)
+                if status == "OK" and messages and messages[0]:
+                    message_ids.update(messages[0].split())
+            if not message_ids:
+                return
 
-            # Find both request types before RFC822 fetches mark overlapping matches as seen.
-            unsub_keyword = self.config.unsubscribe_keyword
-            unsub_status, unsub_messages = _search_unseen_subject(mail, unsub_keyword)
+            subscribe = self.config.subscribe_keyword.upper()
+            unsubscribe = self.config.unsubscribe_keyword.upper()
+            subscribers = storage_manager.load_subscribers()
+            for msg in _fetch_messages(mail, message_ids):
+                subject = str(msg.get("Subject") or "").strip().upper()
+                if subject not in (subscribe, unsubscribe):
+                    continue
 
-            if status == "OK" and messages[0]:
-                email_ids = messages[0].split()
-                subscribers = storage_manager.load_subscribers()
+                _, email_addr = parseaddr(msg.get("From") or "")
+                address = email_addr.lower()
+                if "@" not in address or "noreply" in address or "no-reply" in address:
+                    continue
 
-                for e_id in email_ids:
-                    _, msg_data = mail.fetch(e_id, "(RFC822)")
-                    for response_part in msg_data:
-                        if isinstance(response_part, tuple):
-                            msg = email.message_from_bytes(response_part[1], policy=default)
-
-                            subject = str(msg.get("Subject") or "").strip()
-                            if subject.upper() != keyword.upper():
-                                continue
-
-                            sender = msg.get("From")
-
-                            if sender:
-                                _, email_addr = parseaddr(sender)
-                                if email_addr and "@" in email_addr:
-                                    if (
-                                        "noreply" in email_addr.lower()
-                                        or "no-reply" in email_addr.lower()
-                                    ):
-                                        continue
-
-                                    if _find_subscriber(subscribers, email_addr) is None:
-                                        storage_manager.add_subscriber(email_addr)
-                                        subscribers = storage_manager.load_subscribers()
-                                        self._send_reply(
-                                            email_addr,
-                                            "Subscribed to Horizon",
-                                            "You have been successfully subscribed to Horizon daily summaries.",
-                                        )
-                                        logger.info(f"Added subscriber: {email_addr}")
-                                    else:
-                                        logger.info(f"Already subscribed: {email_addr}")
-
-            if unsub_status == "OK" and unsub_messages[0]:
-                email_ids = unsub_messages[0].split()
-                subscribers = storage_manager.load_subscribers()
-
-                for e_id in email_ids:
-                    _, msg_data = mail.fetch(e_id, "(RFC822)")
-                    for response_part in msg_data:
-                        if isinstance(response_part, tuple):
-                            msg = email.message_from_bytes(response_part[1], policy=default)
-
-                            subject = str(msg.get("Subject") or "").strip()
-                            if subject.upper() != unsub_keyword.upper():
-                                continue
-
-                            sender = msg.get("From")
-
-                            if sender:
-                                _, email_addr = parseaddr(sender)
-                                if email_addr and "@" in email_addr:
-                                    if (
-                                        "noreply" in email_addr.lower()
-                                        or "no-reply" in email_addr.lower()
-                                    ):
-                                        continue
-
-                                    stored_addr = _find_subscriber(subscribers, email_addr)
-                                    if stored_addr is not None:
-                                        storage_manager.remove_subscriber(stored_addr)
-                                        subscribers = storage_manager.load_subscribers()
-                                        self._send_reply(
-                                            email_addr,
-                                            "Unsubscribed from Horizon",
-                                            "You have been successfully unsubscribed from Horizon daily summaries.",
-                                        )
-                                        logger.info(f"Removed subscriber: {email_addr}")
-                                    else:
-                                        logger.info(f"Not subscribed: {email_addr}")
+                stored_addr = _find_subscriber(subscribers, email_addr)
+                if subject == subscribe:
+                    if stored_addr is not None:
+                        logger.info(f"Already subscribed: {email_addr}")
+                        continue
+                    storage_manager.add_subscriber(email_addr)
+                    subscribers = storage_manager.load_subscribers()
+                    self._send_reply(
+                        email_addr,
+                        "Subscribed to Horizon",
+                        "You have been successfully subscribed to Horizon daily summaries.",
+                    )
+                    logger.info(f"Added subscriber: {email_addr}")
+                else:
+                    if stored_addr is None:
+                        logger.info(f"Not subscribed: {email_addr}")
+                        continue
+                    storage_manager.remove_subscriber(stored_addr)
+                    subscribers = storage_manager.load_subscribers()
+                    self._send_reply(
+                        email_addr,
+                        "Unsubscribed from Horizon",
+                        "You have been successfully unsubscribed from Horizon daily summaries.",
+                    )
+                    logger.info(f"Removed subscriber: {email_addr}")
 
         except Exception as e:
             logger.error(f"Error checking subscriptions: {e}")

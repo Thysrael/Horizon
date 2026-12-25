@@ -3,7 +3,7 @@ import imaplib
 from email import message_from_bytes
 from email.mime.multipart import MIMEMultipart
 from email.policy import default
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -327,12 +327,61 @@ def test_check_subscriptions_handles_unsubscribe_before_fetch_marks_seen(
     manager.check_subscriptions(storage)
     manager.check_subscriptions(storage)
 
+    assert mail.fetch.call_count == len(subjects)
     storage.remove_subscriber.assert_called_once_with("leaving@example.com")
     if include_subscription:
         storage.add_subscriber.assert_called_once_with("joining@example.com")
     else:
         storage.add_subscriber.assert_not_called()
     assert reply.call_count == 1 + int(include_subscription)
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "expected_replies"),
+    [
+        ("UNSUBSCRIBE", "SUBSCRIBE", ["Unsubscribed from Horizon", "Subscribed to Horizon"]),
+        ("SUBSCRIBE", "UNSUBSCRIBE", ["Subscribed to Horizon", "Unsubscribed from Horizon"]),
+    ],
+)
+def test_check_subscriptions_applies_requests_in_numeric_order(
+    monkeypatch, tmp_path, first, second, expected_replies
+):
+    monkeypatch.setenv("EMAIL_PASSWORD", "secret")
+    storage = StorageManager(str(tmp_path))
+    address = "reader@example.com"
+    if first == "UNSUBSCRIBE":
+        storage.add_subscriber(address)
+
+    subjects = {b"9": first, b"10": second}
+    mail = Mock(spec=imaplib.IMAP4_SSL)
+    mail.select.return_value = ("OK", [b"10"])
+    # SUBSCRIBE is also a substring of UNSUBSCRIBE.
+    mail.search.side_effect = [
+        ("OK", [b"10 9"]),
+        ("OK", [b"9" if first == "UNSUBSCRIBE" else b"10"]),
+    ]
+
+    def fetch(message_id, query):
+        subject = subjects[message_id]
+        message = f"From: {address}\r\nSubject: {subject}\r\n\r\n".encode()
+        return "OK", [(message_id, message), b")"]
+
+    mail.fetch.side_effect = fetch
+    monkeypatch.setattr("src.services.email.imaplib.IMAP4_SSL", Mock(return_value=mail))
+    manager = EmailManager(_email_config())
+    reply = Mock()
+    monkeypatch.setattr(manager, "_send_reply", reply)
+
+    manager.check_subscriptions(storage)
+
+    assert storage.load_subscribers() == ([address] if second == "SUBSCRIBE" else [])
+    assert [c.args[1] for c in reply.call_args_list] == expected_replies
+    mail.assert_has_calls([
+        call.search(None, '(UNSEEN SUBJECT "SUBSCRIBE")'),
+        call.search(None, '(UNSEEN SUBJECT "UNSUBSCRIBE")'),
+        call.fetch(b"9", "(RFC822)"),
+        call.fetch(b"10", "(RFC822)"),
+    ])
 
 
 @pytest.mark.parametrize("keyword", ["SUBSCRIBE", "UNSUBSCRIBE"])

@@ -80,10 +80,10 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
         github=[{"type": "user_events", "username": "test"}],
         hackernews={"enabled": True},
         rss=[{"name": "feed", "url": "https://example.com/feed"}],
-        reddit={"enabled": True},
-        telegram={"enabled": True},
-        twitter={"mode": mode},
-        openbb={"enabled": True},
+        reddit={"subreddits": [{"subreddit": "python"}]},
+        telegram={"channels": [{"channel": "updates"}]},
+        twitter={"mode": mode, "users": ["example"]},
+        openbb={"watchlists": [{"name": "tech", "symbols": ["NVDA"]}]},
         gdelt={"enabled": True},
         google_news={"enabled": True},
     )
@@ -96,6 +96,37 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
         twitter, OpenBBScraper, GDELTScraper, GoogleNewsScraper,
     ]
     assert scrapers["RSS Feeds"]._extractors.get("trafilatura") is not None
+
+
+def test_unconfigured_sources_do_not_mask_failure_of_only_active_source(monkeypatch) -> None:
+    config = Config.model_validate({
+        "ai": {"provider": "openai", "model": "test", "api_key_env": "TEST_API_KEY"},
+        "sources": {
+            "github": [{"type": "user_events", "username": "alice", "enabled": False}],
+            "rss": [{"name": "off", "url": "https://example.com/feed", "enabled": False}],
+        },
+    })
+    # Defaults enable Hacker News, plus Reddit and Telegram without any targets.
+    collector = SourceCollector(config, Console(file=StringIO()), get_icons())
+    monkeypatch.setattr(HackerNewsScraper, "fetch", AsyncMock(side_effect=ValueError("unavailable")))
+
+    report = asyncio.run(collector.fetch(SINCE))
+
+    assert report.status == "failure"
+    assert [outcome.source_name for outcome in report.outcomes] == ["Hacker News"]
+
+
+def test_no_active_targets_is_not_an_empty_success() -> None:
+    collector = make_collector(
+        reddit={"subreddits": [{"subreddit": "python", "enabled": False}]},
+        telegram={"channels": [{"channel": "news", "enabled": False}]},
+        twitter={"users": ["  "], "keywords": []},
+        openbb={"watchlists": [{"name": "empty", "symbols": []}]},
+        gdelt={"enabled": True, "query": " "},
+        google_news={"enabled": True, "query": ""},
+    )
+
+    assert not list(collector._scrapers(Mock(spec=httpx.AsyncClient)))
 
 
 def test_concurrent_fetch_shares_client_and_preserves_registry_order(monkeypatch) -> None:

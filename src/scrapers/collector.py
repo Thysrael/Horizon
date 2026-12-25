@@ -129,12 +129,8 @@ class SourceCollector:
         self.icons = icons
 
     def _scrapers(self, client: httpx.AsyncClient) -> Iterator[tuple[str, BaseScraper]]:
-        for name, definition in SOURCE_REGISTRY.items():
-            source = getattr(self.config.sources, definition.config_field)
-            # List-based scrapers handle each entry's enabled flag themselves.
-            if not source or (not definition.config_is_list and not source.enabled):
-                continue
-
+        for name in self.config.sources.enabled_target_counts():
+            source = getattr(self.config.sources, SOURCE_REGISTRY[name].config_field)
             match name:
                 case SourceType.GITHUB:
                     yield "GitHub", GitHubScraper(source, client)

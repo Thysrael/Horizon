@@ -110,6 +110,45 @@ def test_build_config_hackernews_follows_selection_and_count():
     ]
 
 
+def test_merge_only_deduplicates_additions_and_preserves_existing_routes():
+    existing = Config.model_validate({
+        "ai": {"provider": "ollama", "model": "test", "api_key_env": ""},
+        "sources": {
+            "rss": [
+                {"name": profile, "url": "https://example.com/feed", "profile": profile}
+                for profile in ("tech-news", "tech-blog")
+            ],
+            "reddit": {"subreddits": [{"subreddit": "python", "sort": sort} for sort in ("hot", "new")]},
+        },
+    })
+    channel = {"type": "telegram", "config": {"channel": "updates"}}
+    additions = wizard.build_config(existing.ai, [channel, channel])
+
+    merged = wizard.merge_configs(additions, existing)
+
+    assert [feed.profile for feed in merged.sources.rss] == ["tech-news", "tech-blog"]
+    assert [sub.sort for sub in merged.sources.reddit.subreddits] == ["hot", "new"]
+    assert [entry.channel for entry in merged.sources.telegram.channels] == ["updates"]
+    assert not existing.sources.telegram.channels
+    assert merged.sources.rss[0] is not existing.sources.rss[0]
+    assert merged.sources.telegram.channels[0] is not additions.sources.telegram.channels[0]
+
+
+def test_source_count_excludes_empty_and_disabled_targets():
+    config = Config.model_validate({
+        "ai": {"provider": "ollama", "model": "test", "api_key_env": ""},
+        "sources": {
+            "hackernews": {"enabled": False},
+            "reddit": {"users": [{"username": "alice"}], "subreddits": [{"subreddit": "python"}]},
+            "twitter": {"users": ["bob", " "], "keywords": ["AI"]},
+            "openbb": {"watchlists": [{"name": "empty"}, {"name": "off", "symbols": ["A"], "enabled": False}]},
+            "google_news": {"enabled": True, "query": " "},
+        },
+    })
+
+    assert wizard._count_sources(config) == 4
+
+
 def test_merge_configs_preserves_all_existing_configuration_and_deduplicates_lists():
     existing = Config.model_validate(
         {

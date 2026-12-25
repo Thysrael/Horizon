@@ -22,6 +22,7 @@ from src.models import (
 )
 from src.services.webhook import (
     WebhookNotifier,
+    WebhookDeliveryResult,
     WebhookDeliveryStatus,
     _format_markdown_for_webhook,
     _prepare_variables_for_body,
@@ -968,9 +969,14 @@ class TestSendDailySummary:
             _make_item(title="Item B", url="https://example.com/b"),
         ]
         summary = "# Full summary"
+        expected = [
+            WebhookDeliveryResult(WebhookDeliveryStatus.SUCCESS, status_code=200),
+            WebhookDeliveryResult(WebhookDeliveryStatus.HTTP_FAILURE, status_code=503),
+            WebhookDeliveryResult(WebhookDeliveryStatus.SUCCESS, status_code=204),
+        ]
 
-        with patch.object(notifier, "notify", new_callable=AsyncMock) as mock_notify:
-            _run_async(
+        with patch.object(notifier, "notify", side_effect=expected) as mock_notify:
+            results = _run_async(
                 notifier.send_daily_summary(
                     summary=summary,
                     important_items=items,
@@ -981,7 +987,8 @@ class TestSendDailySummary:
                 )
             )
             # 1 overview + 2 items = 3 calls
-            assert mock_notify.call_count == 3
+            assert mock_notify.await_count == 3
+            assert results == expected
 
             # First call: overview
             overview_vars = mock_notify.call_args_list[0][0][0]
@@ -1181,7 +1188,7 @@ class TestSendDailySummary:
         items = [_make_item()]
 
         with patch.object(notifier, "notify", new_callable=AsyncMock) as mock_notify:
-            _run_async(
+            results = _run_async(
                 notifier.send_daily_summary(
                     summary="English summary",
                     important_items=items,
@@ -1192,6 +1199,7 @@ class TestSendDailySummary:
                 )
             )
             mock_notify.assert_not_called()
+            assert results == []
         del os.environ[_TEST_URL_ENV]
 
     def test_language_filter_passes_matching_lang(self):
