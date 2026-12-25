@@ -368,20 +368,34 @@ def merge_configs(new_config: Config, existing_config: Config) -> Config:
     target, incoming = merged.sources, new_config.sources
     _append_new(target.github, incoming.github, _gh_key)
     _append_new(target.rss, incoming.rss, lambda feed: str(feed.url))
-    _append_new(target.reddit.subreddits, incoming.reddit.subreddits, lambda sub: sub.subreddit)
-    _append_new(target.reddit.users, incoming.reddit.users, lambda user: user.username)
-    _append_new(target.telegram.channels, incoming.telegram.channels, lambda channel: channel.channel)
+    reddit_subreddits_added = _append_new(
+        target.reddit.subreddits, incoming.reddit.subreddits, lambda sub: sub.subreddit
+    )
+    reddit_users_added = _append_new(
+        target.reddit.users, incoming.reddit.users, lambda user: user.username
+    )
+    telegram_added = _append_new(
+        target.telegram.channels, incoming.telegram.channels, lambda channel: channel.channel
+    )
+    target.hackernews.enabled = target.hackernews.enabled or incoming.hackernews.enabled
+    if (reddit_subreddits_added or reddit_users_added) and incoming.reddit.enabled:
+        target.reddit.enabled = True
+    if telegram_added and incoming.telegram.enabled:
+        target.telegram.enabled = True
     return merged
 
 
-def _append_new(existing, additions, key):
+def _append_new(existing, additions, key) -> bool:
     """Existing targets may intentionally appear under multiple profiles."""
     seen = {key(source) for source in existing}
+    added = False
     for source in additions:
         source_key = key(source)
         if source_key not in seen:
             existing.append(source.model_copy(deep=True))
             seen.add(source_key)
+            added = True
+    return added
 
 
 def _gh_key(src: GitHubSourceConfig) -> str:
