@@ -28,8 +28,12 @@ in the runtime configuration.
 5. **Profile filtering** — If a runtime threshold is configured for the resolved
    profile, only items meeting it continue. Without a threshold, analyzed items
    continue without score filtering.
-6. **Digest selection** — Topic deduplication runs within each profile. Optional
-   category quotas and a final item cap select the items to enrich.
+6. **Digest selection** — `DigestSelector` in `src/processing/selection.py`
+   deduplicates topics within each resolved profile. If Twitter reply expansion
+   is enabled, only tweets with new replies are scored again. A failed rescore
+   keeps the original analysis. The selector reapplies thresholds and ranks
+   the updated candidates before filling group quotas and applying the final
+   item cap.
 
 Analysis and enrichment concurrency are configured through
 `ai.analysis_concurrency` and `ai.enrichment_concurrency`. Result order is
