@@ -19,6 +19,8 @@ _ANCHOR_ID_RE = re.compile(
 )
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _MARKDOWN_SPECIAL_RE = re.compile(r"([\\`*_{}\[\]<>()#+!|])")
+# A backslash escape of punctuation, as the summarizer (or a model) writes it.
+MARKDOWN_BACKSLASH_RE = re.compile(r"\\([\\`*_{}\[\]()<>#!|+.-])")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
 _UNSAFE_MARKDOWN_URL_CHAR_RE = re.compile(r"[\s<>\[\]\\]")
 _SAFE_URL_SCHEMES = {"http", "https", "mailto"}

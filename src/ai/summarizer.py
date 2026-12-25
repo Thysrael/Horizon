@@ -2,11 +2,13 @@
 
 import html
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 from urllib.parse import quote, urlsplit
 
 from .localization import LABELS, get_labels, normalize_language  # noqa: F401  (LABELS re-exported)
+from .markdown_utils import MARKDOWN_BACKSLASH_RE
 from ..models import ContentItem
 
 
@@ -17,6 +19,17 @@ _MARKDOWN_BLOCK_START = re.compile(r"(?m)^( {0,3})(>|[-+] )")
 # A backslash before a digit is not an escape, so escape the dot instead.
 _MARKDOWN_ORDERED_START = re.compile(r"(?m)^( {0,3}\d+)(\. )")
 _URL_SAFE_CHARS = ":/?#[]@!$&'*,;=~%+"
+# What could end a code span or read as a link or HTML, and controls (other than whitespace)
+# or invisible marks that would reorder, spoof or blank a tag. The joiners U+200C/U+200D stay:
+# Persian words and emoji need them.
+_INVISIBLE_MARKS = (
+    "\u00ad\u061c\u200b\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2060\u2066\u2067\u2068\u2069\ufeff"
+)
+_CODE_SPAN_UNSAFE = str.maketrans({
+    "`": None, "[": None, "]": None, "<": "‹", ">": "›",
+    **dict.fromkeys(_INVISIBLE_MARKS),
+    **dict.fromkeys(c for c in map(chr, range(0xA0)) if unicodedata.category(c) == "Cc" and not c.isspace()),
+})
 
 
 def _escape_markdown(value: object) -> str:
@@ -27,6 +40,21 @@ def _escape_markdown(value: object) -> str:
     escaped = _MARKDOWN_SPECIAL.sub(r"\\\1", escaped)
     escaped = _MARKDOWN_BLOCK_START.sub(r"\1\\\2", escaped)
     return _MARKDOWN_ORDERED_START.sub(r"\1\\\2", escaped)
+
+
+def _code_span(value: object) -> str:
+    """Text for a Markdown code span, where backslashes and entities would show literally.
+
+    Decode the ones a model wrote, and drop what could end the span or read as a link or
+    HTML, until nothing changes: the email renderer decodes code spans again, and a stable
+    tag reads the same there as on GitHub Pages.
+    """
+    text = str(value)
+    while True:
+        cleaned = html.unescape(MARKDOWN_BACKSLASH_RE.sub(r"\1", text)).translate(_CODE_SPAN_UNSAFE)
+        if cleaned == text:
+            return " ".join(text.split())
+        text = cleaned
 
 
 def _safe_url(value: object) -> Optional[str]:
@@ -403,8 +431,9 @@ class DailySummarizer:
                 f'<details><summary>{labels["references"]}</summary>\n<ul>\n{items_html}\n</ul>\n</details>',
             ]
 
-        if analysis and analysis.tags:
-            tags_str = ", ".join([f"`#{_escape_markdown(t)}`" for t in analysis.tags])
+        tags = [tag for tag in map(_code_span, analysis.tags) if tag] if analysis else []
+        if tags:
+            tags_str = ", ".join([f"`#{tag}`" for tag in tags])
             lines.append("")
             lines.append(f"**{labels['tags']}**: {tags_str}")
 
