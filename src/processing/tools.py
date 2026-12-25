@@ -1,6 +1,7 @@
 """Built-in tools available to enrichment blocks."""
 
 import asyncio
+import os
 from dataclasses import dataclass
 from datetime import timezone
 import logging
@@ -25,13 +26,28 @@ class ToolResult:
 
 class WebSearchTool:
     name = "web_search"
+    default_timeout_sec = 60.0
 
     async def execute(self, arguments: dict[str, Any]) -> list[dict[str, str]]:
         query = arguments.get("query")
         if not isinstance(query, str) or not query.strip():
             raise ValueError("web_search requires a non-empty query")
         try:
-            raw = await asyncio.to_thread(DDGS().text, query.strip(), max_results=3)
+            timeout_sec = max(0.1, float(os.getenv("HORIZON_WEB_SEARCH_TIMEOUT", self.default_timeout_sec)))
+        except ValueError:
+            timeout_sec = self.default_timeout_sec
+        try:
+            raw = await asyncio.wait_for(
+                asyncio.to_thread(
+                    DDGS(timeout=max(1, int(timeout_sec))).text,
+                    query.strip(),
+                    max_results=3,
+                ),
+                timeout=timeout_sec,
+            )
+        except asyncio.TimeoutError:
+            logger.warning("web_search timed out after %.1fs for %r", timeout_sec, query)
+            return []
         except Exception as exc:
             logger.warning("web_search failed for %r: %s", query, exc)
             return []
