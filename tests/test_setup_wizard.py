@@ -343,3 +343,33 @@ def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch):
         wizard.main()
 
     assert logging_calls == ["DEBUG"]
+
+
+def test_merge_empty_selection_keeps_existing_disabled_hackernews():
+    existing = Config.model_validate({
+        "ai": {"provider": "ollama", "model": "old", "api_key_env": ""},
+        "sources": {"hackernews": {"enabled": False}},
+    })
+    new = wizard.build_config(
+        AIConfig(provider=AIProvider.OLLAMA, model="new", api_key_env=""),
+        [],
+    )
+
+    merged = wizard.merge_configs(new, existing, hackernews_selected=False)
+
+    assert merged.sources.hackernews.enabled is False
+
+
+def test_merge_explicit_hackernews_selection_enables_it():
+    existing = Config.model_validate({
+        "ai": {"provider": "ollama", "model": "old", "api_key_env": ""},
+        "sources": {"hackernews": {"enabled": False}},
+    })
+    new = wizard.build_config(
+        AIConfig(provider=AIProvider.OLLAMA, model="new", api_key_env=""),
+        [{"type": "hackernews", "config": {}}],
+    )
+
+    merged = wizard.merge_configs(new, existing, hackernews_selected=True)
+
+    assert merged.sources.hackernews.enabled is True

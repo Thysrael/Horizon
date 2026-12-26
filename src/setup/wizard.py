@@ -347,7 +347,12 @@ def build_config(
     )
 
 
-def merge_configs(new_config: Config, existing_config: Config) -> Config:
+def merge_configs(
+    new_config: Config,
+    existing_config: Config,
+    *,
+    hackernews_selected: bool | None = None,
+) -> Config:
     """Merge new config into existing config, deduplicating sources.
 
     Rules:
@@ -358,6 +363,11 @@ def merge_configs(new_config: Config, existing_config: Config) -> Config:
     Args:
         new_config: Newly generated config.
         existing_config: Existing config to merge into.
+
+        hackernews_selected: Whether the user explicitly picked HackerNews.
+            When False, the fallback HackerNews setting from build_config()
+            is ignored and the existing setting is kept. None uses the
+            incoming setting as-is.
 
     Returns:
         Merged Config object.
@@ -377,7 +387,8 @@ def merge_configs(new_config: Config, existing_config: Config) -> Config:
     telegram_added = _append_new(
         target.telegram.channels, incoming.telegram.channels, lambda channel: channel.channel
     )
-    target.hackernews.enabled = target.hackernews.enabled or incoming.hackernews.enabled
+    incoming_hn = incoming.hackernews.enabled if hackernews_selected is None else hackernews_selected
+    target.hackernews.enabled = target.hackernews.enabled or (incoming_hn and incoming.hackernews.enabled)
     if (reddit_subreddits_added or reddit_users_added) and incoming.reddit.enabled:
         target.reddit.enabled = True
     if telegram_added and incoming.telegram.enabled:
@@ -481,14 +492,13 @@ def main():
 
     # Step 5: Interactive source selection
     selected = select_sources(preset_sources, ai_sources)
-
-    if not selected:
-        console.print("[yellow]No sources selected. Adding HackerNews as default.[/yellow]")
+    hackernews_selected = any(src.get("type") == "hackernews" for src in selected)
 
     # Step 6: Build config
     config = build_config(ai_config, selected)
 
     # Merge with existing config if present
+    keeps_existing_hackernews = False
     try:
         existing = storage.load_config()
         if Confirm.ask(
@@ -496,9 +506,18 @@ def main():
             default=True,
             console=console,
         ):
-            config = merge_configs(config, existing)
+            config = merge_configs(
+                config, existing, hackernews_selected=hackernews_selected
+            )
+            keeps_existing_hackernews = not selected
     except FileNotFoundError:
         pass
+
+    if not selected:
+        if keeps_existing_hackernews:
+            console.print("[yellow]No sources selected. Keeping the existing HackerNews setting.[/yellow]")
+        else:
+            console.print("[yellow]No sources selected. Adding HackerNews as default.[/yellow]")
 
     # Save
     path = storage.save_config(config, backup=True)
