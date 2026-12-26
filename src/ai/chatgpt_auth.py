@@ -244,7 +244,10 @@ class ChatGPTAuth:
                 raise ValueError
             return {"issuer": claims["iss"], "subject": claims["sub"], "email": claims.get("email")}
         except (jwt.PyJWTError, ValueError, KeyError, StopIteration, TypeError, AttributeError):
-            raise AIProviderUnavailableError("ChatGPT ID-token validation failed; credentials were not replaced.") from None
+            raise AIProviderUnavailableError(
+                "ChatGPT ID-token validation failed; the new session was not used. "
+                "If this happens again, run horizon-chatgpt login."
+            ) from None
 
     @staticmethod
     def _token_update(data: dict, previous: dict) -> dict:
@@ -407,11 +410,16 @@ class ChatGPTAuth:
                         raise AIProviderUnavailableError("Invalid ChatGPT client registration; reconnect the saved account.")
                     raise RuntimeError(f"ChatGPT token refresh failed (HTTP {response.status_code}); credentials retained.")
                 data = _json_object(response)
-                if data.get("id_token"):
-                    identity = self._identity(client, data["id_token"], record["client_id"])
-                    if identity["subject"] != record["subject"] or identity["issuer"] != record["issuer"]:
-                        raise AIProviderUnavailableError("ChatGPT refresh identity mismatch; credentials retained.")
                 updated = self._token_update(data, record)
+                if data.get("id_token") or record.get("unverified"):
+                    state["accounts"][record["client_id"]] = {**updated, "expires_at": 0, "unverified": True}
+                    _atomic_json(self.credentials_path, state)
+                    identity = self._identity(client, updated.get("id_token") or "", record["client_id"])
+                    if identity["subject"] != record["subject"] or identity["issuer"] != record["issuer"]:
+                        state["accounts"][record["client_id"]] = record
+                        _atomic_json(self.credentials_path, state)
+                        raise AIProviderUnavailableError("ChatGPT refresh identity mismatch; credentials retained.")
+                    updated.pop("unverified", None)
             state["accounts"][record["client_id"]] = updated
             _atomic_json(self.credentials_path, state)
             if PLAN_SCOPE not in updated["scopes"]:

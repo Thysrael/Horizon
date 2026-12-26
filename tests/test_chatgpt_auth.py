@@ -34,6 +34,9 @@ class OAuthServer:
         self.requests = []
         self.refreshes = 0
         self.refresh_error = None
+        self.refresh_subject = None
+        self.discovery_status = 200
+        self.keys_body = None
         self.exchange_error = None
         self.revoke_status = 200
         self.scopes = f"openid email offline_access {PLAN_SCOPE}"
@@ -63,10 +66,12 @@ class OAuthServer:
         form = {key: value[0] for key, value in parse_qs(request.content.decode()).items()}
         self.requests.append((request, form))
         if str(request.url) == DISCOVERY_URL:
-            return httpx.Response(200, json={
+            return httpx.Response(self.discovery_status, json={
                 "issuer": ISSUER, "jwks_uri": f"{ISSUER}/.well-known/jwks.json",
                 "revocation_endpoint": f"{ISSUER}/api/accounts/oauth/revoke",
             })
+        if request.url.path.endswith("jwks.json") and self.keys_body is not None:
+            return httpx.Response(200, text=self.keys_body)
         if request.url.path.endswith("jwks.json"):
             key = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(self.key.public_key()))
             return httpx.Response(200, json={"keys": [{**key, "kid": "test-key", "alg": "RS256"}]})
@@ -88,27 +93,32 @@ class OAuthServer:
             if self.refresh_error:
                 status, code = self.refresh_error
                 return httpx.Response(status, json={"error": code, "error_description": "refresh-secret"})
-            assert form["refresh_token"] == "refresh-secret"
+            suffix = "-rotated" * (self.refreshes - 1)
+            assert form["refresh_token"] == f"refresh-secret{suffix}"
             assert "scope" not in form
-            return httpx.Response(200, json={
-                "access_token": "access-secret-refreshed", "refresh_token": "refresh-secret-rotated",
+            tokens = {
+                "access_token": "access-secret-refreshed", "refresh_token": f"refresh-secret{suffix}-rotated",
                 "token_type": "Bearer", "expires_in": 3600,
-            })
+            }
+            if self.refresh_subject:
+                tokens["id_token"] = self.id_token(form["client_id"], sub=self.refresh_subject)
+            return httpx.Response(200, json=tokens)
         if self.exchange_error:
             return httpx.Response(400, json={"error": self.exchange_error})
         assert form["redirect_uri"] == self.pending["redirect_uri"]
         challenge = base64.urlsafe_b64encode(hashlib.sha256(form["code_verifier"].encode()).digest()).rstrip(b"=").decode()
         assert challenge == self.pending["code_challenge"]
-        claims = {
-            "iss": ISSUER, "aud": form["client_id"], "sub": self.subject,
-            "email": "reader@example.com", "exp": int(time.time()) + 3600,
-            "nonce": self.pending["nonce"], **self.claim_overrides,
-        }
         return httpx.Response(200, json={
             "access_token": "access-secret", "refresh_token": "refresh-secret",
-            "id_token": jwt.encode(claims, self.signing_key, algorithm="RS256", headers={"kid": "test-key"}),
+            "id_token": self.id_token(form["client_id"], **{"nonce": self.pending["nonce"], **self.claim_overrides}),
             "scope": self.scopes, "token_type": "Bearer", "expires_in": 3600,
         })
+
+    def id_token(self, client_id, **claims):
+        return jwt.encode({
+            "iss": ISSUER, "aud": client_id, "sub": self.subject,
+            "email": "reader@example.com", "exp": int(time.time()) + 3600, **claims,
+        }, self.signing_key, algorithm="RS256", headers={"kid": "test-key"})
 
 
 @pytest.fixture
@@ -273,6 +283,54 @@ def test_temporary_refresh_failure_preserves_tokens_without_echoing_response(oau
         auth.access_token()
     assert "refresh-secret" not in str(error.value)
     assert auth.credentials_path.read_text() == before
+
+
+@pytest.mark.parametrize("status,keys,message", [
+    (503, None, "credentials were retained"),
+    (200, "<html>Sign in to the network</html>", "validation failed"),
+    (200, '{"keys": []}', "validation failed"),
+])
+@pytest.mark.parametrize("id_token_again", [True, False])
+def test_refreshed_tokens_survive_a_failed_identity_check(oauth, status, keys, message, id_token_again):
+    auth, server = oauth
+    sign_in(auth, server)
+    expire(auth)
+    server.refresh_subject, server.discovery_status, server.keys_body = "user-one", status, keys
+    with pytest.raises(RuntimeError, match=message):
+        auth.access_token()
+    server.discovery_status, server.keys_body = 200, None
+    if not id_token_again:
+        server.refresh_subject = None
+    assert auth.access_token() == "access-secret-refreshed"
+    assert auth.access_token() == "access-secret-refreshed"
+    assert server.refreshes == 2
+
+
+def test_a_rejected_refresh_stays_unused_until_its_identity_is_confirmed(oauth):
+    auth, server = oauth
+    sign_in(auth, server)
+    expire(auth)
+    server.signing_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    for subject in ("user-one", None):
+        server.refresh_subject = subject
+        with pytest.raises(AIProviderUnavailableError, match="run horizon-chatgpt login"):
+            auth.access_token()
+    server.refresh_subject, server.signing_key = "user-one", server.key
+    assert auth.access_token() == "access-secret-refreshed"
+    expire(auth)
+    server.refresh_subject = None
+    assert auth.access_token() == "access-secret-refreshed"
+
+
+def test_refresh_for_another_user_is_not_stored(oauth):
+    auth, server = oauth
+    sign_in(auth, server)
+    expire(auth)
+    before = json.loads(auth.credentials_path.read_text())
+    server.refresh_subject = "user-two"
+    with pytest.raises(AIProviderUnavailableError, match="identity mismatch"):
+        auth.access_token()
+    assert json.loads(auth.credentials_path.read_text()) == before
 
 
 def test_revoked_refresh_clears_tokens_but_keeps_identity_and_registration(oauth):
