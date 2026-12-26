@@ -805,6 +805,15 @@ def test_playwright_does_not_attribute_nested_quoted_tweets_to_timeline_owner(mo
     assert items[0]["text"] == "Timeline owner comments on a quote"
 
 
+def test_post_link_uses_the_numeric_id():
+    item = TwitterScraper(_make_config(), None)._parse_item(
+        _reply_row("1996300676012376299", handle="alice"),
+        datetime.now(timezone.utc) - timedelta(days=1),
+    )
+
+    assert str(item.url) == "https://twitter.com/alice/status/1996300676012376299"
+
+
 def test_self_replies_use_account_handle_not_display_name():
     scraper = TwitterScraper(_make_config(), None)
     raw = _tweet("original", screen_name="karpathy")
