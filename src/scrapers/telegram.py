@@ -12,7 +12,7 @@ import httpx
 from bs4 import BeautifulSoup
 from pydantic import HttpUrl, ValidationError
 
-from .base import BaseScraper, FetchResult
+from .base import RATE_LIMIT_MAX_WAIT_SEC, BaseScraper, FetchResult
 from .. import __version__
 from ..models import ContentItem, TelegramConfig, TelegramChannelConfig, SourceType
 
@@ -66,7 +66,7 @@ class TelegramScraper(BaseScraper):
                             retry_after = math.ceil((retry_at - datetime.now(timezone.utc)).total_seconds())
                         except (TypeError, ValueError, OverflowError):
                             retry_after = 5
-                    retry_after = max(0, retry_after)
+                    retry_after = min(max(0, retry_after), RATE_LIMIT_MAX_WAIT_SEC)
                     logger.warning("Telegram rate limited for %s, retrying after %ds", cfg.channel, retry_after)
                     await asyncio.sleep(retry_after)
                     response = await self.client.get(url, headers=headers, follow_redirects=True, timeout=120.0)

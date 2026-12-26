@@ -136,6 +136,7 @@ def test_canonical_link_uses_hosts_instead_of_telegram_text():
 
 @pytest.mark.parametrize("header,expected", [
     ("7", 7),
+    ("3600", 60),
     ("Mon, 01 Jan 2029 00:00:07 GMT", 7),
     ("Sun, 31 Dec 2028 23:59:00 GMT", 0),
     ("try later", 5),

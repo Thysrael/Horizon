@@ -571,14 +571,15 @@ def test_rss_only_fetches_comments_for_recent_identifiable_posts(entry_id, link,
     asyncio.run(run())
 
 
-def test_rss_fallback_retries_once_after_429(monkeypatch):
+@pytest.mark.parametrize("header, expected", [("7", 7), ("3600", 60)])
+def test_rss_fallback_retries_once_after_429(monkeypatch, header, expected):
     rss_requests = []
 
     def handler(request):
         if request.url.path.endswith("/.rss"):
             rss_requests.append(request)
             if len(rss_requests) == 1:
-                return httpx.Response(429, headers={"Retry-After": "7"})
+                return httpx.Response(429, headers={"Retry-After": header})
             return httpx.Response(200, text=_RSS_FEED)
         return httpx.Response(403)
 
@@ -595,7 +596,7 @@ def test_rss_fallback_retries_once_after_429(monkeypatch):
     assert result.status == "success"
     assert [item.title for item in result.items] == ["RSS post"]
     assert len(rss_requests) == 2
-    sleep.assert_awaited_once_with(7)
+    sleep.assert_awaited_once_with(expected)
 
 
 @pytest.mark.parametrize(

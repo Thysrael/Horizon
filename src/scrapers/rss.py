@@ -15,7 +15,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 import httpx
 import feedparser
 
-from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
+from .base import RATE_LIMIT_MAX_WAIT_SEC, URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
 from .feed_text import feed_field, feed_text
 from .. import __version__
 from ..extractors import ExtractorRegistry
@@ -31,7 +31,6 @@ MAX_CONCURRENT_FEEDS = 3
 # linear backoff, honouring numeric or HTTP-date Retry-After values up to the cap.
 RATE_LIMIT_RETRIES = 3
 RATE_LIMIT_BACKOFF_SEC = 15.0
-RATE_LIMIT_MAX_WAIT_SEC = 60.0
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s'\"]+")
 
 

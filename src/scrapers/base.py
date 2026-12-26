@@ -12,6 +12,8 @@ from ..models import ContentItem
 # of an RSS entry that has no link) rather than a link to that item.
 URL_IS_FALLBACK_KEY = "url_is_fallback"
 
+RATE_LIMIT_MAX_WAIT_SEC = 60.0
+
 
 @dataclass
 class FetchResult:
