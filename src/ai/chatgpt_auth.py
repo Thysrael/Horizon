@@ -97,7 +97,9 @@ def api_error(body: Any, status: int | None = None, request_id: str | None = Non
         message = f"ChatGPT plan usage limit reached. Manage usage: {MANAGE_USAGE_URL}"
         terminal = True
     else:
-        terminal = status in {400, 401, 403, 404, 422} or code in {
+        terminal = status in {401, 403, 404} or (
+            status in {400, 422} and code not in {"invalid_prompt", "context_length_exceeded"}
+        ) or code in {
             "subscription_sharing_user_not_eligible", "subscription_sharing_unsupported_capability",
             "subscription_sharing_route_not_supported", "subscription_sharing_invalid_user",
             "chatpass_v2_scope_not_authorized", "chatpass_v2_invalid_authorization_context",
@@ -119,7 +121,9 @@ def api_error(body: Any, status: int | None = None, request_id: str | None = Non
     if request_id and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", request_id):
         details.append(f"request {request_id}")
     cls = AIProviderUnavailableError if terminal else RuntimeError
-    return cls(f"{message} ({', '.join(details)})")
+    result = cls(f"{message} ({', '.join(details)})")
+    result.status_code = status
+    return result
 
 
 class ChatGPTAuth:

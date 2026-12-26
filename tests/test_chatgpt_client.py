@@ -145,6 +145,7 @@ def test_streamed_usage_limit_blocks_future_requests(error_kind):
     (401, {"detail": "sensitive identity failure access-secret"}),
     (403, {"error": {"code": "subscription_sharing_user_not_eligible", "message": "access-secret"}}),
     (400, {"error": {"code": "subscription_sharing_unsupported_capability", "message": "access-secret"}}),
+    (400, {"detail": "access-secret"}),
 ])
 def test_admission_failures_stop_without_leaking_body(status, body):
     async def run():
@@ -161,13 +162,18 @@ def test_admission_failures_stop_without_leaking_body(status, body):
     asyncio.run(run())
 
 
-def test_transient_service_failure_can_be_retried():
+@pytest.mark.parametrize("status,code", [
+    (503, "subscription_sharing_usage_unavailable"),
+    (400, "invalid_prompt"),
+    (422, "context_length_exceeded"),
+])
+def test_one_failed_request_does_not_block_the_next(status, code):
     requests = []
 
     def handle(request):
         requests.append(request)
         if len(requests) == 1:
-            return httpx.Response(503, json={"error": {"code": "subscription_sharing_usage_unavailable"}})
+            return httpx.Response(status, json={"error": {"code": code}}, headers={"x-request-id": "req_403"})
         return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, text=sse(
             {"type": "response.completed", "sequence_number": 1, "response": response()},
         ))
@@ -176,9 +182,10 @@ def test_transient_service_failure_can_be_retried():
         client = make_client()
         await attach_transport(client, handle)
         try:
-            with pytest.raises(RuntimeError, match="usage_unavailable") as error:
+            with pytest.raises(RuntimeError, match=code) as error:
                 await client.complete("s", "u")
             assert not isinstance(error.value, AIProviderUnavailableError)
+            assert ChainedAIClient._should_fallback(error.value) == (status == 503)
             assert json.loads(await client.complete("s", "u")) == {"ok": True}
         finally:
             await client.client.close()
