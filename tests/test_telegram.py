@@ -171,3 +171,23 @@ def test_retry_after_supports_delay_and_http_date(header, expected, monkeypatch)
     assert result.successful == 1
     sleep.assert_awaited_once_with(expected)
     assert [request.url.host for request in requests] == ["telegram.me", "telegram.me", "telegram.dog"]
+
+
+def test_footer_link_is_not_used_as_the_url_of_a_message():
+    article = '<a href="https://example.org/model">Article</a>'
+    texts = ["Old post", "Chip export rules change", f"New model {article}", f"More about the model {article}"]
+    html = "".join(
+        f'''<div class="tgme_widget_message" data-post="channel/{number}">
+        <div class="tgme_widget_message_text js-message_text">
+        <a href="https://sponsor.example/?utm_content={number}">Sponsor</a> {text}</div>
+        <time datetime="2026-07-0{number}T10:00:00+00:00"></time></div>'''
+        for number, text in enumerate(texts, start=1)
+    )
+
+    items = _scraper()._parse_channel_html(
+        html, TelegramChannelConfig(channel="channel"), datetime(2026, 7, 2, tzinfo=timezone.utc)
+    )
+
+    assert [str(item.url) for item in items] == [
+        "https://telegram.me/channel/2", "https://example.org/model", "https://example.org/model",
+    ]

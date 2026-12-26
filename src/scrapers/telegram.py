@@ -4,9 +4,10 @@ import asyncio
 import logging
 import math
 import re
+from collections import Counter
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from typing import List, Optional
+from typing import AbstractSet, List, Optional
 
 import httpx
 from bs4 import BeautifulSoup
@@ -15,6 +16,7 @@ from pydantic import HttpUrl, ValidationError
 from .base import BaseScraper, FetchResult
 from .. import __version__
 from ..models import ContentItem, TelegramConfig, TelegramChannelConfig, SourceType
+from ..processing.deduplication import _deduplication_url_key
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +26,7 @@ TELEGRAM_WEB_BASES = (
     "https://t.me/s",
 )
 TELEGRAM_LINK_BASE = "https://telegram.me"
+MIN_FOOTER_MESSAGES = 3
 USER_AGENT = f"Mozilla/5.0 (compatible; Horizon/{__version__}; +https://github.com/thysrael/horizon)"
 
 
@@ -94,15 +97,32 @@ class TelegramScraper(BaseScraper):
         soup = BeautifulSoup(html, "html.parser")
         messages = soup.select("div.tgme_widget_message[data-post]")
 
+        link_counts = Counter(
+            key for msg in messages for key in {_deduplication_url_key(link) for link in self._external_links(msg)}
+        )
+        footer_links = {key for key, count in link_counts.items() if count >= MIN_FOOTER_MESSAGES}
+
         items = []
         for msg in messages[-cfg.fetch_limit:]:
-            item = self._parse_message(msg, cfg, since)
+            item = self._parse_message(msg, cfg, since, footer_links)
             if item:
                 items.append(item)
         return items
 
+    @staticmethod
+    def _external_links(msg_el) -> List[str]:
+        links = []
+        for a in msg_el.select("div.tgme_widget_message_text.js-message_text a[href]"):
+            try:
+                link = HttpUrl(a["href"])
+            except ValidationError:
+                continue
+            if link.host not in {"t.me", "telegram.me", "telegram.dog"}:
+                links.append(str(link))
+        return links
+
     def _parse_message(
-        self, msg_el, cfg: TelegramChannelConfig, since: datetime
+        self, msg_el, cfg: TelegramChannelConfig, since: datetime, footer_links: AbstractSet[tuple] = frozenset()
     ) -> Optional[ContentItem]:
         channel = cfg.channel
         # Extract message ID
@@ -142,15 +162,10 @@ class TelegramScraper(BaseScraper):
 
         # Find first external link as canonical URL; fallback to message URL
         msg_url = f"{TELEGRAM_LINK_BASE}/{channel}/{msg_id}"
-        canonical_url = msg_url
-        for a in text_el.find_all("a", href=True):
-            try:
-                link = HttpUrl(a["href"])
-            except ValidationError:
-                continue
-            if link.host not in {"t.me", "telegram.me", "telegram.dog"}:
-                canonical_url = link
-                break
+        canonical_url = next(
+            (link for link in self._external_links(msg_el) if _deduplication_url_key(link) not in footer_links),
+            msg_url,
+        )
 
         return ContentItem(
             id=self._generate_id("telegram", channel, msg_id),
