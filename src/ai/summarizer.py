@@ -264,8 +264,6 @@ class DailySummarizer:
         date: str,
         total_fetched: int,
         language: str = "en",
-        *,
-        details_key: str = "overview_details",
     ) -> str:
         """Generate a compact overview for multi-message webhook delivery."""
         labels = get_labels(language)
@@ -275,7 +273,7 @@ class DailySummarizer:
         header = (
             f"# {labels['header']} - {date}\n\n"
             f"> {labels['overview_selected'].format(selected=len(items), total=total_fetched)}\n\n"
-            f"{labels[details_key]}\n\n"
+            f"{labels['overview_details']}\n\n"
         )
 
         sections = []

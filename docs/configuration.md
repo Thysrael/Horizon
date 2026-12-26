@@ -911,6 +911,7 @@ Webhook notification is optional and disabled unless `webhook.enabled` is `true`
 - `layout`: Controls the message layout. Use `markdown` for templated Markdown delivery, or `collapsible` with `platform: "feishu"` / `"lark"` for a single Feishu Card JSON 2.0 message with each item in a collapsed panel.
 - `fallback_layout`: Reserved fallback layout for unsupported platform/layout combinations. The current safe fallback is `markdown`.
 - `languages`: Optional webhook-only language filter. Use `["zh"]` or `["en"]` to send only selected languages; use `null` or omit it to send all configured `ai.languages`.
+- `published_url`: Optional template for the published digest URL, for platforms that can link to a hosted digest (WeCom). Supports `#{date}`, `#{language}` and the date parts `#{year}`, `#{month}`, `#{day}`, e.g. `https://example.github.io/Horizon/#{year}/#{month}/#{day}/summary-#{language}.html`. Omit it when the digest is not hosted; WeCom then attaches the uploaded Markdown file to its card instead.
 - `request_body`: Optional request body. If empty, Horizon sends a `GET` request. If provided, Horizon sends a `POST` request.
 - `headers`: Optional custom headers, one `Key: Value` pair per line.
 
@@ -932,15 +933,17 @@ For platforms without a platform-specific layout, keep `layout: "markdown"` and 
 
 ### WeCom Group Robot
 
-Set `platform: "wecom"` for a WeCom (企业微信) group robot webhook. WeCom rejects markdown messages whose `content` exceeds 4096 bytes (UTF-8), so Horizon handles that case automatically:
+Set `platform: "wecom"` for a WeCom (企业微信) group robot webhook. WeCom rejects markdown messages whose `content` exceeds 4096 bytes (UTF-8), so Horizon picks the message shape automatically:
 
-- The digest is first announced by a compact overview message (title list with scores, `message_kind: "overview"`).
-- The digest itself is then sent as a markdown message when it fits within 4096 bytes.
-- When the digest exceeds 4096 bytes, Horizon uploads it as a Markdown file to the robot's `upload_media` endpoint (derived from the webhook URL, `type=file`) and sends a `file` message with the returned `media_id`. The filename is `Horizon-<date>-<lang>.md`.
+- A digest that fits within 4096 bytes is sent as one Markdown message.
+- A longer digest is sent as **one `template_card`** (`text_notice`) instead of a second message. The card shows the top headlines and a row that opens the full digest:
+  - With `published_url`, that row and the whole-card tap open the hosted digest (e.g. GitHub Pages); no attachment is uploaded.
+  - Without `published_url`, Horizon uploads the Markdown file (`Horizon-<date>-<lang>.md`) to the robot's `upload_media` endpoint (derived from the webhook URL, `type=file`) and lists it in the card as a `type: 2` attachment before sending the card.
+  - WeCom requires `card_action` on every `text_notice` card and rejects an empty URL. Without a hosted digest the card action points at the top headline's URL so the card stays tappable.
 - When `request_body` is omitted, Horizon uses its default WeCom markdown body (`{"msgtype": "markdown", "markdown": {"content": "#{message_title}\n\n#{summary}"}}`).
 - WeCom responses carry `errcode`/`errmsg`; a non-zero `errcode` is reported as a platform failure.
 
-Example:
+Example (hosted digest, so the card links out):
 
 ```json
 {
@@ -950,6 +953,7 @@ Example:
     "platform": "wecom",
     "delivery": "summary",
     "languages": ["zh"],
+    "published_url": "https://example.github.io/Horizon/#{year}/#{month}/#{day}/summary-#{language}.html",
     "request_body": {
       "msgtype": "markdown",
       "markdown": {"content": "#{message_title}\n\n#{summary}"}
@@ -957,6 +961,8 @@ Example:
   }
 }
 ```
+
+Omit `published_url` when the digest is not hosted; the long-digest card then carries the uploaded Markdown attachment instead.
 
 Example `summary_and_items` Markdown delivery config:
 

@@ -627,6 +627,9 @@ class WebhookConfig(BaseModel):
     languages: Optional[List[str]] = (
         None  # Optional language filter for webhook delivery; defaults to all AI languages
     )
+    published_url: Optional[str] = (
+        None  # Optional published digest URL template; #{date}, #{language} placeholders
+    )
     enabled: bool = False
 
 
