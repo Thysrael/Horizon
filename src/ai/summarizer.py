@@ -12,6 +12,7 @@ from .localization import (  # noqa: F401  (LABELS re-exported)
 from .markdown_utils import MARKDOWN_BACKSLASH_RE
 from ..common.links import encode_digest_url, http_link
 from ..models import ContentItem
+from ..services.translator import GoogleTranslator
 
 
 _CJK = r"[\u4e00-\u9fff\u3400-\u4dbf]"
@@ -107,9 +108,11 @@ class DailySummarizer:
         self,
         profile_names: Optional[Dict[str, Dict[str, str]]] = None,
         profile_order: Optional[List[str]] = None,
+        translator: Optional[GoogleTranslator] = None,
     ):
         self.profile_names = profile_names or {}
         self.profile_order = profile_order or []
+        self.translator = translator
 
     @staticmethod
     def _profile_id(item: ContentItem) -> str:
@@ -256,7 +259,11 @@ class DailySummarizer:
             )
 
         toc = "\n\n".join(toc_sections) + "\n\n---\n\n"
-        return normalize_language(header + toc + "".join(body_sections), language)
+        rendered = header + toc + "".join(body_sections)
+        if self.translator and self.translator.config.enabled and language not in LABELS:
+            rendered = self.translator.translate_markdown(rendered, target_lang=language)
+            self.translator.flush_cache()
+        return normalize_language(rendered, language)
 
     def generate_webhook_overview(
         self,
