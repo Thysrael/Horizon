@@ -489,11 +489,28 @@ for validation and fallback rules.
         "repo": "cpython",
         "enabled": true,
         "category": "oss"
+      },
+      {
+        "type": "trending",
+        "since": "weekly",
+        "language": "python",
+        "spoken_language": "zh",
+        "enabled": true,
+        "category": "github-trending",
+        "profile": "tech-news"
       }
     ]
   }
 }
 ```
+
+The `trending` type scrapes the [GitHub Trending](https://github.com/trending) page — GitHub has no public Trending API. All filter fields are optional:
+
+- `since` — chart period: `"daily"` (default), `"weekly"`, or `"monthly"`. It selects which Trending chart is read and is independent of the digest time window.
+- `language` — programming language filter (e.g. `"python"`), matching the language path on the Trending page.
+- `spoken_language` — spoken language, mapped to GitHub's `spoken_language_code` query parameter (e.g. `"zh"`). Omitting both language filters keeps the all-language behavior.
+
+Trending items are snapshots of the live chart: item ids are date-scoped (`github:trending:<YYYY-MM-DD>:<owner>/<repo>`), so a repository that trends on consecutive days re-enters the digest, and the same repository appearing on several configured charts is merged into a single item per digest.
 
 ### Hacker News
 
