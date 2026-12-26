@@ -11,6 +11,7 @@ from ..processing import ProfileRegistry
 from ..storage.manager import StorageManager
 from .email import EmailManager
 from .pages import save_pages_post
+from .translator import GoogleTranslator, TranslationConfig
 from .webhook import WebhookNotifier
 from .wechat import WeChatNotifier
 
@@ -50,8 +51,15 @@ class DigestPublisher:
         self.console = console
         self.icons = icons
         self.languages = config.ai.languages
+        translator = (
+            GoogleTranslator(TranslationConfig.from_dict(config.translation.model_dump()))
+            if config.translation.enabled
+            else None
+        )
         self.summarizer = DailySummarizer(
-            profile_names=profiles.names, profile_order=profiles.digest_order(config.digest)
+            profile_names=profiles.names,
+            profile_order=profiles.digest_order(config.digest),
+            translator=translator,
         )
         self.email = (
             EmailManager(config.email, console=console)
