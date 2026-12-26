@@ -4,6 +4,8 @@ from collections import defaultdict
 from collections.abc import Callable
 from urllib.parse import unquote_plus, urlsplit
 
+from rich.markup import escape
+
 from ..models import ContentItem
 from ..scrapers.base import URL_IS_FALLBACK_KEY
 from .content import comment_identity
@@ -174,8 +176,8 @@ def merge_topic_groups(
             merge_content(primary, dup)
             if log is not None:
                 log(
-                    f"   [dim]dedup: keep [{primary_idx}] {primary.title}[/dim]\n"
-                    f"   [dim]       drop [{dup_idx}] {dup.title}[/dim]"
+                    f"   [dim]dedup: keep [{primary_idx}] {escape(primary.title)}[/dim]\n"
+                    f"   [dim]       drop [{dup_idx}] {escape(dup.title)}[/dim]"
                 )
             dropped.add(dup_idx)
 

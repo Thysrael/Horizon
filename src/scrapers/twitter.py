@@ -11,6 +11,7 @@ from typing import List, Optional
 
 from dateutil.parser import isoparse
 import httpx
+from rich.markup import escape
 
 from .base import BaseScraper, FetchResult
 from ..models import Comment, ContentItem, SourceType, TwitterConfig
@@ -57,12 +58,12 @@ async def expand_twitter_discussions(
                     continue
             except Exception as exc:
                 if log:
-                    log(f"   [yellow]{icons['warning']} Reply fetch failed for {item.id}: {exc}[/yellow]")
+                    log(f"   [yellow]{icons['warning']} Reply fetch failed for {item.id}: {escape(str(exc))}[/yellow]")
                 continue
 
             expanded.append(item)
             if log:
-                log(f"   {icons['discussion']} {len(item.comments) - before} replies added to: {item.title[:60]}")
+                log(f"   {icons['discussion']} {len(item.comments) - before} replies added to: {escape(item.title[:60])}")
     return expanded
 
 

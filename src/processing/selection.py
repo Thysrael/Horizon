@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from rich.console import Console
+from rich.markup import escape
 
 from ..ai.analyzer import ContentAnalyzer
 from ..ai.errors import AIProviderUnavailableError
@@ -154,7 +155,7 @@ class DigestSelector:
             raise
         except Exception as exc:
             if log:
-                self.console.print(f"[yellow]  dedup: AI call failed ({exc}), skipping[/yellow]")
+                self.console.print(f"[yellow]  dedup: AI call failed ({escape(str(exc))}), skipping[/yellow]")
             return items
 
         if result is None:

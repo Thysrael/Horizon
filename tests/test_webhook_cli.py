@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
+from rich.console import Console
 
 from src.models import WebhookConfig
 from src.services import webhook_cli
@@ -105,3 +106,17 @@ def test_run_options(monkeypatch, storage, args, lang, dry_run, delivery):
     webhook_cli.main()
 
     run.assert_awaited_once_with(webhook, lang, dry_run, delivery, "emoji")
+
+
+def test_brackets_in_an_unexpected_error_are_printed_as_text(monkeypatch, storage):
+    console = Console(record=True, width=200)
+    storage.load_config.return_value = _fake_config(WebhookConfig(enabled=True))
+    monkeypatch.setattr(webhook_cli, "_run_test", AsyncMock(side_effect=ValueError("bad [/url] value")))
+    monkeypatch.setattr(webhook_cli, "console", console)
+    monkeypatch.setattr("sys.argv", ["horizon-webhook"])
+
+    with pytest.raises(SystemExit) as exc_info:
+        webhook_cli.main()
+
+    assert exc_info.value.code == 1
+    assert "Error: bad [/url] value" in console.export_text()

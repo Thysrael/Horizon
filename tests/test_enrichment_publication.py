@@ -193,6 +193,18 @@ def test_all_analysis_failures_abort_publication(pipeline):
         notifier.send_failure.assert_awaited_once()
 
 
+def test_brackets_in_failed_enrichment_ids_are_printed_as_text(pipeline, monkeypatch):
+    orchestrator, items = pipeline
+    failed_id = "gdelt:article:https://example.com/?path=[/app]"
+    monkeypatch.setattr("src.orchestrator.ContentEnricher.enrich_batch", AsyncMock(return_value=EnrichmentBatchResult(
+        succeeded_ids=[items[0].id], failures={failed_id: "Invalid enrichment tool plan"},
+    )))
+
+    asyncio.run(orchestrator.enrich_items(items))
+
+    assert failed_id in "".join(orchestrator.console.file.getvalue().split())
+
+
 def test_all_enrichment_failures_abort_publication(pipeline, tmp_path, monkeypatch):
     orchestrator, items = pipeline
     monkeypatch.setattr(orchestrator, "enrich_items", AsyncMock(return_value=EnrichmentBatchResult(

@@ -9,6 +9,7 @@ from typing import Dict, List, Optional
 
 from dotenv import load_dotenv
 from rich.console import Console
+from rich.markup import escape
 from rich.prompt import Prompt, Confirm
 from rich.table import Table
 from rich.panel import Panel
@@ -208,9 +209,9 @@ def select_sources(
         origin_style = "green" if src.get("origin") == "preset" else "cyan"
         table.add_row(
             str(i + 1),
-            src.get("type", "?"),
-            src.get("description", ""),
-            f"[{origin_style}]{src.get('origin', '?')}[/{origin_style}]",
+            escape(src.get("type") or "?"),
+            escape(src.get("description") or ""),
+            f"[{origin_style}]{escape(src.get('origin', '?'))}[/{origin_style}]",
             "✓",
         )
 
