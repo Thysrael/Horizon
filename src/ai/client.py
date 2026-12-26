@@ -24,7 +24,7 @@ import logging
 
 from ..models import AIConfig, AIModelList, AIProvider, AI_PROVIDER_DEFAULTS
 from .tokens import record_usage
-from .errors import AIProviderUnavailableError
+from .errors import AIProviderUnavailableError, AllProvidersFailedError, should_retry
 
 logger = logging.getLogger(__name__)
 
@@ -665,7 +665,7 @@ class ChainedAIClient(AIClient):
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
     ) -> str:
-        last_error: Optional[Exception] = None
+        errors: List[Exception] = []
         for i in range(len(self.configs)):
             try:
                 client = self._get_client(i)
@@ -674,15 +674,21 @@ class ChainedAIClient(AIClient):
                     raise ValueError("Empty response from provider")
                 return result
             except Exception as exc:
-                if not self._should_fallback(exc):
+                errors.append(exc)
+                if isinstance(exc, AIProviderUnavailableError):
                     raise
-                last_error = exc
+                if not self._should_fallback(exc):
+                    if should_retry(exc) or not any(map(should_retry, errors)):
+                        raise
+                    break
                 if i < len(self.configs) - 1:
                     logger.warning(
                         "Provider %s failed (%s), falling back to %s...",
                         self.configs[i].provider.value, exc, self.configs[i + 1].provider.value,
                     )
-        raise RuntimeError(f"All providers failed. Last error: {last_error}")
+        raise AllProvidersFailedError(
+            f"All providers failed. Last error: {errors[-1]}", can_recover=any(map(should_retry, errors))
+        )
 
     @staticmethod
     def _should_fallback(exc: Exception) -> bool:

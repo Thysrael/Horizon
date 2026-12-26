@@ -6,7 +6,7 @@ from typing import List, Optional
 from pydantic import ValidationError
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, BarColumn, TextColumn, MofNCompleteColumn
-from tenacity import retry, retry_if_exception_type, retry_if_not_exception_type, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +14,7 @@ from .client import AIClient
 from .classifier import ContentClassifier
 from .prompting.analysis import analysis_system_prompt, analysis_user_prompt
 from .utils import gather_ai_tasks, parse_json_response
-from .errors import AIProviderUnavailableError
+from .errors import AIProviderUnavailableError, should_retry
 from ..models import ContentAnalysis, ContentItem
 from ..processing.content import render_comments, select_content
 from ..processing.profiles import ProfileRegistry
@@ -86,7 +86,7 @@ class ContentAnalyzer:
         return analyzed_items
 
     @retry(
-        retry=retry_if_exception_type(Exception) & retry_if_not_exception_type(AIProviderUnavailableError),
+        retry=retry_if_exception(should_retry),
         stop=stop_after_attempt(3),
         wait=wait_exponential(min=2, max=10),
         reraise=True,

@@ -5,7 +5,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
+from openai import APIStatusError
+
 import src.ai.analyzer as analyzer_module
 from src.ai.analyzer import ContentAnalyzer
 from src.ai.prompting.analysis import analysis_system_prompt
@@ -441,3 +444,22 @@ def test_analyze_batch_logs_provider_error_after_retries(monkeypatch, caplog):
     assert item.processing.analysis.reason == "Analysis failed"
     assert "Error code: 403 - model not enabled for this key" in caplog.text
     assert "RetryError" not in caplog.text
+
+
+def test_analyze_batch_does_not_retry_a_wrong_api_key(monkeypatch):
+    calls = []
+
+    async def complete(**kwargs):
+        calls.append(kwargs)
+        response = httpx.Response(401, request=httpx.Request("POST", "https://example.com/v1"))
+        raise APIStatusError("Incorrect API key provided", response=response, body=None)
+
+    sleep = AsyncMock()
+    monkeypatch.setattr(ContentAnalyzer._analyze_item.retry, "sleep", sleep)
+    items = [_make_item("rss:test:1"), _make_item("rss:test:2")]
+
+    asyncio.run(ContentAnalyzer(SimpleNamespace(complete=complete), PROFILES).analyze_batch(items))
+
+    assert len(calls) == 2
+    sleep.assert_not_awaited()
+    assert [item.processing.analysis.reason for item in items] == ["Analysis failed"] * 2
