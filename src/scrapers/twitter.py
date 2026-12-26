@@ -369,7 +369,7 @@ class TwitterScraper(BaseScraper):
                 if permalink and screen_name != "unknown":
                     url = f"https://twitter.com/{screen_name}{permalink}"
                 else:
-                    url = f"https://twitter.com/{screen_name}/status/{tweet_id}"
+                    url = f"https://twitter.com/{screen_name}/status/{numeric_id}"
 
             title_body = text[:50].replace("\n", " ").strip()
             if len(text) > 50:
