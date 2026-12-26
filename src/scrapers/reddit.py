@@ -528,6 +528,10 @@ class RedditScraper(BaseScraper):
             classes = comment_el.get("class") or []
             if isinstance(classes, list) and "deleted" in classes:
                 continue
+            # The first tagline is the comment's own; replies come after it.
+            tagline = comment_el.select_one("p.tagline")
+            if tagline and tagline.select_one(".moderator"):
+                continue
             body_el = comment_el.select_one("div.usertext-body div.md")
             if not body_el:
                 continue
