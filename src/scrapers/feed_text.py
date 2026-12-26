@@ -1,5 +1,7 @@
 """Convert feedparser HTML fields to text without decoding plain text twice."""
 
+import re
+
 from bs4 import BeautifulSoup
 
 
@@ -12,6 +14,8 @@ def feed_text(value: object, media_type: object) -> str:
     if "<" not in value and "&" not in value:
         return value
 
+    # html.parser drops the ampersand when a value ends with one like "R&D".
+    value = re.sub(r"&(?=[A-Za-z]+\Z)", "&amp;", value)
     soup = BeautifulSoup(value, "html.parser")
     # Keep inline formatting adjacent, but separate paragraphs and list items.
     for br in soup.find_all("br"):

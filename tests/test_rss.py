@@ -433,6 +433,18 @@ def test_atom_decodes_html_title_but_preserves_plain_content():
     assert item.content == literal
 
 
+@pytest.mark.parametrize("html,text", [
+    ("New AI R&amp;D", "New AI R&D"),
+    ("<![CDATA[Report on AT&T]]>", "Report on AT&T"),
+    ("<![CDATA[/search?a=1&lang]]>", "/search?a=1&lang"),
+], ids=["escaped", "cdata", "query"])
+def test_html_field_keeps_ampersand_in_last_word(html, text) -> None:
+    feed = _FULL_ATOM_FEED.replace("<title>Item 1</title>", f'<title type="html">{html}</title>')
+    source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
+    [item] = asyncio.run(RSSScraper([source], _make_feed_client(feed)).fetch(_SINCE)).items
+    assert item.title == text
+
+
 def test_atom_parameterized_xhtml_content_is_not_hidden_by_summary() -> None:
     feed = f"""<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
