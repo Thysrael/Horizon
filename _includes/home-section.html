@@ -1,0 +1,33 @@
+{%- comment -%}
+  One language's section of the home page. Its labels come from the language's
+  entry in _data/languages.yml (home.*), its list is that language's posts.
+  A language without an entry still gets a heading and its posts.
+{%- endcomment -%}
+{%- assign meta = include.meta -%}
+{%- assign fallback_name = include.code | upcase -%}
+{%- assign name = meta.name | default: fallback_name -%}
+{%- assign dir = meta.dir | default: "ltr" -%}
+<div id="lang-{{ include.code }}" class="lang-section" lang="{{ include.code }}" dir="{{ dir }}" markdown="1">
+
+{% if meta -%}
+{{ meta.home.intro }}
+
+## {{ meta.home.docs }}
+
+{% for link in meta.home.links -%}
+- [{{ link.title }}]({{ link.url | relative_url }}) — {{ link.note }}
+{% endfor %}
+
+## {{ meta.home.digest }}{% if meta.feed %} <a class="rss-icon" href="{{ meta.feed | relative_url }}" aria-label="{{ meta.home.subscribe }}">{% include rss-icon.html %}</a>{% endif %}
+{% else -%}
+## {{ name }}
+{% endif %}
+<ul>
+{%- for post in include.posts limit:20 %}
+  <li><a href="{{ post.url | relative_url }}">{{ post.date | date: "%Y-%m-%d" }}</a></li>
+{%- else %}
+  <li><em>{{ meta.home.empty | default: "—" }}</em></li>
+{%- endfor %}
+</ul>
+
+</div>

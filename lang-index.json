@@ -1,0 +1,16 @@
+---
+layout: null
+permalink: /lang-index.json
+---
+{%- comment -%}
+  Index for the language switcher: the languages, and every post as
+  [date, language, url]. The switcher reads this instead of guessing URLs.
+  Names, direction and the switcher's label come from _data/languages.yml; a
+  language with posts but no entry there is listed by its upper-case code.
+{%- endcomment -%}
+{%- assign langs = site.data.languages -%}
+{%- assign known = langs | map: "code" -%}
+{%- assign posted = site.posts | map: "lang" | uniq -%}
+{%- assign sep = "" -%}
+{"languages":[{%- for lang in langs -%}{{ sep }}{"code":{{ lang.code | jsonify }},"name":{{ lang.name | jsonify }},"switcher":{{ lang.switcher | default: "Language" | jsonify }}}{%- assign sep = "," -%}{%- endfor -%}{%- for code in posted -%}{%- unless known contains code -%}{{ sep }}{"code":{{ code | jsonify }},"name":{{ code | upcase | jsonify }},"switcher":"Language"}{%- assign sep = "," -%}{%- endunless -%}{%- endfor -%}],
+"posts":[{%- for post in site.posts -%}[{{ post.date | date: "%F" | jsonify }},{{ post.lang | jsonify }},{{ post.url | relative_url | jsonify }}]{%- unless forloop.last -%},{%- endunless -%}{%- endfor -%}]}

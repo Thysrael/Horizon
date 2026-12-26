@@ -163,39 +163,54 @@ h1, h2, h3, h4, h5, h6 {
   border-inline-start: 0.3rem solid #dce6f0;
 }
 
-/* --- Language Toggle (fixed top-right) --- */
+/* --- Language Switcher (fixed top-right) --- */
 .lang-toggle {
   position: fixed;
   top: 12px;
   right: 16px;
   z-index: 1000;
   display: flex;
-  gap: 0;
-}
-
-.lang-toggle button {
-  padding: 0.3em 1em;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.3em 0.55em;
   border: 1px solid rgba(255,255,255,0.4);
+  border-radius: 3px;
   background: rgba(0,0,0,0.15);
   color: #fff;
   font-size: 0.8em;
-  cursor: pointer;
+  line-height: 1.4;
   backdrop-filter: blur(4px);
+  cursor: pointer;
 }
 
-.lang-toggle button:first-child {
-  border-radius: 3px 0 0 3px;
+.lang-toggle svg {
+  display: block;
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  pointer-events: none;
 }
 
-.lang-toggle button:last-child {
-  border-radius: 0 3px 3px 0;
-  border-left: none;
+.lang-toggle .lang-chevron {
+  width: 0.85em;
+  height: 0.85em;
 }
 
-.lang-toggle button.active {
-  background: var(--hz-accent);
-  color: #fff;
-  border-color: var(--hz-accent);
+.lang-select {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lang-select option {
+  color: #1f2933;
+  background: #fff;
 }
 
 .lang-section.hidden {
