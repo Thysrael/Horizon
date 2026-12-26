@@ -1444,7 +1444,6 @@ class TestURLValidation:
             ("not-a-url", "http or https"),
             ("://", "http or https"),
             ("http://example.com:abc", "structurally invalid"),
-            ("", "empty"),
         ],
     )
     def test_rejects_invalid_url(self, monkeypatch, url, message):
@@ -1457,6 +1456,17 @@ class TestURLValidation:
     def test_missing_url(self, monkeypatch, url_env):
         monkeypatch.delenv(_TEST_URL_ENV, raising=False)
         assert WebhookNotifier(WebhookConfig(enabled=True, url_env=url_env)).url is None
+
+    @pytest.mark.parametrize("url", ["", " "])
+    def test_empty_url_is_skipped(self, monkeypatch, url):
+        monkeypatch.setenv(_TEST_URL_ENV, url)
+        console = MagicMock()
+        notifier = WebhookNotifier(WebhookConfig(enabled=True, url_env=_TEST_URL_ENV), console=console)
+        assert notifier.url is None
+        assert "not set or empty" in str(console.print.call_args)
+        result = _run_async(notifier.notify({}))
+        assert result.status == WebhookDeliveryStatus.SKIPPED
+        assert "not set or empty" in result.detail
 
 
 # ── HTTP status code handling ──
