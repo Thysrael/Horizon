@@ -8,7 +8,7 @@ import logging
 import math
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin, urlsplit, urlunsplit
@@ -33,6 +33,47 @@ RATE_LIMIT_RETRIES = 3
 RATE_LIMIT_BACKOFF_SEC = 15.0
 RATE_LIMIT_MAX_WAIT_SEC = 60.0
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s'\"]+")
+_YEAR_FIRST_DATE = re.compile(r"\s*(\d{4})[/.年](\d{1,2})[/.月](\d{1,2})(?!\d)日?")
+_TEXT_DATES = (
+    (_YEAR_FIRST_DATE, "%Y %m %d"),
+    (re.compile(r"\s*(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)"), "%d %m %Y"),
+    (re.compile(r"\s*(?:[A-Za-z]+, )?([A-Za-z]{3})[a-z]*\.? (\d{1,2}), (\d{4})(?!\d)"), "%b %d %Y"),
+)
+_CLOCK = re.compile(
+    r"(?:\s*[(（][^()（）\d]*[)）])?(?:[\s,T-]|at\b)*([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d+)?)?"
+    r"(?:\s*(?:Z|UTC|GMT))?(?:\s*([+-])(\d{1,2}):?(\d{2})?)?\s*"
+)
+
+
+def _parse_text_date(text: str) -> tuple[datetime, bool]:
+    for pattern, date_format in _TEXT_DATES:
+        if match := pattern.match(text):
+            day = datetime.strptime(" ".join(match.groups()), date_format).replace(tzinfo=timezone.utc)
+            clock = _CLOCK.fullmatch(text, match.end())
+            if not clock:
+                return day, False
+            hour, minute, second, sign, offset_hour, offset_minute = clock.groups(default="0")
+            offset = timedelta(hours=int(offset_hour), minutes=int(offset_minute))
+            time = timedelta(hours=int(hour), minutes=int(minute), seconds=int(second))
+            return day + time + (offset if sign == "-" else -offset), True
+    raise ValueError("Unknown date format")
+
+
+def _parse_date_field(entry: dict, field: str) -> tuple[datetime, bool]:
+    date_str = entry[field]
+    if not _YEAR_FIRST_DATE.match(date_str):
+        try:
+            # Try parsing structured time first
+            if f"{field}_parsed" in entry and entry[f"{field}_parsed"]:
+                return datetime.fromtimestamp(calendar.timegm(entry[f"{field}_parsed"]), tz=timezone.utc), True
+            # Fallback to string parsing
+            parsed_date = parsedate_to_datetime(date_str)
+            if parsed_date.tzinfo is None:
+                parsed_date = parsed_date.replace(tzinfo=timezone.utc)
+            return parsed_date, True
+        except Exception:
+            pass
+    return _parse_text_date(date_str)
 
 
 def _expand_feed_url(source: RSSSourceConfig) -> str:
@@ -224,6 +265,8 @@ class RSSScraper(BaseScraper):
         link_base = _sanitize_feed_url(str(response.url)) if response.history else safe_feed_url
         link_entries = _link_entries(response, link_base, feed.entries)
         pairs = zip(feed.entries, link_entries, strict=True)
+        if feed.entries and not any(self._parse_date(entry) for entry in feed.entries):
+            logger.warning("RSS feed %s has no entry with a date that Horizon can read", source.name)
         for ordinal, (entry, link_entry) in enumerate(pairs, start=1):
             try:
                 published_at = self._parse_date(entry)
@@ -296,25 +339,19 @@ class RSSScraper(BaseScraper):
         Returns:
             datetime: Parsed publication date or None
         """
+        day = None
         # Try different date fields
         for field in ["published", "updated", "created"]:
             if field in entry:
                 try:
-                    # Try parsing structured time first
-                    if f"{field}_parsed" in entry and entry[f"{field}_parsed"]:
-                        return datetime.fromtimestamp(
-                            calendar.timegm(entry[f"{field}_parsed"]), tz=timezone.utc
-                        )
-                    # Fallback to string parsing
-                    date_str = entry[field]
-                    parsed_date = parsedate_to_datetime(date_str)
-                    if parsed_date.tzinfo is None:
-                        parsed_date = parsed_date.replace(tzinfo=timezone.utc)
-                    return parsed_date
+                    parsed_date, exact = _parse_date_field(entry, field)
                 except Exception:
                     continue
+                if exact and (day is None or abs(parsed_date - day) < timedelta(days=1)):
+                    return parsed_date
+                day = day or parsed_date
 
-        return None
+        return day
 
     def _extract_content(self, entry: dict) -> str:
         """Extract text content from feed entry.

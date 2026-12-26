@@ -68,6 +68,61 @@ def test_timezone_less_pubdate_is_treated_as_utc() -> None:
     )
 
 
+@pytest.mark.parametrize("date, hour", [
+    ("2026/04/24 12:30", 12),
+    ("2026/04/24(Fri) 12:30:00 +0200", 10),
+    ("24.04.2026 12:30 GMT+9", 3),
+    ("2026/04/24 08:30 UTC-04:00", 12),
+    ("2026.04.24", 0),
+    ("24.04.2026", 0),
+    ("24.04.2026, 12:30", 12),
+    ("24.04.2026 - 12:30:00.500 UTC", 12),
+    ("April 24, 2026 at 12:30", 12),
+    ("April 24, 2026", 0),
+    ("Friday, Apr 24, 2026 12:30", 12),
+    ("April 24, 2026, 12:30", 12),
+    ("April 24, 2026 08:30 EDT", 12),
+    ("24 Apr 2026 12:30:00", 12),
+    ("2026年4月24日(金) 12:30", 12),
+    ("2026年4月24日", 0),
+    ("2026年4月24日 15時30分", 0),
+    ("2026/04/24 12:30 JST", 0),
+    ("2026/04/24 12:30 (+0900)", 0),
+])
+def test_common_date_formats_are_read_as_utc(date, hour) -> None:
+    client = _make_feed_client(_FEED.replace("Fri, 24 Apr 2026 12:00:00 GMT", date))
+    source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
+
+    [item] = asyncio.run(RSSScraper([source], client).fetch(_SINCE)).items
+
+    assert item.published_at == datetime(2026, 4, 24, hour, 30 if hour else 0, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("day, hour", [(24, 15), (27, 0)])
+def test_exact_update_time_of_the_same_day_wins_over_a_published_day(day, hour) -> None:
+    feed = _FEED.replace(
+        "<pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>",
+        "<pubDate>April 24, 2026</pubDate>"
+        f'<updated xmlns="http://www.w3.org/2005/Atom">2026-04-{day}T15:00:00Z</updated>',
+    )
+    source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
+
+    [item] = asyncio.run(RSSScraper([source], _make_feed_client(feed)).fetch(_SINCE)).items
+
+    assert (item.published_at.day, item.published_at.hour) == (24, hour)
+
+
+@pytest.mark.parametrize("date", ["", "04/24/2026", "04.05.26", "24.04.20261", "April 2026", "yesterday"])
+def test_feed_without_a_readable_date_logs_a_warning(date, caplog) -> None:
+    client = _make_feed_client(_FEED.replace("Fri, 24 Apr 2026 12:00:00 GMT", date))
+    source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
+
+    result = asyncio.run(RSSScraper([source], client).fetch(_SINCE))
+
+    assert result.status == "empty"
+    assert "RSS feed Test has no entry with a date that Horizon can read" in caplog.text
+
+
 @pytest.mark.parametrize("body,content_type,status", [
     ("<html><head><title>Just a moment...</title></head><body>403</body></html>", "text/html", "failure"),
     ("", "text/html", "failure"),
