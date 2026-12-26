@@ -1,9 +1,12 @@
 """GitHub scraper implementation."""
 
 import os
-from datetime import datetime
+import re
+from datetime import datetime, timezone
 from typing import List, Optional
+from urllib.parse import quote
 import httpx
+from bs4 import BeautifulSoup
 
 from .base import BaseScraper, FetchResult
 from ..models import ContentItem, SourceType, GitHubSourceConfig
@@ -56,10 +59,99 @@ class GitHubScraper(BaseScraper):
                 await result.collect(source.username, self._fetch_user_events(source, since))
             elif source.type == "repo_releases" and source.owner and source.repo:
                 await result.collect(f"{source.owner}/{source.repo}", self._fetch_repo_releases(source, since))
+            elif source.type == "trending":
+                await result.collect("trending", self._fetch_trending(source, since))
             else:
                 result.fail(source.username or source.repo or source.type, ValueError("Invalid GitHub source configuration"))
 
         return result
+
+    async def _fetch_trending(
+        self,
+        source: GitHubSourceConfig,
+        since: datetime,
+    ) -> List[ContentItem]:
+        """Scrape a GitHub Trending chart (https://github.com/trending).
+
+        GitHub has no public Trending API, so the trending page is parsed
+        with BeautifulSoup. Optional source filters mirror the filters of
+        the Trending page: ``source.since`` selects the chart (daily,
+        weekly or monthly, default daily), ``source.language`` the
+        programming language (path segment), and ``source.spoken_language``
+        the spoken language (``spoken_language_code`` query parameter).
+        Item ids are date-scoped so a repository that trends on consecutive
+        days re-enters the digest each day. The ``since`` fetch window does
+        not apply: the page is a live snapshot.
+        """
+        period = (source.since or "daily").strip().lower()
+        if period not in {"daily", "weekly", "monthly"}:
+            period = "daily"
+        url = "https://github.com/trending"
+        if source.language:
+            url += "/" + quote(source.language.strip().lower().replace(" ", "-"))
+        params = [f"since={period}"]
+        if source.spoken_language:
+            params.append(
+                f"spoken_language_code={quote(source.spoken_language.strip().lower())}"
+            )
+        url += "?" + "&".join(params)
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+        }
+        response = await self.client.get(url, headers=headers, follow_redirects=True)
+        response.raise_for_status()
+        soup = BeautifulSoup(response.text, "html.parser")
+        today = datetime.now(timezone.utc).date().isoformat()
+        items: List[ContentItem] = []
+        for article in soup.select("article.Box-row"):
+            link = article.select_one("h2 a")
+            href = (link.get("href") or "").strip() if link else ""
+            repo_path = href.strip("/")
+            if not repo_path or "/" not in repo_path:
+                continue
+            owner, _, repo = repo_path.partition("/")
+            desc_el = article.select_one("p")
+            description = desc_el.get_text(" ", strip=True) if desc_el else ""
+            period_el = article.select_one("span.d-inline-block.float-sm-right")
+            stars_period_text = period_el.get_text(" ", strip=True) if period_el else ""
+            digits = re.sub(r"[^\d]", "", stars_period_text)
+            stars_period = int(digits) if digits else None
+            stars_el = article.select_one("a[href*=stargazers]")
+            stars_total = stars_el.get_text(strip=True) if stars_el else ""
+            lang_el = article.select_one("span[itemprop=programmingLanguage]")
+            language = lang_el.get_text(strip=True) if lang_el else ""
+            content_parts = [
+                f"GitHub trending repository ({period}): {owner}/{repo}",
+                f"Description: {description}" if description else "",
+                f"Programming language: {language}" if language else "",
+                f"Total stars: {stars_total}" if stars_total else "",
+                stars_period_text,
+            ]
+            items.append(
+                ContentItem(
+                    id=self._generate_id("github", "trending", f"{today}:{repo_path}"),
+                    source_type=SourceType.GITHUB,
+                    title=f"{owner}/{repo}",
+                    url=f"https://github.com/{repo_path}",
+                    content="\n".join(part for part in content_parts if part) or None,
+                    author=owner,
+                    published_at=datetime.now(timezone.utc),
+                    profile=source.profile,
+                    metadata={
+                        "stars_period": stars_period,
+                        "stars_total": stars_total,
+                        "language": language,
+                        "trending_period": period,
+                        "category": source.category,
+                    },
+                )
+            )
+        return items
 
     async def _fetch_user_events(
         self,

@@ -273,6 +273,15 @@ def build_config(
                 repo=cfg.get("repo", ""),
                 enabled=True,
             ))
+        elif src_type == "github_trending":
+            github_sources.append(GitHubSourceConfig(
+                type="trending",
+                since=cfg.get("since"),
+                language=cfg.get("language"),
+                spoken_language=cfg.get("spoken_language"),
+                enabled=True,
+                category=cfg.get("category", ""),
+            ))
         elif src_type == "rss":
             rss_sources.append(RSSSourceConfig(
                 name=cfg.get("name", ""),

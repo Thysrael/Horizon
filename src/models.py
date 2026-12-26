@@ -321,10 +321,13 @@ def configured_models(ai: AIConfig | AIModelList) -> List[AIModelConfig]:
 class GitHubSourceConfig(BaseModel):
     """GitHub source configuration."""
 
-    type: str  # "user_events", "repo_releases", etc.
+    type: str  # "user_events", "repo_releases", "trending", etc.
     username: Optional[str] = None
     owner: Optional[str] = None
     repo: Optional[str] = None
+    since: Optional[str] = None  # trending chart: "daily" (default), "weekly", "monthly"
+    language: Optional[str] = None  # trending: programming language filter
+    spoken_language: Optional[str] = None  # trending: mapped to spoken_language_code
     enabled: bool = True
     category: Optional[str] = None
     profile: ProfileRoute = None
