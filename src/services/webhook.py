@@ -245,16 +245,12 @@ class WebhookNotifier:
     def _validate_url(self, url: str) -> str:
         """Validate webhook URL has a valid scheme (http/https) and hostname.
         Raises:
-            ValueError: If the URL is empty, has wrong scheme, no hostname,
+            ValueError: If the URL has wrong scheme, no hostname,
                         or is structurally invalid
         """
         url = url.strip()
         # Remove shell escape artifacts: \? \= \& \% before query chars
         url = re.sub(r"\\([?=&%])", r"\1", url)
-        if not url:
-            raise ValueError(
-                f"Webhook URL is empty (env var '{self.config.url_env}' is set but empty)"
-            )
         try:
             validate_http_url(url)
             httpx.URL(url)
@@ -280,20 +276,20 @@ class WebhookNotifier:
             )
             return
 
-        raw_url = os.getenv(self.config.url_env)
-        if raw_url is None:
-            # env var name configured, but the env var itself doesn't exist
+        raw_url = os.getenv(self.config.url_env, "")
+        if not raw_url.strip():
+            # env var name configured, but the env var itself doesn't exist or is empty
             logger.warning(
-                "Webhook enabled but env var '%s' is not set, skipping notification.",
+                "Webhook enabled but env var '%s' is not set or empty, skipping notification.",
                 self.config.url_env,
             )
             self.console.print(
-                f"Webhook enabled but env var '{self.config.url_env}' is not set "
+                f"Webhook enabled but env var '{self.config.url_env}' is not set or empty "
                 "in your environment. Skipping notification.", style="yellow", markup=False,
             )
             return
 
-        # env var exists — validate the URL value (strip + scheme + hostname + httpx check)
+        # env var has a value — validate the URL value (strip + scheme + hostname + httpx check)
         self.url = self._validate_url(raw_url)
 
     def _render_request_components(
@@ -481,16 +477,16 @@ class WebhookNotifier:
 
         if not self.url:
             logger.warning(
-                "Webhook enabled but URL is empty (env var %s not set), skipping notification.",
+                "Webhook enabled but URL is empty (env var %s not set or empty), skipping notification.",
                 self.config.url_env,
             )
             self.console.print(
                 "Webhook enabled but URL is empty — "
-                f"env var '{self.config.url_env}' is not set. Skipping notification.", style="yellow", markup=False,
+                f"env var '{self.config.url_env}' is not set or empty. Skipping notification.", style="yellow", markup=False,
             )
             return WebhookDeliveryResult(
                 WebhookDeliveryStatus.SKIPPED,
-                detail=f"Webhook URL environment variable '{self.config.url_env}' is not set.",
+                detail=f"Webhook URL environment variable '{self.config.url_env}' is not set or empty.",
             )
 
         request_url, body_content, headers = self._render_request_components(variables)
