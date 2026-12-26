@@ -1,8 +1,10 @@
 """GitHub scraper implementation."""
 
 import os
+import re
 from datetime import datetime, timezone
 from typing import List, Optional
+from urllib.parse import quote
 import httpx
 from bs4 import BeautifulSoup
 
@@ -69,14 +71,30 @@ class GitHubScraper(BaseScraper):
         source: GitHubSourceConfig,
         since: datetime,
     ) -> List[ContentItem]:
-        """Scrape the GitHub Trending page (https://github.com/trending).
+        """Scrape a GitHub Trending chart (https://github.com/trending).
 
-        GitHub has no public Trending API, so the daily trending page is
-        parsed with BeautifulSoup. Item ids are date-scoped so a repository
-        that trends on consecutive days re-enters the digest each day.
-        The ``since`` window does not apply: the page is a live snapshot.
+        GitHub has no public Trending API, so the trending page is parsed
+        with BeautifulSoup. Optional source filters mirror the filters of
+        the Trending page: ``source.since`` selects the chart (daily,
+        weekly or monthly, default daily), ``source.language`` the
+        programming language (path segment), and ``source.spoken_language``
+        the spoken language (``spoken_language_code`` query parameter).
+        Item ids are date-scoped so a repository that trends on consecutive
+        days re-enters the digest each day. The ``since`` fetch window does
+        not apply: the page is a live snapshot.
         """
-        url = "https://github.com/trending?since=daily"
+        period = (source.since or "daily").strip().lower()
+        if period not in {"daily", "weekly", "monthly"}:
+            period = "daily"
+        url = "https://github.com/trending"
+        if source.language:
+            url += "/" + quote(source.language.strip().lower().replace(" ", "-"))
+        params = [f"since={period}"]
+        if source.spoken_language:
+            params.append(
+                f"spoken_language_code={quote(source.spoken_language.strip().lower())}"
+            )
+        url += "?" + "&".join(params)
         headers = {
             "User-Agent": (
                 "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -99,18 +117,20 @@ class GitHubScraper(BaseScraper):
             owner, _, repo = repo_path.partition("/")
             desc_el = article.select_one("p")
             description = desc_el.get_text(" ", strip=True) if desc_el else ""
-            today_el = article.select_one("span.d-inline-block.float-sm-right")
-            stars_today = today_el.get_text(" ", strip=True) if today_el else ""
+            period_el = article.select_one("span.d-inline-block.float-sm-right")
+            stars_period_text = period_el.get_text(" ", strip=True) if period_el else ""
+            digits = re.sub(r"[^\d]", "", stars_period_text)
+            stars_period = int(digits) if digits else None
             stars_el = article.select_one("a[href*=stargazers]")
             stars_total = stars_el.get_text(strip=True) if stars_el else ""
             lang_el = article.select_one("span[itemprop=programmingLanguage]")
             language = lang_el.get_text(strip=True) if lang_el else ""
             content_parts = [
-                f"GitHub trending repository (daily): {owner}/{repo}",
+                f"GitHub trending repository ({period}): {owner}/{repo}",
                 f"Description: {description}" if description else "",
                 f"Programming language: {language}" if language else "",
                 f"Total stars: {stars_total}" if stars_total else "",
-                stars_today,
+                stars_period_text,
             ]
             items.append(
                 ContentItem(
@@ -123,10 +143,11 @@ class GitHubScraper(BaseScraper):
                     published_at=datetime.now(timezone.utc),
                     profile=source.profile,
                     metadata={
-                        "stars_today": stars_today,
+                        "stars_period": stars_period,
                         "stars_total": stars_total,
                         "language": language,
-                        "trending_period": "daily",
+                        "trending_period": period,
+                        "category": source.category,
                     },
                 )
             )

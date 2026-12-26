@@ -25,7 +25,7 @@ Return a JSON object with this structure:
 {{
   "sources": [
     {{
-      "type": "rss" | "reddit_subreddit" | "github_user" | "github_repo" | "telegram",
+      "type": "rss" | "reddit_subreddit" | "github_user" | "github_repo" | "github_trending" | "telegram",
       "description": "Brief English description",
       "description_zh": "简短中文描述",
       "reason": "Why this source is relevant",
@@ -34,6 +34,7 @@ Return a JSON object with this structure:
         // For reddit_subreddit: {{"subreddit": "...", "sort": "hot", "fetch_limit": 15, "min_score": 50}}
         // For github_user: {{"username": "..."}}
         // For github_repo: {{"owner": "...", "repo": "..."}}
+        // For github_trending: {{"since": "daily|weekly|monthly", "language": "...", "spoken_language": "...", "category": "..."}}
         // For telegram: {{"channel": "...", "fetch_limit": 20}}
       }}
     }}
