@@ -626,16 +626,17 @@ class HorizonPipelineService:
         run_summary_path = self.run_store.save_summary(run_id, language, summary)
         published_path = None
         if storage is not None:
-            published_path = storage.save_daily_summary(date_str, summary, language=language)
+            published_path = str(
+                Path(storage.save_daily_summary(date_str, summary, language=language)).resolve()
+            )
 
         summary_meta = {
             "summary_stage": stage,
             "summary_language": language,
             "summary_generated_at": datetime.now(timezone.utc).isoformat(),
             "summary_artifact": str(run_summary_path.resolve()),
+            "summary_published_path": published_path,
         }
-        if published_path:
-            summary_meta["summary_published_path"] = str(Path(published_path).resolve())
         meta = self.run_store.update_meta(run_id, summary_meta)
 
         return {
@@ -645,7 +646,7 @@ class HorizonPipelineService:
             "total_fetched": total_fetched,
             "items_used": len(items),
             "summary_path": str(run_summary_path.resolve()),
-            "published_path": str(Path(published_path).resolve()) if published_path else None,
+            "published_path": published_path,
             "preview": summary[:1200],
             "meta": meta,
         }

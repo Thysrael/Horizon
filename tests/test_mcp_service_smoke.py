@@ -358,6 +358,22 @@ def test_summary_defaults_to_config_then_reads_last_generated_language(tmp_path,
     assert service.get_run_summary(run_id, "ru")["language"] == "ru"
 
 
+def test_preview_clears_the_published_path_of_the_previous_summary(tmp_path, pipeline_config):
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    run_id = service.run_store.create_run()
+    service.run_store.save_items(run_id, "filtered", [])
+
+    published = asyncio.run(
+        service.generate_summary(run_id, language="en", save_to_horizon_data=True, **pipeline_config)
+    )
+    assert published["meta"]["summary_published_path"] == published["published_path"]
+    asyncio.run(service.generate_summary(run_id, language="zh", **pipeline_config))
+
+    meta = service.get_run_meta(run_id)["meta"]
+    assert (meta["summary_language"], meta["summary_published_path"]) == ("zh", None)
+    assert Path(published["published_path"]).is_file()
+
+
 def test_stages_reuse_fetch_paths_unless_overridden(tmp_path, monkeypatch, pipeline_config):
     service = HorizonPipelineService(runs_root=tmp_path / "runs")
     monkeypatch.setattr(SourceCollector, "fetch", AsyncMock(return_value=FetchReport([])))
