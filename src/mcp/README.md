@@ -95,6 +95,13 @@ list. If every attempted source failed, it returns `HZ_FETCH_FAILED` with the
 in both cases. If scoring and filtering leave no items, the pipeline generates
 an empty digest as usual.
 
+As in the CLI, enriched summaries include only items with an artifact in the
+requested language. If every selected item fails enrichment, `hz_enrich_items`
+and `hz_run_pipeline` return `HZ_ENRICHMENT_FAILED`. The filtered items and
+failure details remain available. Retry `hz_enrich_items` before generating a
+summary for that run. To skip enrichment intentionally, use `enrich: false`
+on a new pipeline run.
+
 `total_fetched` in a summary counts entries before cross-source deduplication
 (`raw_before_merge`). `fetched` counts the items saved for scoring after merging.
 

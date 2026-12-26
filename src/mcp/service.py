@@ -19,6 +19,7 @@ from ..models import AIProvider, Config, ContentItem, configured_models
 from ..orchestrator import HorizonOrchestrator
 from ..processing import ProfileRegistry
 from ..processing.collection_window import collection_hours
+from ..services.publisher import localized_items
 from ..storage.manager import StorageManager
 from .errors import HorizonMcpError
 from .horizon_adapter import (
@@ -543,6 +544,7 @@ class HorizonPipelineService:
                 "citation_count": citation_count,
             },
         )
+        self._check_enrichment(run_id, meta)
 
         return {
             "run_id": run_id,
@@ -555,6 +557,15 @@ class HorizonPipelineService:
             "meta": meta,
         }
 
+    @staticmethod
+    def _check_enrichment(run_id: str, meta: dict[str, Any]) -> None:
+        if meta.get("enrichment_status") == "failure":
+            raise HorizonMcpError(
+                code="HZ_ENRICHMENT_FAILED",
+                message=f"Enrichment failed for all selected items in run_id={run_id}. Retry enrichment before generating a summary.",
+                details={"run_id": run_id, "failed_ids": meta.get("enrichment_failed_ids", [])},
+            )
+
     async def generate_summary(
         self,
         run_id: str,
@@ -564,6 +575,8 @@ class HorizonPipelineService:
         config_path: str | None = None,
         save_to_horizon_data: bool = False,
     ) -> dict[str, Any]:
+        # A failed batch removes the enriched stage; don't silently render filtered items.
+        self._check_enrichment(run_id, self.get_run_meta(run_id)["meta"])
         stage = self.run_store.latest_stage(run_id) if source_stage is None else source_stage
         if stage is None:
             raise HorizonMcpError(
@@ -600,6 +613,8 @@ class HorizonPipelineService:
         summarizer: DailySummarizer,
         storage: StorageManager | None,
     ) -> dict[str, Any]:
+        if stage == "enriched":
+            items = localized_items(items, language)
         date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         summary = await summarizer.generate_summary(
             items,
@@ -678,11 +693,7 @@ class HorizonPipelineService:
         stage = "filtered"
         if enrich and items:
             result["enrich"] = await self._enrich(run_id, items, orchestrator)
-            if result["enrich"]["status"] == "failure":
-                # Enrichment mutates items in place. Only the saved filter output is clean.
-                items = dicts_to_items(self._read_stage_payload(run_id, "filtered"))
-            else:
-                stage = "enriched"
+            stage = "enriched"
 
         result["summaries"] = [
             await self._render_summary(

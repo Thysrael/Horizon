@@ -82,9 +82,11 @@ syntax errors use argparse's exit 2.
   with `get_run_meta` to inspect source diagnostics.
 - **Nothing selected:** inspect scores, thresholds, category caps, and routing.
   Skip enrichment for an empty filtered stage; render it to report the outcome.
-- **Partial enrichment:** report failed items and inspect language artifacts.
-  For total enrichment failure, the service removes the enriched stage; an
-  explicit render from `filtered` yields a reduced digest. Label that result.
+- **Partial enrichment:** report failed items. Each enriched summary includes
+  only stories with an artifact in that language.
+- **Total enrichment failure:** `HZ_ENRICHMENT_FAILED` blocks publication.
+  Inspect `get_run_meta`, fix the cause, then retry `enrich_items` from
+  `filtered` before generating the digest.
 - **Changed threshold/quota:** reuse `scored`, then filter, enrich, and render.
 - **Changed rubric/routing:** rescore `raw`, then regenerate downstream stages.
 - **Changed enrichment prompt/languages:** reuse `filtered`, then enrich/render.

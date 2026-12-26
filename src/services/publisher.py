@@ -32,6 +32,11 @@ class PublishedDigest:
     deliveries: dict[str, DeliveryCount] = field(default_factory=dict)
 
 
+def localized_items(items: list[ContentItem], language: str) -> list[ContentItem]:
+    """A story can succeed in one profile or language and fail in another."""
+    return [item for item in items if item.processing and language in item.processing.artifacts]
+
+
 class DigestPublisher:
     def __init__(
         self,
@@ -69,8 +74,7 @@ class DigestPublisher:
     async def publish(self, items: list[ContentItem], *, total_fetched: int, date: str) -> list[PublishedDigest]:
         published = []
         for lang in self.languages:
-            # A story can succeed in one profile or language and fail in another.
-            localized = [item for item in items if item.processing and lang in item.processing.artifacts]
+            localized = localized_items(items, lang)
             summary = await self.summarizer.generate_summary(localized, date, total_fetched, language=lang)
             path = self.storage.save_daily_summary(date, summary, language=lang)
             self.console.print(f"{self.icons['save']} Saved {lang.upper()} summary to: {path}\n")
