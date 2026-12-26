@@ -191,9 +191,43 @@ LABELS = {
             "2. إضافة مصادر أكثر تنوعًا\n"
             "3. التحقق من أن نموذج الذكاء الاصطناعي يعمل كما ينبغي\n"
         ),
+        },
+    "fr": {
+        "header": "Briefing quotidien Horizon",
+        "source": "Source",
+        "background": "Contexte",
+        "discussion": "Discussion",
+        "references": "Références",
+        "tags": "Étiquettes",
+        "tag_separator": ", ",
+        "block_title": "**「{title}」**",
+        "selected_items": "Parmi {total} éléments, {selected} contenus importants ont été sélectionnés.",
+        "overview_selected": "{selected} éléments importants sélectionnés parmi {total} éléments récupérés.",
+        "overview_details": "Les détails vous seront envoyés élément par élément, afin que vous puissiez ne lire que les sujets qui vous intéressent.",
+        "card_digest_label": "Briefing",
+        "card_read_text": "Lire le briefing complet",
+        "item_position": "Élément {index}/{total}",
+        "published_at": "{dt:%d/%m/%Y %H:%M}",
+        "collapsible_empty": "{total} éléments analysés, mais aucun n'a atteint le seuil d'importance.",
+        "collapsible_details": "Dépliez les panneaux ci-dessous pour lire le briefing complet dans Feishu/Lark.",
+        "title_daily": "Briefing quotidien Horizon {date}",
+        "title_overview": "Horizon {date} : aperçu",
+        "title_collapsible": "Briefing Horizon {date} à panneaux dépliables",
+        "wechat_budget_footer": "Répondez au robot pour renouveler le quota de réponses WeChat.",
+        "wechat_test_message": "# Test WeChat Horizon\n\nCeci est un message de test.",
+        "empty_analyzed": "{total} éléments analysés, mais aucun n'a atteint le seuil d'importance.",
+        "empty_body": (
+            "Aucune évolution importante aujourd'hui. Cela peut indiquer :\n"
+            "- Une journée calme dans les sources que vous suivez\n"
+            "- Le seuil de score de l'IA est trop élevé\n"
+            "- Vos sources d'information ont besoin d'être élargies\n\n"
+            "Envisagez de :\n"
+            "1. Abaisser le seuil configuré pour le profil\n"
+            "2. Ajouter des sources d'information plus variées\n"
+            "3. Vérifier que le modèle d'IA fonctionne correctement\n"
+        ),
     },
 }
-
 
 def get_labels(language: str) -> dict[str, str]:
     """Return UI labels for a language tag, falling back to English."""
