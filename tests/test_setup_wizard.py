@@ -227,6 +227,31 @@ def test_merge_configs_preserves_all_existing_configuration_and_deduplicates_lis
     assert merged.sources.telegram.channels[0].fetch_limit == 7
 
 
+def test_merge_configs_enables_sources_when_new_targets_are_added():
+    existing = Config.model_validate({
+        "ai": {"provider": "ollama", "model": "old", "api_key_env": ""},
+        "sources": {
+            "hackernews": {"enabled": False},
+            "reddit": {"enabled": False},
+            "telegram": {"enabled": False},
+        },
+    })
+    new = wizard.build_config(
+        AIConfig(provider=AIProvider.OLLAMA, model="new", api_key_env=""),
+        [
+            {"type": "hackernews", "config": {}},
+            {"type": "reddit_subreddit", "config": {"subreddit": "python"}},
+            {"type": "telegram", "config": {"channel": "updates"}},
+        ],
+    )
+
+    merged = wizard.merge_configs(new, existing)
+
+    assert merged.sources.hackernews.enabled is True
+    assert merged.sources.reddit.enabled is True
+    assert merged.sources.telegram.enabled is True
+
+
 def test_data_dir_and_config_flags_are_forwarded_to_storage_and_presets(monkeypatch, tmp_path):
     data_dir = tmp_path / "state"
     data_dir.mkdir()
@@ -318,3 +343,33 @@ def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch):
         wizard.main()
 
     assert logging_calls == ["DEBUG"]
+
+
+def test_merge_empty_selection_keeps_existing_disabled_hackernews():
+    existing = Config.model_validate({
+        "ai": {"provider": "ollama", "model": "old", "api_key_env": ""},
+        "sources": {"hackernews": {"enabled": False}},
+    })
+    new = wizard.build_config(
+        AIConfig(provider=AIProvider.OLLAMA, model="new", api_key_env=""),
+        [],
+    )
+
+    merged = wizard.merge_configs(new, existing, hackernews_selected=False)
+
+    assert merged.sources.hackernews.enabled is False
+
+
+def test_merge_explicit_hackernews_selection_enables_it():
+    existing = Config.model_validate({
+        "ai": {"provider": "ollama", "model": "old", "api_key_env": ""},
+        "sources": {"hackernews": {"enabled": False}},
+    })
+    new = wizard.build_config(
+        AIConfig(provider=AIProvider.OLLAMA, model="new", api_key_env=""),
+        [{"type": "hackernews", "config": {}}],
+    )
+
+    merged = wizard.merge_configs(new, existing, hackernews_selected=True)
+
+    assert merged.sources.hackernews.enabled is True
