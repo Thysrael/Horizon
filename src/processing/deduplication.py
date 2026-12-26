@@ -6,7 +6,7 @@ from urllib.parse import unquote_plus, urlsplit
 
 from rich.markup import escape
 
-from ..models import ContentItem
+from ..models import ContentItem, SourceType
 from ..scrapers.base import URL_IS_FALLBACK_KEY
 from .content import comment_identity
 from .filtering import score_of
@@ -72,9 +72,19 @@ def merge_content(primary: ContentItem, dup: ContentItem) -> None:
             primary.comments.append(comment.model_copy(deep=True))
 
 
+def _anchored_entries(items: list[ContentItem]) -> set[tuple[object, str]]:
+    feeds: dict[tuple[object, object], set[str]] = defaultdict(set)
+    for item in items:
+        fragment = urlsplit(str(item.url)).fragment
+        if item.source_type == SourceType.RSS and fragment:
+            feeds[(item.metadata.get("feed_name"), _deduplication_url_key(str(item.url)))].add(fragment)
+    return {(page, name) for (_, page), names in feeds.items() if len(names) > 1 for name in names}
+
+
 def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]:
     """Group by URL and requested profile route, leaving the inputs untouched."""
     url_groups: dict[tuple[object, ...], list[ContentItem]] = defaultdict(list)
+    anchored = _anchored_entries(items)
     for position, item in enumerate(items):
         if item.metadata.get(URL_IS_FALLBACK_KEY):
             # A stand-in URL (e.g. a feed URL) does not identify the entry.
@@ -84,7 +94,9 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
             route: str | tuple[str, ...] = tuple(p.strip() for p in item.profile)
         else:
             route = (item.profile or "auto").strip() or "auto"
-        url_groups[(_deduplication_url_key(str(item.url)), route)].append(item)
+        page = _deduplication_url_key(str(item.url))
+        entry = (page, urlsplit(str(item.url)).fragment)
+        url_groups[(entry if entry in anchored else page, route)].append(item)
 
     merged = []
     for group in url_groups.values():

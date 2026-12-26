@@ -289,6 +289,27 @@ def test_items_with_fallback_urls_are_never_merged() -> None:
     assert [merged.id for merged in merge(result)] == [merged.id for merged in result]
 
 
+def test_feed_entries_on_one_page_stay_separate_but_merge_with_their_copies() -> None:
+    page = "https://example.com/notes"
+    items = [
+        item("a", f"{page}#a", metadata={"feed_name": "All"}),
+        item("b", f"{page}#b", metadata={"feed_name": "All"}),
+        item("again", f"{page}/#a", metadata={"feed_name": "All"}),
+        item("other-feed", f"{page}#b", metadata={"feed_name": "News"}),
+        item("discussion", f"{page}#a", source_type=SourceType.HACKERNEWS),
+        item("page", page, source_type=SourceType.REDDIT),
+        item("article", "https://example.com/article", metadata={"feed_name": "All"}),
+        item("comments", "https://example.com/article#comments", metadata={"feed_name": "All"}),
+    ]
+
+    result = merge(items)
+
+    assert [(merged.id, merged.metadata.get("merged_sources")) for merged in result] == [
+        ("a", ["rss", "hackernews"]), ("b", ["rss"]), ("page", None), ("article", ["rss"]),
+    ]
+    assert merge(result) == result
+
+
 _LINKLESS_FEED = """<?xml version="1.0" encoding="UTF-8" ?>
 <rss version="2.0"><channel><title>Notes</title>
   <item>
