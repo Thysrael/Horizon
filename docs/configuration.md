@@ -247,7 +247,7 @@ temperature in the same call, with at most one retry per parameter.
 {
   "ai": {
     "provider": "gemini",
-    "model": "gemini-2.0-flash",
+    "model": "gemini-3.6-flash",
     "api_key_env": "GOOGLE_API_KEY",
     "throttle_sec": 0
   }

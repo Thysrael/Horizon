@@ -268,7 +268,7 @@ cp data/config.example.json data/config.json  # 自定义信息源
 }
 ```
 
-- `api_key_env` 填写的是**环境变量名**而非密钥本身，真实密钥写在 `.env` 中（例如 `OPENAI_API_KEY=sk-your-key`；使用 Gemini 时可配 `"provider": "gemini"`、`"model": "gemini-2.0-flash"`、`"api_key_env": "GOOGLE_API_KEY"`）。
+- `api_key_env` 填写的是**环境变量名**而非密钥本身，真实密钥写在 `.env` 中（例如 `OPENAI_API_KEY=sk-your-key`；使用 Gemini 时可配 `"provider": "gemini"`、`"model": "gemini-3.6-flash"`、`"api_key_env": "GOOGLE_API_KEY"`）。
 - `data/config.json` 中的任意字符串均可通过 `${VAR_NAME}` 引用环境变量（适用于 `ai.base_url`、私有 RSS 链接、Webhook 地址或自定义请求头）。
 - 信息源显式指定 `"profile"` 时直接使用该 Profile；省略或设为 `"auto"` 时在全部 Profile 中自动匹配；设为 `["tech-news", "finance-news"]` 等数组时仅在候选项中匹配。
 

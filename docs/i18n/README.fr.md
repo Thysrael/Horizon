@@ -262,7 +262,7 @@ cp data/config.example.json data/config.json  # Personnalisez vos sources
 }
 ```
 
-- `api_key_env` est le **nom** d'une variable d'environnement, pas le secret lui-même. Mettez la vraie clé dans `.env` (ex : `OPENAI_API_KEY=sk-your-key`). Pour Gemini, définissez `"provider": "gemini"`, `"model": "gemini-2.0-flash"` et `"api_key_env": "GOOGLE_API_KEY"`.
+- `api_key_env` est le **nom** d'une variable d'environnement, pas le secret lui-même. Mettez la vraie clé dans `.env` (ex : `OPENAI_API_KEY=sk-your-key`). Pour Gemini, définissez `"provider": "gemini"`, `"model": "gemini-3.6-flash"` et `"api_key_env": "GOOGLE_API_KEY"`.
 - N'importe quelle chaîne dans `data/config.json` peut référencer des variables d'environnement via `${VAR_NAME}` (utile pour `ai.base_url`, les URLs RSS privées, les endpoints de webhook ou les en-têtes personnalisés).
 - Définissez `"profile"` sur une source pour l'utiliser directement, omettez-le (ou réglez sur `"auto"`) pour faire correspondre avec tous les profils, ou passez un tableau comme `["tech-news", "finance-news"]` pour faire correspondre parmi les candidats sélectionnés.
 
