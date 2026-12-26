@@ -1,0 +1,75 @@
+# The site's languages, in the order the switcher lists them.
+# Add an entry to put a language on the home page and in the switcher: the
+# switcher and the home page section only use data from here, so a language
+# needs no code of its own. A language that has posts but no entry here is
+# still listed, by its code.
+#
+# code      the post's `lang` front matter (e.g. zh)
+# name      the language in its own script (e.g. 中文)
+# dir       ltr or rtl
+# switcher  accessible name of the language switcher, in this language
+# feed      optional: the Atom feed file in docs/ for this language
+# home.*    the labels of this language's section on the home page
+- code: zh
+  name: 中文
+  dir: ltr
+  switcher: 选择语言
+  feed: feed-zh.xml
+  home:
+    intro: "欢迎来到 [Horizon](https://github.com/thysrael/Horizon)，一个 AI 驱动的信息聚合系统。"
+    docs: 文档
+    digest: 每日速递
+    subscribe: 订阅中文
+    empty: 暂无内容
+    links:
+      - title: 配置指南
+        url: configuration
+        note: "AI 提供商、信息源、过滤规则与环境变量替换"
+      - title: 信息源采集器
+        url: scrapers
+        note: "Horizon 如何从 GitHub、Hacker News、RSS、Reddit 采集内容"
+      - title: 评分系统
+        url: scoring
+        note: "基于 AI 的内容分析与 0-10 评分体系"
+- code: en
+  name: English
+  dir: ltr
+  switcher: Language
+  feed: feed-en.xml
+  home:
+    intro: "Welcome to [Horizon](https://github.com/thysrael/Horizon), an AI-driven information aggregation system."
+    docs: Documentation
+    digest: Daily Digest
+    subscribe: Subscribe English
+    empty: No posts yet
+    links:
+      - title: Configuration Guide
+        url: configuration
+        note: "AI providers, information sources, filtering, and environment variable substitution"
+      - title: Source Scrapers
+        url: scrapers
+        note: "How Horizon collects content from GitHub, Hacker News, RSS, and Reddit"
+      - title: Scoring System
+        url: scoring
+        note: "AI-based content analysis and the 0-10 scoring scale"
+- code: ar
+  name: العربية
+  dir: rtl
+  switcher: اللغة
+  feed: feed-ar.xml
+  home:
+    intro: "مرحباً بك في [Horizon](https://github.com/thysrael/Horizon)، وهو نظام يستعين بالذكاء الاصطناعي ليجمع لك المعلومات."
+    docs: أدلة الاستخدام (بالإنجليزية فقط)
+    digest: النشرة اليومية
+    subscribe: اشترك بالعربية
+    empty: لا توجد نشرات بعد
+    links:
+      - title: دليل الإعداد
+        url: configuration
+        note: "مزوّدو الذكاء الاصطناعي ومصادر المعلومات والتصفية وقراءة القيم من متغيرات البيئة"
+      - title: مصادر المحتوى
+        url: scrapers
+        note: "كيف يستقي Horizon مادته من GitHub وHacker News وRSS وReddit"
+      - title: نظام التقييم
+        url: scoring
+        note: "تحليل المحتوى بالذكاء الاصطناعي ومقياس التقييم من 0 إلى 10"
