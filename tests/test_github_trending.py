@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import httpx
 
 from src.models import GitHubSourceConfig
+from src.processing.deduplication import merge_cross_source_duplicates
 from src.scrapers.github import GitHubScraper
 
 TRENDING_HTML = """
@@ -31,22 +32,32 @@ TRENDING_HTML = """
 </body></html>
 """
 
+TRENDING_HTML_WEEKLY = TRENDING_HTML.replace("stars today", "stars this week")
 
-def _fetch_trending():
+
+def _fetch(source, html=TRENDING_HTML):
+    """Fetch one trending source; returns (result, captured request URLs)."""
+    captured = []
+
+    def handler(request):
+        captured.append(str(request.url))
+        return httpx.Response(200, text=html)
+
     async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(
-            lambda _: httpx.Response(200, text=TRENDING_HTML)
-        )) as client:
-            source = GitHubSourceConfig(type="trending")
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             scraper = GitHubScraper([source], client)
-            return await scraper.fetch(datetime(2026, 12, 25, tzinfo=timezone.utc))
+            result = await scraper.fetch(datetime(2026, 12, 25, tzinfo=timezone.utc))
+            return result, captured
 
     return asyncio.run(run())
 
 
 def test_trending_item_is_parsed():
-    result = _fetch_trending()
+    result, urls = _fetch(
+        GitHubSourceConfig(type="trending", category="github-trending")
+    )
 
+    assert urls == ["https://github.com/trending?since=daily"]
     assert result.status == "success"
     [item] = result.items
     assert item.title == "Thysrael/Horizon"
@@ -62,14 +73,60 @@ def test_trending_item_is_parsed():
     assert "1,026 stars today" in item.content
     assert item.metadata["language"] == "Python"
     assert item.metadata["stars_total"] == "17,976"
-    assert item.metadata["stars_today"] == "1,026 stars today"
+    # Period-neutral star count plus the selected chart period.
+    assert item.metadata["stars_period"] == 1026
     assert item.metadata["trending_period"] == "daily"
+    # Category passes through to metadata like the other GitHub sources.
+    assert item.metadata["category"] == "github-trending"
 
 
 def test_trending_skips_malformed_articles():
     # The fixture contains two malformed articles (href without owner/repo,
     # missing repository link); only the well-formed one is collected.
-    result = _fetch_trending()
+    result, _ = _fetch(GitHubSourceConfig(type="trending"))
 
     assert len(result.items) == 1
     assert result.items[0].title == "Thysrael/Horizon"
+
+
+def test_trending_filtered_weekly_request():
+    source = GitHubSourceConfig(
+        type="trending", since="weekly", language="python", spoken_language="zh",
+    )
+    result, urls = _fetch(source, TRENDING_HTML_WEEKLY)
+
+    assert urls == [
+        "https://github.com/trending/python?since=weekly&spoken_language_code=zh"
+    ]
+    [item] = result.items
+    assert "(weekly)" in item.content
+    assert "1,026 stars this week" in item.content
+    assert item.metadata["stars_period"] == 1026
+    assert item.metadata["trending_period"] == "weekly"
+
+
+def test_trending_unknown_since_falls_back_to_daily():
+    result, urls = _fetch(GitHubSourceConfig(type="trending", since="yearly"))
+
+    assert urls == ["https://github.com/trending?since=daily"]
+    [item] = result.items
+    assert item.metadata["trending_period"] == "daily"
+
+
+def test_same_repo_on_two_charts_merges_into_one_item():
+    # A repository appearing on the daily and the weekly chart must show up
+    # only once in the same digest (cross-source merge by URL + profile).
+    daily_result, _ = _fetch(GitHubSourceConfig(type="trending", since="daily"))
+    weekly_result, _ = _fetch(
+        GitHubSourceConfig(type="trending", since="weekly"), TRENDING_HTML_WEEKLY
+    )
+
+    merged = merge_cross_source_duplicates(
+        list(daily_result.items) + list(weekly_result.items)
+    )
+
+    assert len(merged) == 1
+    [item] = merged
+    assert item.title == "Thysrael/Horizon"
+    assert item.metadata["stars_period"] == 1026
+    assert item.metadata["merged_sources"] == ["github"]
