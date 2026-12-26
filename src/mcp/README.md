@@ -111,6 +111,9 @@ discards earlier filtering and enrichment results. By default, `hz_generate_summ
 uses the last available stage in `raw → scored → filtered → enriched` order,
 even when that stage contains no items.
 
+A summary has the date (UTC) on which its run was created. With
+`save_to_horizon_data`, it replaces a saved digest of that day and language.
+
 ## Design Principles
 
 1. Keep Horizon as the single source of business logic.
