@@ -203,3 +203,85 @@ def test_escaped_post_text_is_decoded_in_title_and_content(tmp_path):
     assert item is not None
     assert item.content == "AT&T Q&A: latency < 10ms, was > 50ms in the old build"
     assert item.title == "@alice: AT&T Q&A: latency < 10ms, was > 50ms in the old bu..."
+
+
+def _run_scrape_user(monkeypatch, tmp_path, on_load, on_scroll):
+    """Run _scrape_user with X's responses arriving on page load and on each scroll."""
+    handlers = {}
+
+    def deliver(responses):
+        async def handler(*args, **kwargs):
+            for operation, payload in responses:
+                url = f"https://x.com/i/api/graphql/abc/{operation}"
+                response = SimpleNamespace(url=url, json=AsyncMock(return_value=payload))
+                await handlers["response"](response)
+
+        return handler
+
+    clock = iter(range(0, 10_000, 5))
+    monkeypatch.setattr(twitter_playwright.asyncio, "sleep", AsyncMock())
+    monkeypatch.setattr(
+        twitter_playwright.asyncio, "get_event_loop", lambda: SimpleNamespace(time=lambda: next(clock))
+    )
+    page = SimpleNamespace(
+        on=lambda event, handler: handlers.update({event: handler}),
+        route=AsyncMock(),
+        close=AsyncMock(),
+        evaluate=AsyncMock(return_value=""),
+        goto=deliver(on_load),
+        mouse=SimpleNamespace(move=deliver(on_scroll)),
+    )
+    context = SimpleNamespace(new_page=AsyncMock(return_value=page))
+    return asyncio.run(_make_scraper(tmp_path)._scrape_user(context, "alice", SINCE))
+
+
+ACCOUNT = {
+    "__typename": "User",
+    "rest_id": "42",
+    "legacy": {"screen_name": "alice", "created_at": "Mon Nov 02 07:00:00 +0000 2026"},
+}
+POST = {
+    "rest_id": "1",
+    "legacy": {"full_text": "New post", "created_at": "Mon Nov 02 08:00:00 +0000 2026"},
+}
+PROFILE = ("UserByScreenName", {"data": {"user": {"result": ACCOUNT}}})
+
+
+def _timeline(*entries):
+    return ("UserTweets", {"data": {"user": {"result": {"timeline": {"entries": list(entries)}}}}})
+
+
+def test_profile_response_does_not_end_the_wait_for_posts(monkeypatch, tmp_path):
+    tweets = _run_scrape_user(monkeypatch, tmp_path, on_load=[PROFILE], on_scroll=[_timeline(POST)])
+
+    assert [tweet["text"] for tweet in tweets] == ["New post"]
+
+
+def test_profile_without_posts_response_is_a_failure(monkeypatch, tmp_path):
+    assert _run_scrape_user(monkeypatch, tmp_path, on_load=[PROFILE], on_scroll=[]) is None
+
+
+def test_empty_timeline_is_not_a_failure(monkeypatch, tmp_path):
+    assert _run_scrape_user(monkeypatch, tmp_path, on_load=[PROFILE, _timeline()], on_scroll=[]) == []
+
+
+def test_empty_first_page_does_not_end_the_wait_for_posts(monkeypatch, tmp_path):
+    tweets = _run_scrape_user(
+        monkeypatch, tmp_path, on_load=[PROFILE, _timeline()], on_scroll=[_timeline(POST)]
+    )
+
+    assert [tweet["text"] for tweet in tweets] == ["New post"]
+
+
+def test_unavailable_account_is_a_failure(monkeypatch, tmp_path):
+    unavailable = ("UserTweets", {"data": {"user": {"result": {"__typename": "UserUnavailable"}}}})
+
+    assert _run_scrape_user(monkeypatch, tmp_path, on_load=[PROFILE, unavailable], on_scroll=[]) is None
+
+
+def test_suggested_accounts_in_the_timeline_are_not_posts(monkeypatch, tmp_path):
+    tweets = _run_scrape_user(
+        monkeypatch, tmp_path, on_load=[_timeline({"user": ACCOUNT}, POST)], on_scroll=[]
+    )
+
+    assert [tweet["text"] for tweet in tweets] == ["New post"]

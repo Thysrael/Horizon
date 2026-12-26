@@ -254,9 +254,11 @@ class TwitterPlaywrightScraper(BaseScraper):
         """Scrape a single user's tweets via GraphQL interception."""
         page = await ctx.new_page()
         graphql_tweets: list[dict] = []
+        timeline_loaded = False
 
         async def handle_response(response):
-            if "UserTweets" not in response.url and "UserByScreenName" not in response.url:
+            nonlocal timeline_loaded
+            if "UserTweets" not in response.url:
                 return
             try:
                 data = await response.json()
@@ -265,6 +267,8 @@ class TwitterPlaywrightScraper(BaseScraper):
                     if isinstance(obj, dict):
                         if obj.get("rest_id") and obj.get("legacy"):
                             legacy = obj["legacy"]
+                            if not legacy.get("full_text"):
+                                return  # an account, not a post
                             media_entities = (
                                 legacy.get("extended_entities", {}).get("media", [])
                                 or legacy.get("entities", {}).get("media", [])
@@ -300,6 +304,9 @@ class TwitterPlaywrightScraper(BaseScraper):
                             extract_tweets(item)
 
                 extract_tweets(data)
+                result = ((data.get("data") or {}).get("user") or {}).get("result") or {}
+                if not data.get("errors") and ("timeline" in result or "timeline_v2" in result):
+                    timeline_loaded = True
             except Exception as exc:
                 logger.debug("GraphQL parse error: %s", exc)
 
@@ -392,7 +399,7 @@ class TwitterPlaywrightScraper(BaseScraper):
                 if at_bottom and (asyncio.get_event_loop().time() - start_time) > 20:
                     break
 
-            if not graphql_tweets:
+            if not graphql_tweets and not timeline_loaded:
                 logger.warning("  -> @%s: no GraphQL data intercepted (cookie or page issue)", username)
                 return None
             return []
