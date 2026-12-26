@@ -619,13 +619,16 @@ class WebhookConfig(BaseModel):
     headers: Optional[str] = None  # Custom headers, "Key: Value" per line
     delivery: Literal["summary", "summary_and_items"] = "summary"
     overview_position: Literal["first", "last"] = "first"
-    platform: Literal["generic", "feishu", "lark", "dingtalk", "slack", "discord"] = "generic"
+    platform: Literal["generic", "feishu", "lark", "dingtalk", "slack", "discord", "wecom"] = "generic"
     layout: Literal["markdown", "collapsible"] = "markdown"
     fallback_layout: Literal["markdown", "collapsible"] = (
         "markdown"  # Layout to use when the requested layout is unsupported
     )
     languages: Optional[List[str]] = (
         None  # Optional language filter for webhook delivery; defaults to all AI languages
+    )
+    published_url: Optional[str] = (
+        None  # Optional published digest URL template; #{date}, #{language} placeholders
     )
     enabled: bool = False
 

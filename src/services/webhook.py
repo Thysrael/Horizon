@@ -18,7 +18,7 @@ from ..ai.summarizer import DailySummarizer
 from ..cli.icons import get_icons
 from ..common.url_security import UnsafeURLError, safe_request, validate_http_url
 from ..models import ContentItem, WebhookConfig
-from . import feishu
+from . import feishu, wecom
 
 logger = logging.getLogger(__name__)
 
@@ -308,6 +308,8 @@ class WebhookNotifier:
         if not raw_body and self._can_use_feishu_collapsible():
             # Failure and manual notifications carry no pre-built card.
             raw_body = feishu.TEXT_CARD_TEMPLATE
+        if not raw_body and self._is_wecom():
+            raw_body = wecom.DEFAULT_MARKDOWN_BODY
         body_variables = _prepare_variables_for_body(raw_body, variables)
 
         if raw_body:
@@ -336,14 +338,56 @@ class WebhookNotifier:
             and self.config.layout == "collapsible"
         )
 
+    def _is_wecom(self) -> bool:
+        """Return whether this notifier targets a WeCom group robot webhook."""
+        return self.config.platform == "wecom"
+
     def build_preview(self, variables: dict) -> dict[str, Any]:
         """Build the fully rendered request for dry-run preview."""
+        if self._is_wecom() and variables.get("message_kind") == "wecom_card":
+            request_url = cast(str, _render(self.url or "", variables))
+            return self._preview_wecom_card(request_url, variables)
         request_url, body_content, headers = self._render_request_components(variables)
         return {
             "url": redact_url(request_url),
             "body": body_content,
             "headers": redact_headers(headers),
         }
+
+    def _preview_wecom_card(self, request_url: str, variables: dict) -> dict[str, Any]:
+        """Preview the WeCom template card request for a long digest."""
+        card_vars = self._wecom_card_variables(variables)
+        published_url = card_vars["published_url"]
+        attachment_name = None
+        attachment_media_id = None
+        upload_url = None
+        if not published_url:
+            upload_url = wecom.upload_media_url(request_url)
+            attachment_name = wecom.digest_filename(variables)
+            attachment_media_id = "<uploaded media_id>"
+        labels = get_labels(str(variables.get("language") or ""))
+        payload = wecom.build_digest_card(
+            title=str(variables.get("message_title") or ""),
+            desc=self._wecom_card_desc(variables),
+            headlines=card_vars["headlines"],
+            digest_label=labels["card_digest_label"],
+            read_digest_text=labels["card_read_text"],
+            published_url=published_url,
+            attachment_name=attachment_name,
+            attachment_media_id=attachment_media_id,
+        )
+        body = json.dumps(payload, ensure_ascii=False) if payload else None
+        preview: dict[str, Any] = {
+            "url": redact_url(request_url),
+            "body": body,
+            "headers": {"Content-Type": "application/json"},
+        }
+        if not published_url:
+            preview["wecom_attachment_upload"] = {
+                "url": redact_url(upload_url) if upload_url else None,
+                "filename": attachment_name,
+            }
+        return preview
 
     def build_daily_summary_messages(
         self,
@@ -376,6 +420,26 @@ class WebhookNotifier:
                 summarizer=summarizer,
             )
             return [{**base_vars, **message}]
+
+        if self._is_wecom():
+            digest_message = {
+                **base_vars,
+                "message_title": get_labels(lang)["title_daily"].format(date=date),
+                "message_kind": "summary",
+                "summary": summary,
+            }
+            if self._wecom_digest_fits_markdown(digest_message):
+                return [digest_message]
+            # WeCom rejects markdown over 4096 bytes; long digests go out as
+            # one template card: top headlines plus the full digest itself.
+            return [
+                {
+                    **digest_message,
+                    "message_kind": "wecom_card",
+                    "card_items": important_items,
+                    "summarizer": summarizer,
+                }
+            ]
 
         if self.config.delivery == "summary_and_items":
             item_messages: List[dict[str, Any]] = []
@@ -482,6 +546,10 @@ class WebhookNotifier:
                     response = await safe_request(
                         client, "GET", request_url, headers=headers
                     )
+                elif variables.get("message_kind") == "wecom_card":
+                    return await self._send_wecom_card(
+                        client, request_url, variables
+                    )
                 else:
                     response = await safe_request(
                         client,
@@ -534,6 +602,161 @@ class WebhookNotifier:
                 error_type=type(e).__name__,
             )
 
+    def _wecom_digest_fits_markdown(self, variables: dict) -> bool:
+        """Return True when the digest fits in one WeCom markdown message."""
+        _, body_content, _ = self._render_request_components(variables)
+        if body_content is None:
+            return False
+        content = wecom.markdown_content_from_body(body_content)
+        if content is None:
+            # Custom non-markdown request bodies cannot be size-checked here;
+            # treat them as fitting so the configured template is used.
+            return True
+        return not wecom.exceeds_markdown_limit(content)
+
+    def _wecom_card_variables(self, variables: dict) -> dict[str, Any]:
+        """Collect headline rows and the full digest text for a WeCom card."""
+        important_items = variables.get("card_items") or []
+        summarizer = variables.get("summarizer")
+        lang = str(variables.get("language") or "")
+        headlines: list[dict[str, str]] = []
+        if summarizer is not None:
+            view = summarizer.build_view(important_items, lang)
+            for group in view.groups:
+                for view_item in group.items:
+                    url = wecom.safe_headline_url(view_item.item.url)
+                    if url:
+                        headlines.append({"title": view_item.title, "url": url})
+        return {
+            **variables,
+            "headlines": headlines,
+            "published_url": wecom.published_digest_url(
+                self.config.published_url, variables
+            ),
+        }
+
+    async def _send_wecom_card(
+        self,
+        client: httpx.AsyncClient,
+        request_url: str,
+        variables: dict,
+    ) -> WebhookDeliveryResult:
+        """Send one ``template_card`` for a long digest (no second message)."""
+        card_vars = self._wecom_card_variables(variables)
+        safe_url = redact_url(request_url)
+        published_url = card_vars["published_url"]
+        attachment_name = None
+        attachment_media_id = None
+        body_content = str(variables.get("summary") or "")
+        if not published_url:
+            upload_url = wecom.upload_media_url(request_url)
+            if upload_url:
+                attachment_name = wecom.digest_filename(variables)
+                upload_result, attachment_media_id = await self._wecom_upload_digest(
+                    client, upload_url, attachment_name, body_content
+                )
+                if upload_result is not None:
+                    return upload_result
+        labels = get_labels(str(variables.get("language") or ""))
+        payload = wecom.build_digest_card(
+            title=str(variables.get("message_title") or ""),
+            desc=self._wecom_card_desc(variables),
+            headlines=card_vars["headlines"],
+            digest_label=labels["card_digest_label"],
+            read_digest_text=labels["card_read_text"],
+            published_url=published_url,
+            attachment_name=attachment_name,
+            attachment_media_id=attachment_media_id,
+        )
+        if payload is None:
+            self.console.print(
+                "[yellow]WeCom card has no link or attachment to open the digest.[/yellow]"
+            )
+            return WebhookDeliveryResult(
+                WebhookDeliveryStatus.SKIPPED,
+                detail="WeCom template card needs a published digest URL or attachment.",
+            )
+        response = await safe_request(
+            client,
+            "POST",
+            request_url,
+            content=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        return self._handle_response_status(response, safe_url)
+
+    @staticmethod
+    def _wecom_card_desc(variables: dict) -> str:
+        labels = get_labels(str(variables.get("language") or ""))
+        return labels["overview_selected"].format(
+            selected=variables.get("important_items", 0),
+            total=variables.get("all_items", 0),
+        )
+
+    async def _wecom_upload_digest(
+        self,
+        client: httpx.AsyncClient,
+        upload_url: str,
+        filename: str,
+        content: str,
+    ) -> tuple[Optional[WebhookDeliveryResult], Optional[str]]:
+        """Upload the digest markdown as a WeCom attachment; return its media_id."""
+        safe_upload = redact_url(upload_url)
+        try:
+            upload_response = await safe_request(
+                client,
+                "POST",
+                upload_url,
+                files={
+                    "media": (
+                        filename,
+                        content.encode("utf-8"),
+                        "text/markdown; charset=utf-8",
+                    )
+                },
+            )
+        except (httpx.InvalidURL, UnsafeURLError) as e:
+            logger.error("WeCom upload URL invalid: %s", safe_upload)
+            return WebhookDeliveryResult(
+                WebhookDeliveryStatus.NETWORK_FAILURE,
+                detail=str(e),
+                error_type="invalid_url",
+            ), None
+        except httpx.ConnectError as e:
+            logger.error("WeCom upload connection failed: URL=%s, error=%s", safe_upload, e)
+            return WebhookDeliveryResult(
+                WebhookDeliveryStatus.NETWORK_FAILURE,
+                detail=str(e),
+                error_type="connect",
+            ), None
+        except httpx.TimeoutException as e:
+            logger.error("WeCom upload timeout: URL=%s, error=%s", safe_upload, e)
+            return WebhookDeliveryResult(
+                WebhookDeliveryStatus.NETWORK_FAILURE,
+                detail=str(e),
+                error_type="timeout",
+            ), None
+        if upload_response.status_code != 200:
+            return self._handle_response_status(upload_response, safe_upload), None
+        try:
+            upload_data = upload_response.json()
+        except (json.JSONDecodeError, ValueError):
+            return WebhookDeliveryResult(
+                WebhookDeliveryStatus.PLATFORM_FAILURE,
+                status_code=upload_response.status_code,
+                detail=upload_response.text[:_MAX_RESPONSE_DETAIL_CHARS],
+            ), None
+        if not isinstance(upload_data, dict) or upload_data.get("errcode") not in (0, None) or not upload_data.get("media_id"):
+            detail = f"WeCom upload failed: {str(upload_data)[:_MAX_RESPONSE_DETAIL_CHARS]}"
+            logger.error("WeCom upload error: %s", detail)
+            self.console.print(f"[yellow]Webhook response failed: {detail}[/yellow]")
+            return WebhookDeliveryResult(
+                WebhookDeliveryStatus.PLATFORM_FAILURE,
+                status_code=upload_response.status_code,
+                detail=detail,
+            ), None
+        return None, str(upload_data["media_id"])
+
     def _check_body_error_code(self, body: str) -> Optional[str]:
         """Check if a 2xx response body contains a platform-specific error code.
 
@@ -541,6 +764,7 @@ class WebhookNotifier:
         response appears successful.
 
         Checked patterns:
+        - WeCom: {"errcode": non-zero, "errmsg": "..."}
         - Feishu/Lark: {"code": non-zero, "msg": "..."} or {"StatusCode": non-zero}
         - DingTalk: {"errcode": non-zero, "errmsg": "..."}
         - Slack/Discord: {"ok": false}
@@ -560,6 +784,12 @@ class WebhookNotifier:
             if code is not None and code != 0:
                 msg = data.get("msg") or data.get("StatusMessage") or ""
                 return f"Feishu/Lark error (code={code}): {msg}"
+
+        if platform == "wecom":
+            errcode = data.get("errcode")
+            if errcode is not None and errcode != 0:
+                msg = data.get("errmsg") or ""
+                return f"WeCom error (errcode={errcode}): {msg}"
 
         if platform == "dingtalk" or check_all:
             errcode = data.get("errcode")

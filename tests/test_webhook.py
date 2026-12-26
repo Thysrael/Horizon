@@ -839,7 +839,7 @@ class TestWebhookConfigModel:
             WebhookConfig(enabled=True, **{field: value})
 
     def test_each_valid_platform(self):
-        for platform in ["generic", "feishu", "lark", "dingtalk", "slack", "discord"]:
+        for platform in ["generic", "feishu", "lark", "dingtalk", "slack", "discord", "wecom"]:
             assert WebhookConfig(enabled=True, platform=platform).platform == platform
 
 
@@ -1651,3 +1651,167 @@ class TestSkipConsoleOutput:
         assert mock_console.print.call_count >= 1
         printed = " ".join(str(c) for c in mock_console.print.call_args_list)
         assert "not set" in printed.lower() or "empty" in printed.lower()
+
+
+# ── WeCom (企业微信) group robot support ──
+
+
+_WECOM_URL = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=test-key"
+_WECOM_UPLOAD_URL = "https://qyapi.weixin.qq.com/cgi-bin/webhook/upload_media?key=test-key&type=file"
+_WECOM_SHORT_SUMMARY = "# Horizon 每日速递 - 2026-12-25\n\n一句话摘要。"
+_WECOM_LONG_SUMMARY = "# Horizon 每日速递 - 2026-12-25\n\n" + "中文内容" * 2000
+
+
+@pytest.mark.usefixtures("webhook_dns")
+class TestWeComWebhook:
+    def _notifier(self, monkeypatch, **kwargs):
+        monkeypatch.setenv("WECOM_TEST_URL", _WECOM_URL)
+        return WebhookNotifier(
+            WebhookConfig(enabled=True, url_env="WECOM_TEST_URL", platform="wecom", **kwargs)
+        )
+
+    def _messages(self, notifier, summary, items=None):
+        return notifier.build_daily_summary_messages(
+            summary=summary,
+            important_items=items if items is not None else [_make_item(title="头条一"), _make_item(title="头条二")],
+            all_items_count=10,
+            date="2026-12-25",
+            lang="zh",
+            summarizer=DailySummarizer(),
+        )
+
+    def test_default_markdown_body_when_request_body_omitted(self, monkeypatch):
+        notifier = self._notifier(monkeypatch)
+        preview = notifier.build_preview(
+            {"message_title": "Horizon 2026-12-25 日报", "summary": "hello", "language": "zh"}
+        )
+        body = json.loads(preview["body"])
+        assert body == {
+            "msgtype": "markdown",
+            "markdown": {"content": "Horizon 2026-12-25 日报\n\nhello"},
+        }
+
+    def test_short_digest_is_one_markdown_message(self, monkeypatch):
+        notifier = self._notifier(monkeypatch)
+        messages = self._messages(notifier, _WECOM_SHORT_SUMMARY)
+
+        assert [m["message_kind"] for m in messages] == ["summary"]
+        body = json.loads(notifier.build_preview(messages[0])["body"])
+        assert body["msgtype"] == "markdown"
+
+    def test_long_digest_is_one_template_card_not_two_messages(self, monkeypatch):
+        notifier = self._notifier(monkeypatch, published_url="https://example.com/#{date}/#{language}.html")
+        messages = self._messages(notifier, _WECOM_LONG_SUMMARY)
+
+        assert [m["message_kind"] for m in messages] == ["wecom_card"]
+        body = json.loads(notifier.build_preview(messages[0])["body"])
+        card = body["template_card"]
+        assert body["msgtype"] == "template_card"
+        assert card["card_type"] == "text_notice"
+        rows = card["horizontal_content_list"]
+        assert rows[0] == {"keyname": "#1", "value": "头条一", "type": 0}
+        assert rows[1] == {"keyname": "#2", "value": "头条二", "type": 0}
+        assert rows[-1]["type"] == 1
+        assert rows[-1]["url"] == "https://example.com/2026-12-25/zh.html"
+        assert card["card_action"]["type"] == 1
+        assert card["card_action"]["url"] == "https://example.com/2026-12-25/zh.html"
+
+    def test_long_digest_card_contains_attachment_when_no_hosted_url(self, monkeypatch):
+        notifier = self._notifier(monkeypatch)
+        messages = self._messages(notifier, _WECOM_LONG_SUMMARY)
+
+        preview = notifier.build_preview(messages[0])
+        body = json.loads(preview["body"])
+        card = body["template_card"]
+        rows = card["horizontal_content_list"]
+        assert rows[-1] == {
+            "keyname": "完整日报",
+            "value": "Horizon-2026-12-25-zh.md",
+            "type": 2,
+            "media_id": "<uploaded media_id>",
+        }
+        assert card["card_action"]["type"] == 1
+        assert card["card_action"]["url"] == "https://example.com/test"
+        upload = preview["wecom_attachment_upload"]
+        assert upload["url"] == "https://qyapi.weixin.qq.com/cgi-bin/webhook/upload_media"
+        assert upload["filename"] == "Horizon-2026-12-25-zh.md"
+
+    def test_long_digest_uploads_attachment_then_sends_card(self, monkeypatch):
+        notifier = self._notifier(monkeypatch)
+        messages = self._messages(notifier, _WECOM_LONG_SUMMARY)
+        calls = []
+
+        async def fake_request(client, method, url, **kwargs):
+            calls.append((method, url, kwargs))
+            if "upload_media" in url:
+                return httpx.Response(200, json={"errcode": 0, "errmsg": "ok", "media_id": "MEDIA-1"})
+            return httpx.Response(200, json={"errcode": 0, "errmsg": "ok"})
+
+        monkeypatch.setattr("src.services.webhook.safe_request", fake_request)
+        result = _run_async(notifier.notify(messages[0]))
+
+        assert result.status == WebhookDeliveryStatus.SUCCESS
+        assert len(calls) == 2
+        assert calls[0][1] == _WECOM_UPLOAD_URL
+        filename, payload, content_type = calls[0][2]["files"]["media"]
+        assert filename == "Horizon-2026-12-25-zh.md"
+        assert content_type.startswith("text/markdown")
+        assert len(payload) > 4096
+        assert calls[1][1] == _WECOM_URL
+        body = json.loads(calls[1][2]["content"])
+        assert body["msgtype"] == "template_card"
+        assert body["template_card"]["horizontal_content_list"][-1]["media_id"] == "MEDIA-1"
+
+    def test_long_digest_with_hosted_url_does_not_upload(self, monkeypatch):
+        notifier = self._notifier(monkeypatch, published_url="https://example.com/#{date}/#{language}.html")
+        messages = self._messages(notifier, _WECOM_LONG_SUMMARY)
+        calls = []
+
+        async def fake_request(client, method, url, **kwargs):
+            calls.append((method, url, kwargs))
+            return httpx.Response(200, json={"errcode": 0, "errmsg": "ok"})
+
+        monkeypatch.setattr("src.services.webhook.safe_request", fake_request)
+        result = _run_async(notifier.notify(messages[0]))
+
+        assert result.status == WebhookDeliveryStatus.SUCCESS
+        assert len(calls) == 1
+        assert calls[0][1] == _WECOM_URL
+        body = json.loads(calls[0][2]["content"])
+        assert body["template_card"]["card_action"]["url"] == "https://example.com/2026-12-25/zh.html"
+
+    def test_small_markdown_posts_markdown_directly(self, monkeypatch):
+        notifier = self._notifier(monkeypatch)
+        calls = []
+
+        async def fake_request(client, method, url, **kwargs):
+            calls.append((method, url, kwargs))
+            return httpx.Response(200, json={"errcode": 0, "errmsg": "ok"})
+
+        monkeypatch.setattr("src.services.webhook.safe_request", fake_request)
+        result = _run_async(
+            notifier.notify({"message_title": "t", "summary": "short", "language": "zh"})
+        )
+
+        assert result.status == WebhookDeliveryStatus.SUCCESS
+        assert len(calls) == 1
+        assert calls[0][1] == _WECOM_URL
+        assert json.loads(calls[0][2]["content"])["msgtype"] == "markdown"
+
+    def test_wecom_error_response_is_platform_failure(self, monkeypatch):
+        notifier = self._notifier(monkeypatch)
+        monkeypatch.setattr(
+            "src.services.webhook.safe_request",
+            AsyncMock(return_value=httpx.Response(200, json={"errcode": 93000, "errmsg": "invalid webhook url"})),
+        )
+        result = _run_async(notifier.notify({"message_title": "t", "summary": "short"}))
+
+        assert result.status == WebhookDeliveryStatus.PLATFORM_FAILURE
+        assert "93000" in (result.detail or "")
+
+    def test_wecom_language_filter_only_sends_zh(self, monkeypatch):
+        notifier = self._notifier(monkeypatch, languages=["zh"])
+        assert notifier.build_daily_summary_messages(
+            summary="english", important_items=[_make_item()], all_items_count=1,
+            date="2026-12-25", lang="en", summarizer=DailySummarizer(),
+        ) == []
