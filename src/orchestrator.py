@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from rich.console import Console
+from rich.markup import escape
 
 from .cli.icons import get_icons
 from .cli.summary import RunSummary
@@ -133,7 +134,7 @@ class HorizonOrchestrator:
     def _print_selection(self, items: List[ContentItem]) -> None:
         counts = Counter(f"{item.source_type.value}/{sub_source_label(item)}" for item in items)
         for source, count in sorted(counts.items()):
-            self.console.print(f"      {self.icons['detail']} {source}: {count}")
+            self.console.print(f"      {self.icons['detail']} {escape(source)}: {count}")
         self.console.print("")
 
     def _determine_time_window(self, force_hours: Optional[int] = None) -> datetime:
@@ -245,7 +246,7 @@ class HorizonOrchestrator:
         if result.failed_count:
             self.console.print(
                 f"   [yellow]Skipped {result.failed_count} items after enrichment "
-                f"failed: {', '.join(result.failed_ids)}[/yellow]"
+                f"failed: {escape(', '.join(result.failed_ids))}[/yellow]"
             )
         self.console.print("")
         return result

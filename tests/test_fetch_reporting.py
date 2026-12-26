@@ -208,6 +208,29 @@ def test_partial_failure_keeps_items_and_source_names(monkeypatch) -> None:
     assert source_reports[1]["error"] == "ValueError: unavailable"
 
 
+def test_brackets_in_source_names_and_errors_are_printed_as_text(orchestrator, monkeypatch) -> None:
+    collector = make_collector(
+        github=[{"type": "user_events", "username": "test"}], hackernews={"enabled": True}
+    )
+    items = [make_item("a"), make_item("b")]
+    items[0].metadata["feed_name"] = "[/a] Blog"
+    items[1].metadata["feed_name"] = "[ml] Blog"
+    fetched = FetchResult(items=items, failures={"[/feed]": "bad [/xml]"})
+    monkeypatch.setattr(GitHubScraper, "fetch", AsyncMock(return_value=fetched))
+    monkeypatch.setattr(HackerNewsScraper, "fetch", AsyncMock(side_effect=ValueError("no [/story]")))
+
+    report = asyncio.run(collector.fetch(SINCE))
+    orchestrator._print_selection(items)
+
+    assert report.items == items
+    output = collector.console.file.getvalue()
+    for text in ("GitHub/[/feed]: bad [/xml]", "ValueError: no [/story]", "[/a] Blog: 1", "[ml] Blog: 1"):
+        assert text in output
+    selection = orchestrator.console.file.getvalue()
+    assert "/[/a] Blog: 1" in selection
+    assert "/[ml] Blog: 1" in selection
+
+
 def test_native_run_raises_when_every_attempted_source_failed(orchestrator, monkeypatch) -> None:
     report = FetchReport(
         [

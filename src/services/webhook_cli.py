@@ -276,7 +276,7 @@ def main() -> None:
         console.print("\n[yellow]Interrupted by user[/yellow]")
         sys.exit(0)
     except Exception as e:
-        console.print(f"\n[bold red]Error: {e}[/bold red]")
+        console.print(f"\n[bold red]Error: {escape(str(e))}[/bold red]")
         console.print_exception()
         sys.exit(1)
 

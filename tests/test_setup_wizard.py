@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from rich.console import Console
 
 from src.models import AIConfig, AIProvider, Config
 from src.setup import wizard
@@ -86,6 +87,18 @@ def test_ai_recommendations_require_api_key_for_cloud_provider(monkeypatch):
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     assert wizard._ai_recommendations_available(config) is True
+
+
+def test_brackets_in_recommended_sources_are_printed_as_text(monkeypatch):
+    console = Console(record=True, width=120)
+    monkeypatch.setattr(wizard, "console", console)
+    monkeypatch.setattr(wizard.Prompt, "ask", lambda *args, **kwargs: "")
+    source = {"type": "[/t]", "description": "Docs for the [/app] router [p]", "origin": "[/o]", "config": {}}
+
+    assert wizard.select_sources([], [source]) == [source]
+    output = console.export_text()
+    for text in ("[/t]", "Docs for the [/app] router [p]", "[/o]"):
+        assert text in output
 
 
 def test_build_config_hackernews_follows_selection_and_count():

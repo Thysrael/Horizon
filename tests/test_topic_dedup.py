@@ -77,6 +77,33 @@ def test_primary_is_highest_score_regardless_of_model_order(monkeypatch) -> None
     assert [item.id for item in result] == ["high"]
 
 
+def test_brackets_in_merged_titles_are_printed_as_text(monkeypatch) -> None:
+    items = [make_item("high", 9.0), make_item("low", 8.0)]
+    items[0].title = "Next.js breaks [/app] routing"
+    items[1].title = "[p] Next.js routing [/docs]"
+    monkeypatch.setattr(
+        orchestrator_module, "create_ai_client", lambda config: FakeClient({"duplicates": [[0, 1]]})
+    )
+    orchestrator = make_orchestrator()
+
+    result = asyncio.run(orchestrator.merge_topic_duplicates(items))
+
+    assert result == [items[0]]
+    output = orchestrator.console.export_text()
+    assert "keep [0] Next.js breaks [/app] routing" in output
+    assert "drop [1] [p] Next.js routing [/docs]" in output
+
+
+def test_brackets_in_a_dedup_error_are_printed_as_text(monkeypatch) -> None:
+    client = SimpleNamespace(complete=AsyncMock(side_effect=ValueError("bad reply [/json]")))
+    monkeypatch.setattr(orchestrator_module, "create_ai_client", lambda config: client)
+    items = [make_item("a", 9.0), make_item("b", 8.0)]
+    orchestrator = make_orchestrator()
+
+    assert asyncio.run(orchestrator.merge_topic_duplicates(items)) == items
+    assert "bad reply [/json]" in orchestrator.console.export_text()
+
+
 def test_invalid_indices_are_ignored(monkeypatch) -> None:
     items = [make_item(str(i), 9.0 - i) for i in range(3)]
     response = {"duplicates": [[True, 2], [2, 99], ["1", 2], "x", [1]]}
