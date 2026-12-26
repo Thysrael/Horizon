@@ -1,0 +1,32 @@
+{%- comment -%}
+  Monthly pages have page.month. The fallback page covers only months
+  without a generated page (e.g. local builds and older deploy workflows).
+{%- endcomment -%}
+{%- unless page.month -%}
+  {%- assign indexed = site.pages | map: "month" | compact -%}
+{%- endunless -%}
+{%- assign languages = site.data.languages | map: "code" -%}
+{%- assign sep = "" -%}
+{"posts":[
+{%- for post in site.posts -%}
+  {%- assign month = post.date | date: "%Y-%m" -%}
+  {%- if page.month -%}
+    {%- if month < page.month -%}{%- break -%}{%- endif -%}
+    {%- if month != page.month -%}{%- continue -%}{%- endif -%}
+  {%- elsif indexed contains month -%}
+    {%- continue -%}
+  {%- endif -%}
+  {%- unless post.lang -%}{%- continue -%}{%- endunless -%}
+  {%- unless languages contains post.lang -%}
+    {%- assign languages = languages | push: post.lang -%}
+  {%- endunless -%}
+  {{ sep }}[{{ post.date | date: "%F" | jsonify }},{{ post.lang | jsonify }},{{ post.url | relative_url | jsonify }}]
+  {%- assign sep = "," -%}
+{%- endfor -%}
+],"languages":[
+{%- for code in languages -%}
+  {%- assign lang = site.data.languages | where: "code", code | first -%}
+  {%- assign fallback = code | upcase -%}
+  {"code":{{ code | jsonify }},"name":{{ lang.name | default: fallback | jsonify }},"switcher":{{ lang.switcher | default: "Language" | jsonify }}}{% unless forloop.last %},{% endunless %}
+{%- endfor -%}
+]}

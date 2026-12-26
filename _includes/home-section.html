@@ -7,7 +7,8 @@
 {%- assign fallback_name = include.code | upcase -%}
 {%- assign name = meta.name | default: fallback_name -%}
 {%- assign dir = meta.dir | default: "ltr" -%}
-<div id="lang-{{ include.code }}" class="lang-section" lang="{{ include.code }}" dir="{{ dir }}" markdown="1">
+<div id="lang-{{ include.code }}" class="lang-section" lang="{{ include.code }}" dir="{{ dir }}" markdown="1"
+     data-name="{{ name | escape }}" data-switcher="{{ meta.switcher | default: 'Language' | escape }}">
 
 {% if meta -%}
 {{ meta.home.intro }}

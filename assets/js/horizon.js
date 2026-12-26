@@ -41,18 +41,35 @@
     });
   }
 
-  /** Language switcher: one dropdown listing the versions of this page.
-   *  The choices come from lang-index.json, which is built from the posts. */
+  /** Home sections already list the available languages. Only digests need an index. */
   function setupLanguageSwitcher() {
     var sections = document.querySelectorAll('.lang-section');
+    if (sections.length) {
+      var languages = Array.from(sections, function (section) {
+        return { code: section.lang, name: section.dataset.name, switcher: section.dataset.switcher };
+      });
+      var saved = null;
+      try { saved = localStorage.getItem('horizon-lang'); } catch (e) { /* noop */ }
+      buildLanguageSwitcher(languages, saved, sections);
+      return;
+    }
+
     var pageLang = document.querySelector('meta[name="horizon-page-lang"]');
     var indexMeta = document.querySelector('meta[name="horizon-lang-index"]');
-    if (!indexMeta || (!sections.length && !pageLang)) return;
+    if (!indexMeta || !pageLang) return;
 
     fetch(indexMeta.getAttribute('content'))
       .then(function (response) { return response.ok ? response.json() : null; })
       .then(function (index) {
-        if (index && index.languages) buildLanguageSwitcher(index, sections, pageLang);
+        if (!index) return;
+        var day = pageLang.dataset.day;
+        var versions = new Map();
+        index.posts.forEach(function (row) {
+          if (row[0] === day) versions.set(row[1], row[2]);
+        });
+        var choices = index.languages.filter(function (lang) { return versions.has(lang.code); });
+        choices.forEach(function (lang) { lang.url = versions.get(lang.code); });
+        buildLanguageSwitcher(choices, pageLang.content, sections);
       })
       .catch(function () { /* leave the page as it is */ });
   }
@@ -63,34 +80,10 @@
     });
   }
 
-  function buildLanguageSwitcher(index, sections, pageLang) {
-    var choices;
-    var current;
-    if (sections.length) {
-      // Home page: the switcher lists every language that has a published
-      // post, and the saved preference picks one of them. Sections without
-      // posts stay hidden.
-      var posted = {};
-      index.posts.forEach(function (row) { posted[row[1]] = true; });
-      choices = index.languages.filter(function (lang) { return posted[lang.code]; });
-      var saved = null;
-      try { saved = localStorage.getItem('horizon-lang'); } catch (e) { /* noop */ }
-      current = posted[saved] ? saved : (choices[0] || {}).code;
-      if (!current) current = sections[0].id.replace('lang-', '');
-      showSection(sections, current);
-      if (choices.length < 2) return;
-    } else {
-      // Digest page: the versions of this date, as the posts give them; the
-      // article on screen decides which one is shown.
-      var day = pageLang.getAttribute('data-day');
-      current = pageLang.getAttribute('content');
-      var versions = {};
-      index.posts.forEach(function (row) { if (row[0] === day) versions[row[1]] = row[2]; });
-      choices = index.languages.filter(function (lang) { return versions[lang.code]; })
-        .map(function (lang) { return { code: lang.code, name: lang.name, switcher: lang.switcher, url: versions[lang.code] }; });
-      if (choices.length < 2) return;
-    }
+  function buildLanguageSwitcher(choices, current, sections) {
+    if (choices.length < 2) return;
     if (!choices.some(function (choice) { return choice.code === current; })) current = choices[0].code;
+    if (sections.length) showSection(sections, current);
 
     function find(code) {
       return choices.filter(function (choice) { return choice.code === code; })[0];
