@@ -1,10 +1,9 @@
 {
   "ai": {
-    "provider": "deepseek",
-    "model": "deepseek-v4-flash",
-    "base_url": "https://api.deepseek.com",
-    "api_key_env": "DEEPSEEK_API_KEY",
-    "temperature": 0.3,
+    "provider": "openai",
+    "model": "gpt-6.2-sol",
+    "base_url": "https://api.openai.com/v1",
+    "api_key_env": "OPENAI_API_KEY",
     "max_tokens": 8192,
     "throttle_sec": 1,
     "languages": [
@@ -12,7 +11,10 @@
       "en"
     ],
     "analysis_concurrency": 5,
-    "enrichment_concurrency": 5
+    "enrichment_concurrency": 3,
+   "extra_body": {
+	"reasoning_effort": "low"
+   } 
   },
   "processing": {
     "profiles_dir": "profiles",
