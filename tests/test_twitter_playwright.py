@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
+
 from src.models import TwitterConfig
 from src.scrapers import twitter_playwright
 from src.scrapers.base import FetchResult
@@ -261,8 +263,11 @@ def test_profile_without_posts_response_is_a_failure(monkeypatch, tmp_path):
     assert _run_scrape_user(monkeypatch, tmp_path, on_load=[PROFILE], on_scroll=[]) is None
 
 
-def test_empty_timeline_is_not_a_failure(monkeypatch, tmp_path):
-    assert _run_scrape_user(monkeypatch, tmp_path, on_load=[PROFILE, _timeline()], on_scroll=[]) == []
+@pytest.mark.parametrize("field", ["timeline", "timeline_v2"])
+def test_empty_timeline_is_not_a_failure(monkeypatch, tmp_path, field):
+    empty = ("UserTweets", {"data": {"user": {"result": {field: {"timeline": {"instructions": []}}}}}})
+
+    assert _run_scrape_user(monkeypatch, tmp_path, on_load=[PROFILE, empty], on_scroll=[]) == []
 
 
 def test_empty_first_page_does_not_end_the_wait_for_posts(monkeypatch, tmp_path):
@@ -273,10 +278,19 @@ def test_empty_first_page_does_not_end_the_wait_for_posts(monkeypatch, tmp_path)
     assert [tweet["text"] for tweet in tweets] == ["New post"]
 
 
-def test_unavailable_account_is_a_failure(monkeypatch, tmp_path):
-    unavailable = ("UserTweets", {"data": {"user": {"result": {"__typename": "UserUnavailable"}}}})
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"data": {"user": {"result": {"__typename": "UserUnavailable"}}}},
+        {"data": {"user": {"result": {"timeline": None}}}},
+        {"data": _timeline()[1]["data"], "errors": [{"message": "Timeout"}]},
+    ],
+    ids=["unavailable", "null timeline", "errors"],
+)
+def test_response_without_a_usable_timeline_is_a_failure(monkeypatch, tmp_path, payload):
+    responses = [PROFILE, ("UserTweets", payload)]
 
-    assert _run_scrape_user(monkeypatch, tmp_path, on_load=[PROFILE, unavailable], on_scroll=[]) is None
+    assert _run_scrape_user(monkeypatch, tmp_path, on_load=responses, on_scroll=[]) is None
 
 
 def test_suggested_accounts_in_the_timeline_are_not_posts(monkeypatch, tmp_path):
@@ -285,3 +299,22 @@ def test_suggested_accounts_in_the_timeline_are_not_posts(monkeypatch, tmp_path)
     )
 
     assert [tweet["text"] for tweet in tweets] == ["New post"]
+
+
+def test_posts_inside_an_account_object_are_found(monkeypatch, tmp_path):
+    quoted = {**POST, "rest_id": "2"}
+    post = {**POST, "quoted_status_result": {"result": quoted}}
+    account = {**ACCOUNT, "timeline_v2": {"timeline": {"entries": [post]}}}
+    response = ("UserTweets", {"data": {"user": {"result": account}}})
+
+    tweets = _run_scrape_user(monkeypatch, tmp_path, on_load=[response], on_scroll=[])
+
+    assert [tweet["tweet_id"] for tweet in tweets] == ["1"]
+
+
+@pytest.mark.parametrize("legacy", [{"full_text": ""}, {"lang": "en"}], ids=["empty text", "no text"])
+def test_post_quoted_by_a_post_without_text_is_not_counted(monkeypatch, tmp_path, legacy):
+    legacy = {**legacy, "retweeted_status_result": {"result": POST}}
+    post = {"rest_id": "2", "legacy": legacy, "quoted_status_result": {"result": POST}}
+
+    assert _run_scrape_user(monkeypatch, tmp_path, on_load=[_timeline(post)], on_scroll=[]) == []
