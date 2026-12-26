@@ -31,13 +31,14 @@ RUN set -eu; \
 
 # Runtime data is mounted here; keep the image and process unprivileged.
 RUN useradd --create-home --uid 10001 horizon \
-    && chown -R horizon:horizon /app
+    && chown -R horizon:horizon /app \
+    && chmod -R a+rwX /app /home/horizon
 
 # Create volume mount points
 VOLUME ["/app/data"]
 
 # Set environment variables
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 HOME=/home/horizon UV_NO_SYNC=1
 USER horizon
 
 # Run the application

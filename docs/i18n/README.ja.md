@@ -209,6 +209,8 @@ docker compose build --build-arg EXTRAS=openbb horizon
 docker compose run --rm horizon [OPTIONS]
 ```
 
+コンテナはユーザーとグループ 1000 で動作し、`data/` フォルダと `.env` を使用します。`id -u` または `id -g` の値が異なる場合は、先に `.env` で `HORIZON_UID` と `HORIZON_GID` を設定してください。
+
 `trafilatura`による全文抽出は基本インストールに含まれます。`twitter` extraにはPlaywrightブラウザとシステムパッケージが必要ですが、デフォルトの`Dockerfile`には含まれません。
 
 **オプションのPython extras & `pip`**

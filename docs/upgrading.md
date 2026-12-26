@@ -87,6 +87,10 @@ After, keeping the same numeric cutoff for all five built-in profiles:
   to your account. The new OpenAI example uses `gpt-5.6-sol`. Do not rename
   Azure deployments based on the OpenAI example.
 - Remove `sources.ossinsight` if present. The service has shut down.
+- The Docker container now runs as user and group 1000 instead of 10001. If
+  `id -u` or `id -g` shows another number, set `HORIZON_UID` and `HORIZON_GID`
+  in `.env`. If an earlier container created files in `data/`, make them yours:
+  `sudo chown -R "$(id -u):$(id -g)" data`.
 - If you relied on `.github/workflows/daily-summary.yml`, set up a replacement
   schedule before resuming automatic delivery. The bundled workflow is disabled.
 

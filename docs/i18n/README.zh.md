@@ -209,6 +209,8 @@ docker compose build --build-arg EXTRAS=openbb horizon
 docker compose run --rm horizon [OPTIONS]
 ```
 
+容器以用户和用户组 1000 运行，以便使用你的 `data/` 目录和 `.env`。如果 `id -u` 或 `id -g` 显示其他数字，请先在 `.env` 中设置 `HORIZON_UID` 和 `HORIZON_GID`。
+
 基础安装已内置 `trafilatura` 全文提取。`twitter` extra 额外需要 Playwright 浏览器及系统依赖，默认 `Dockerfile` 不会安装这些组件。
 
 **可选 Python 依赖与 `pip`**

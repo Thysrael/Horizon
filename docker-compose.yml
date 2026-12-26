@@ -5,6 +5,7 @@ services:
       # args:
       #   EXTRAS: trafilatura  # comma-separated optional extras, e.g. "trafilatura,openbb"
     container_name: horizon
+    user: "${HORIZON_UID:-1000}:${HORIZON_GID:-1000}"
     volumes:
       - ./data:/app/data
       - ./.env:/app/.env:ro
