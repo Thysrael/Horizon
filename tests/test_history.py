@@ -124,6 +124,23 @@ def test_search_in_other_languages(tmp_path, title, summary, query, unrelated):
     assert search(tool, unrelated) == []
 
 
+@pytest.mark.parametrize(
+    ("title", "query", "unrelated"),
+    [
+        ("Cafe\u0301", "Café", "Cafe"),
+        ("München", "Mu\u0308nchen", "Munchen"),
+        ("한글", "\u1112\u1161\u11ab\u1100\u1173\u11af", "한국"),
+    ],
+)
+def test_search_matches_canonically_equivalent_text(tmp_path, title, query, unrelated):
+    (tmp_path / "horizon-2026-04-01.md").write_text(story(title, "News"), encoding="utf-8")
+    tool = HistorySearchTool(tmp_path)
+
+    [result] = search(tool, query)
+    assert result["title"].endswith(title)
+    assert search(tool, unrelated) == []
+
+
 @pytest.mark.parametrize("language", LABELS)
 def test_indexes_the_localized_tags_line(tmp_path, language):
     item = ContentItem(

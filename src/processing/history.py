@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 import re
 from typing import Any
+import unicodedata
 from urllib.parse import urldefrag
 
 from ..ai.localization import LABELS
@@ -49,7 +50,7 @@ def _plain_text(text: str) -> str:
 def _tokenize(text: str) -> list[str]:
     """Use whole words and overlapping CJK bigrams, without a segmenter."""
     terms = []
-    for match in _WORDS.finditer(text.casefold()):
+    for match in _WORDS.finditer(unicodedata.normalize("NFC", text).casefold()):
         word = match[0]
         if match[1] and len(word) > 1:
             terms.extend(word[index:index + 2] for index in range(len(word) - 1))
