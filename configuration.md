@@ -590,13 +590,19 @@ Telegram scraping uses the public web preview at `https://t.me/s/<channel>`, so 
 
 ### Twitter
 
-Requires an [Apify](https://apify.com) account. Set `APIFY_TOKEN` in your `.env` file. The free tier includes $5/month of credit, enough for roughly 20,000 tweets.
+Both modes fetch user timelines. Only Apify supports keyword searches and fetching reply text.
+
+- **Apify** (default): requires an [Apify](https://apify.com) account. Set `APIFY_TOKEN` in your `.env` file. Usage counts against your Apify credits.
+- **Playwright** (`"mode": "playwright"`): requires a logged-in X account, but no Apify account or fees. See the [Twitter / X Cookie Guide](twitter-cookies.md). The defaults for `cookie_dir` and `cookie_file_pattern` are `data` and `x_cookies_*.json`, respectively.
+
+Example for Apify:
 
 ```json
 {
   "sources": {
     "twitter": {
       "enabled": true,
+      "mode": "apify",
       "users": ["karpathy", "ylecun"],
       "keywords": ["LLM", "open source"],
       "fetch_limit": 10,
@@ -624,8 +630,6 @@ You can configure users, keywords, or both. Results are filtered to the current 
 For example, the configuration above starts three discovery runs: one for both users and one for each of the two keywords. Each run requests up to 100 tweets, for up to 300 before time filtering and deduplication. Adding keyword queries increases Apify usage; optional reply expansion starts additional runs.
 
 The scraper uses the `altimis/scweet` actor by default. You can override it with `actor_id` if needed.
-
-**Playwright mode (free)**: set `mode: "playwright"` to fetch user timelines with Playwright and a logged-in cookie session instead of Apify. Point `cookie_dir` (default: `data`) and `cookie_file_pattern` (default: `x_cookies_*.json`) at your exported cookie JSON files. Keyword queries stay Apify-only. Full setup, including multi-account rotation and proxies: [Twitter / X Cookie Guide](twitter-cookies.md).
 
 ### OpenBB Financial News
 
