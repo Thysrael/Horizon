@@ -83,6 +83,10 @@ source type (for example, one unavailable RSS feed among several working feeds).
 `hz_fetch_items` creates a new run. A supplied `run_id` must be unused; a
 collision returns `HZ_RUN_ID_EXISTS` and leaves the existing run artifacts
 unchanged. Continue a staged run with the `run_id` returned by the fetch step.
+Scoring, filtering, enrichment and summary generation reuse the workspace and
+config paths recorded at fetch time. The config is reloaded at each stage.
+Explicit paths override the defaults for that call only. Switching workspaces
+without specifying `config_path` uses the new workspace's `data/config.json`.
 
 Like the CLI, `hz_run_pipeline` stops before scoring if there is no new content.
 It returns the fetch report, `null` for skipped stages, and an empty `summaries`

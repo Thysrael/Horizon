@@ -60,12 +60,8 @@ async def call_service(args: argparse.Namespace, repo: Path) -> Any:
         if params.get("horizon_path") and repo_path(repo, params["horizon_path"]) != repo:
             raise ValueError("Use --horizon-path to select the checkout, consistently with the parameters.")
         params["horizon_path"] = str(repo)
-    if "config_path" in signature.parameters:
-        if not params.get("config_path") and params.get("run_id"):
-            meta = service.get_run_meta(params["run_id"])["meta"]
-            params["config_path"] = meta.get("config_path")
-        if params.get("config_path"):
-            params["config_path"] = str(repo_path(repo, params["config_path"]))
+    if "config_path" in signature.parameters and params.get("config_path"):
+        params["config_path"] = str(repo_path(repo, params["config_path"]))
 
     signature.bind(**params)
     result = method(**params)

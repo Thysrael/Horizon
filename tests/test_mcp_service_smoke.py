@@ -356,6 +356,29 @@ def test_summary_defaults_to_config_then_reads_last_generated_language(tmp_path,
     assert service.get_run_summary(run_id, "ru")["language"] == "ru"
 
 
+def test_stages_reuse_fetch_paths_unless_overridden(tmp_path, monkeypatch, pipeline_config):
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    monkeypatch.setattr(SourceCollector, "fetch", AsyncMock(return_value=FetchReport([])))
+    result = asyncio.run(service.fetch_items(**pipeline_config))
+    run_id = result["run_id"]
+    other = tmp_path / "other"
+    (other / "data").mkdir(parents=True)
+    default = other / "data/config.json"
+    default.write_bytes(Path(pipeline_config["config_path"]).read_bytes())
+    monkeypatch.setenv("HORIZON_PATH", str(other))
+
+    def paths(workspace=None, config=None):
+        _, ctx = service._load_stage_items(run_id, "raw", workspace, config)
+        return ctx.horizon_path, ctx.config_path
+
+    original = Path(pipeline_config["horizon_path"])
+    custom = Path(pipeline_config["config_path"])
+    assert paths(config=str(default)) == (original, default)
+    assert paths(str(other)) == (other, default)
+    assert paths(str(original)) == paths() == (original, custom)
+    assert asyncio.run(service.generate_summary(run_id))["language"] == "en"
+
+
 def test_pipeline_reuses_setup_only_within_one_run(tmp_path, monkeypatch, pipeline_config) -> None:
     service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
     config_path = Path(pipeline_config["config_path"])

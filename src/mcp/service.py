@@ -726,6 +726,17 @@ class HorizonPipelineService:
         config_path: str | None,
     ) -> tuple[list[ContentItem], PipelineContext]:
         payload = self._read_stage_payload(run_id, stage)
+        if horizon_path is None or config_path is None:
+            meta = self.run_store.load_meta(run_id)
+            workspace = meta.get("horizon_path")
+            # A different workspace must not inherit the old workspace's config.
+            if config_path is None and (
+                horizon_path is None or not workspace
+                or Path(horizon_path).expanduser().resolve() == Path(workspace)
+            ):
+                config_path = meta.get("config_path")
+            if horizon_path is None:
+                horizon_path = workspace
         ctx, _, _ = self._build_context(horizon_path=horizon_path, config_path=config_path, sources=None)
         return dicts_to_items(payload), ctx
 
