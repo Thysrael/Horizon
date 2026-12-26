@@ -104,6 +104,12 @@ def test_parses_feed_into_content_items() -> None:
         pub="Sat, 27 Jun 2026 13:00:00 GMT",
         source="Other",
     )
+    items_xml = items_xml.replace(
+        "Summary text",
+        '<![CDATA[<ol><li><a href="https://example.com">R&amp;D</a>&nbsp;News</li>'
+        '<li>Latency &lt; 10ms</li></ol>]]>',
+        1,
+    )
     client = _mock_client(_feed(items_xml))
     config = GoogleNewsConfig(
         enabled=True, query="ai", profile="google-news-profile"
@@ -115,6 +121,8 @@ def test_parses_feed_into_content_items() -> None:
     assert len(items) == 2
     first = items[0]
     assert first.title == "Headline One - Publisher"
+    assert first.content == "R&D News\n\nLatency < 10ms"
+    assert items[1].content == "Summary text"
     assert str(first.url) == "https://example.com/a"
     assert first.published_at == datetime(2026, 6, 27, 12, 0, 0, tzinfo=timezone.utc)
     assert first.id.startswith("google_news:article:")

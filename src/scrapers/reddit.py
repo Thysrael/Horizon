@@ -8,7 +8,6 @@ import math
 import re
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from html import unescape
 from typing import Any, List, Optional, cast
 from urllib.parse import urljoin, urlsplit
 
@@ -17,6 +16,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from .base import BaseScraper, FetchResult
+from .feed_text import feed_field
 from ..models import (
     Comment,
     ContentItem,
@@ -165,9 +165,9 @@ class RedditScraper(BaseScraper):
             entry_id = str(
                 entry.get("id") or entry.get("link") or entry.get("title", "")
             )
-            title = str(entry.get("title") or "Untitled")
+            title = feed_field(entry, "title") or "Untitled"
             link = str(entry.get("link") or f"{REDDIT_BASE}/r/{cfg.subreddit}/")
-            content = self._strip_html(str(entry.get("summary") or ""))
+            content = " ".join(feed_field(entry, "summary").split())
 
             post_id = self._rss_post_id(entry_id, link)
             comments: List[Comment] = []
@@ -475,13 +475,6 @@ class RedditScraper(BaseScraper):
                 except Exception:
                     continue
         return None
-
-    @staticmethod
-    def _strip_html(value: str) -> str:
-        text = re.sub(r"<[^>]+>", " ", value)
-        # Decode after removing tags, so escaped "<...>" in a post stays text.
-        text = unescape(text)
-        return re.sub(r"\s+", " ", text).strip()
 
     async def _fetch_comments(self, subreddit: str, post_id: str) -> List[dict]:
         fetch_limit = self.reddit_config.fetch_comments

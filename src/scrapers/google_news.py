@@ -39,6 +39,7 @@ import feedparser
 import httpx
 
 from .base import BaseScraper, FetchResult
+from .feed_text import feed_field, feed_text
 from ..models import ContentItem, GoogleNewsConfig, SourceType
 
 logger = logging.getLogger(__name__)
@@ -131,7 +132,7 @@ class GoogleNewsScraper(BaseScraper):
         skipped rather than aborting the batch.
         """
         try:
-            title = (entry.get("title") or "").strip()
+            title = feed_field(entry, "title").strip()
             if not title:
                 return None
 
@@ -174,9 +175,7 @@ class GoogleNewsScraper(BaseScraper):
         """Extract the publisher name from a Google News entry, guarding misses."""
         source = entry.get("source")
         if isinstance(source, dict):
-            name = source.get("title")
-            if name:
-                return str(name).strip()
+            return feed_field(source, "title").strip() or None
         # feedparser may expose source as an attribute-bearing object.
         title = getattr(source, "title", None)
         if title:
@@ -203,16 +202,13 @@ class GoogleNewsScraper(BaseScraper):
     @staticmethod
     def _extract_content(entry: Any) -> Optional[str]:
         """Extract text content from a Google News entry, if any."""
-        if "summary" in entry:
-            return entry.summary
-        if "description" in entry:
-            return entry.description
+        for field in ("summary", "description"):
+            if field in entry:
+                return feed_field(entry, field) or None
         content = entry.get("content")
-        if content:
-            try:
-                return content[0].get("value", "")
-            except Exception:
-                return None
+        if isinstance(content, list) and content and isinstance(content[0], dict):
+            part = content[0]
+            return feed_text(part.get("value"), part.get("type")) or None
         return None
 
     @staticmethod

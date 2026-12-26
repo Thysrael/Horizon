@@ -16,6 +16,7 @@ import httpx
 import feedparser
 
 from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
+from .feed_text import feed_field, feed_text
 from .. import __version__
 from ..extractors import ExtractorRegistry
 from ..models import ContentItem, SourceType, RSSSourceConfig
@@ -235,8 +236,6 @@ class RSSScraper(BaseScraper):
                     # do not all share one ID.
                     entry_id = f"{entry.get('title', '')}\n{published_at.isoformat()}"
                 entry_hash = hashlib.sha256(str(entry_id).encode("utf-8")).hexdigest()[:16]
-                content = self._extract_content(entry)
-
                 raw_link = entry.get("link")
                 link_missing = raw_link is None or (
                     isinstance(raw_link, str) and not raw_link.strip()
@@ -247,12 +246,13 @@ class RSSScraper(BaseScraper):
                     link = link_entry.get("link") or raw_link
                     item_url = urljoin(link_base, link)
 
+                content = None
                 if not link_missing and source.content_extractor and self._extractors:
                     extractor = self._extractors.get(source.content_extractor)
                     if extractor:
-                        full = await extractor.extract(item_url, self.client)
-                        if full:
-                            content = full
+                        content = await extractor.extract(item_url, self.client)
+                if not content:
+                    content = await asyncio.to_thread(self._extract_content, entry)
 
                 metadata = {
                     "feed_name": source.name,
@@ -267,7 +267,7 @@ class RSSScraper(BaseScraper):
                 result.items.append(ContentItem(
                     id=self._generate_id("rss", feed_id, entry_hash),
                     source_type=SourceType.RSS,
-                    title=entry.get("title", "Untitled"),
+                    title=feed_field(entry, "title") or "Untitled",
                     url=item_url,
                     content=content,
                     author=entry.get("author", source.name),
@@ -341,11 +341,14 @@ class RSSScraper(BaseScraper):
                 or media_type in ("html", "xhtml", "application/xhtml+xml")
             ):
                 continue
-            candidates.append(part.get("value"))
+            candidates.append(feed_text(part.get("value"), media_type))
         # max keeps the first candidate on ties, so prefer content alternatives.
-        candidates.extend([entry.get("summary"), entry.get("description")])
+        candidates.append(feed_field(entry, "summary"))
+        # FeedParserDict aliases description to summary.
+        if entry.get("description") != entry.get("summary"):
+            candidates.append(feed_field(entry, "description"))
         return max(
-            (value for value in candidates if isinstance(value, str) and value.strip()),
+            (value for value in candidates if value.strip()),
             key=len,
             default="",
         )

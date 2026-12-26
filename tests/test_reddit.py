@@ -598,13 +598,17 @@ def test_rss_fallback_passes_time_filter(sort, expected):
     assert requests[0].url.params.get("t") == expected
 
 
-def test_rss_fallback_decodes_html_entities_in_the_body():
-    # Atom content is HTML, so entities survive the XML decoding.
-    feed = _RSS_FEED.replace(
-        "RSS body",
+@pytest.mark.parametrize("kind, body, expected", [
+    (
+        "html",
         "&lt;div&gt;I&amp;#39;m on R&amp;amp;D: &amp;quot;a &amp;lt;b&amp;gt; c&amp;quot;"
         "&lt;/div&gt; &amp;#32; submitted by &amp;#32; /u/alice",
-    )
+        'I\'m on R&D: "a <b> c" submitted by /u/alice',
+    ),
+    ("text", "Literal &lt;b&gt; &amp;amp;", "Literal <b> &amp;"),
+])
+def test_rss_fallback_decodes_only_html(kind, body, expected):
+    feed = _RSS_FEED.replace('type="html"', f'type="{kind}"').replace("RSS body", body)
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, text=feed))) as client:
@@ -616,7 +620,7 @@ def test_rss_fallback_decodes_html_entities_in_the_body():
 
     items = asyncio.run(run())
 
-    assert items[0].content == 'I\'m on R&D: "a <b> c" submitted by /u/alice'
+    assert items[0].content == expected
 
 
 def test_old_reddit_crosspost_relative_url_keeps_the_listing():
