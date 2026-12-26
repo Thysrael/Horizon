@@ -3,19 +3,22 @@
 import asyncio
 from typing import List, Dict, Optional
 
+from pydantic import ValidationError
+
 from ..ai.client import create_ai_client
 from ..ai.utils import parse_json_response
 from ..models import AIConfig
 from .prompts import RECOMMEND_SYSTEM, RECOMMEND_USER
+from .wizard import build_config
 
 
-_SUPPORTED_SOURCE_TYPES = {
-    "rss",
-    "reddit_subreddit",
-    "github_user",
-    "github_repo",
-    "github_trending",
-    "telegram",
+_REQUIRED_NAMES = {
+    "rss": (),
+    "reddit_subreddit": ("subreddit",),
+    "github_user": ("username",),
+    "github_repo": ("owner", "repo"),
+    "github_trending": (),
+    "telegram": ("channel",),
 }
 
 
@@ -73,11 +76,18 @@ async def get_ai_recommendations(
         if not isinstance(src, dict):
             continue
         source_type = src.get("type")
-        if not isinstance(source_type, str) or source_type not in _SUPPORTED_SOURCE_TYPES:
+        if not isinstance(source_type, str) or source_type not in _REQUIRED_NAMES:
             continue
-        if not isinstance(src.get("config"), dict):
+        source_config = src.get("config")
+        if not isinstance(source_config, dict):
             continue
         if not isinstance(src.get("description", ""), str):
+            continue
+        if not all(str(source_config.get(name) or "").strip() for name in _REQUIRED_NAMES[source_type]):
+            continue
+        try:
+            build_config(ai_config, [src])
+        except ValidationError:
             continue
         recommendations.append({**src, "origin": "ai"})
 

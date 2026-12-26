@@ -59,3 +59,18 @@ def test_valid_recommendations_survive_malformed_entries(monkeypatch):
         {**valid, "origin": "ai"},
         {**trending, "origin": "ai"},
     ]
+
+
+@pytest.mark.parametrize("source_type, config", [
+    ("rss", {"name": "Example", "url": "example.com/feed"}),
+    ("rss", {"name": "Example"}),
+    ("github_user", {"username": ""}),
+    ("github_repo", {"owner": "example"}),
+    ("reddit_subreddit", {"subreddit": "python", "fetch_limit": "many"}),
+    ("telegram", {"channel": None}),
+])
+def test_recommendations_that_cannot_be_saved_are_skipped(monkeypatch, source_type, config):
+    valid = {"type": "github_user", "config": {"username": "torvalds"}}
+    response = json.dumps({"sources": [{"type": source_type, "config": config}, valid]})
+
+    assert _recommend(monkeypatch, response) == [{**valid, "origin": "ai"}]
