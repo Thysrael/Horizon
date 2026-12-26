@@ -139,29 +139,27 @@ def test_extraction_does_not_block_the_event_loop(monkeypatch):
     import src.extractors.trafilatura as module
     import trafilatura
 
-    heartbeat = threading.Event()
+    threads = []
 
-    def blocking_extract(*args, **kwargs):
-        # A sibling task must be able to progress while the parser is busy.
-        return "responsive" if heartbeat.wait(timeout=2.0) else "blocked"
+    def decode(response):
+        threads.append(threading.get_ident())
+        return response.text
 
-    monkeypatch.setattr(trafilatura, "extract", blocking_extract)
-    monkeypatch.setattr(module, "safe_request", AsyncMock(return_value=httpx.Response(
-        200, text="<html>article</html>", request=httpx.Request("GET", "https://example.com/article"),
-    )))
+    def extract(html, **kwargs):
+        threads.append(threading.get_ident())
+        return html
+
+    monkeypatch.setattr(module, "_decode_page", decode)
+    monkeypatch.setattr(trafilatura, "extract", extract)
 
     async def run():
-        async def tick():
-            await asyncio.sleep(0)
-            heartbeat.set()
+        async with _client(text="article") as client:
+            with _public_dns():
+                return await _extractor().extract(URL, client)
 
-        task = asyncio.create_task(tick())
-        extractor = TrafilaturaExtractor(TrafilaturaExtractorConfig())
-        result = await extractor.extract("https://example.com/article", AsyncMock())
-        await task
-        return result
-
-    assert asyncio.run(run()) == "responsive"
+    assert asyncio.run(run()) == "article"
+    decode_thread, extract_thread = threads
+    assert decode_thread == extract_thread != threading.get_ident()
 
 
 def test_concurrent_real_extract_returns_text(monkeypatch):

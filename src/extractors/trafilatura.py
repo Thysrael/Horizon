@@ -86,13 +86,15 @@ class TrafilaturaExtractor(BaseExtractor):
             logger.warning("Failed to fetch article %s: %s", url, e)
             return None
 
-        try:
-            text = await asyncio.to_thread(
-                trafilatura.extract,
+        def decode_and_extract():
+            return trafilatura.extract(
                 _decode_page(response),
                 favor_precision=self._config.favor_precision,
                 favor_recall=self._config.favor_recall,
             )
+
+        try:
+            text = await asyncio.to_thread(decode_and_extract)
             return text or None
         except Exception as e:
             logger.warning("trafilatura extraction failed for %s: %s", url, e)
