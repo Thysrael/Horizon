@@ -650,7 +650,7 @@ The scraper uses the `altimis/scweet` actor by default. You can override it with
 
 ### Bluesky
 
-Bluesky scraping uses the public ATProto AppView API at `https://public.api.bsky.app`, so no app password or session is required. Author feeds and keyword searches are independent targets; duplicate posts are merged by AT URI within a run.
+Bluesky scraping uses the unauthenticated ATProto AppView HTTP API, so no app password or session is required. Author feeds are fetched from `https://public.api.bsky.app` by default. Keyword search uses `https://api.bsky.app` by default because `public.api.bsky.app` rejects unauthenticated `searchPosts` requests. A custom `api_base` is used for both author feeds and searches. Author feeds and keyword searches are independent targets; duplicate posts are merged by AT URI within a run.
 
 ```json
 {
@@ -686,7 +686,7 @@ Bluesky scraping uses the public ATProto AppView API at `https://public.api.bsky
 ```
 
 - `enabled` — enable or disable Bluesky fetching globally (default: `false`)
-- `api_base` — AppView origin used for `app.bsky.feed.getAuthorFeed` and `app.bsky.feed.searchPosts` (default: `https://public.api.bsky.app`)
+- `api_base` — AppView origin for author feeds (default: `https://public.api.bsky.app`). Keyword search uses `https://api.bsky.app` when this is left at the default, because `public.api.bsky.app` rejects unauthenticated `searchPosts`. Any other value is used for both author feeds and searches.
 - `users` — public accounts to monitor
 - `handle` — Bluesky handle, with or without a leading `@`
 - `keywords` — public post search queries
@@ -698,7 +698,7 @@ Bluesky scraping uses the public ATProto AppView API at `https://public.api.bsky
 - `sort` — keyword search order: `"latest"` (default) or `"top"`
 - `profile` — optional processing profile on the source, a user, or a query
 
-Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` and retry once. A failing handle or query is reported without aborting the rest of the Bluesky fetch.
+Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (capped at 60 seconds) and retry once. A failing handle or query is reported without aborting the rest of the Bluesky fetch.
 
 ### OpenBB Financial News
 

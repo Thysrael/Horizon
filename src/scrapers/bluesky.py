@@ -29,31 +29,37 @@ logger = logging.getLogger(__name__)
 AUTHOR_FEED_XRPC = "xrpc/app.bsky.feed.getAuthorFeed"
 SEARCH_POSTS_XRPC = "xrpc/app.bsky.feed.searchPosts"
 POST_URL_BASE = "https://bsky.app"
+DEFAULT_API_BASE = "https://public.api.bsky.app"
+SEARCH_API_BASE = "https://api.bsky.app"
 USER_AGENT = (
     f"Mozilla/5.0 (compatible; Horizon/{__version__}; +https://github.com/thysrael/horizon)"
 )
 MAX_PAGE_LIMIT = 100
+MAX_RETRY_AFTER_SEC = 60
 
 
 def _retry_after_seconds(value: Optional[str], now: Optional[datetime] = None) -> int:
-    """Parse Retry-After delta-seconds or HTTP-date, defaulting to five seconds."""
+    """Parse Retry-After delta-seconds or HTTP-date, defaulting to five seconds.
+
+    Waits are capped at ``MAX_RETRY_AFTER_SEC`` so a huge or far-future
+    Retry-After cannot stall a run.
+    """
     if not value:
         return 5
     try:
-        return max(0, int(value))
+        delay = max(0, int(value))
     except ValueError:
-        pass
-
-    try:
-        retry_at = parsedate_to_datetime(value)
-        if retry_at.tzinfo is None:
-            retry_at = retry_at.replace(tzinfo=timezone.utc)
-        current = now or datetime.now(timezone.utc)
-        if current.tzinfo is None:
-            current = current.replace(tzinfo=timezone.utc)
-        return max(0, math.ceil((retry_at - current).total_seconds()))
-    except (TypeError, ValueError, OverflowError):
-        return 5
+        try:
+            retry_at = parsedate_to_datetime(value)
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=timezone.utc)
+            current = now or datetime.now(timezone.utc)
+            if current.tzinfo is None:
+                current = current.replace(tzinfo=timezone.utc)
+            delay = max(0, math.ceil((retry_at - current).total_seconds()))
+        except (TypeError, ValueError, OverflowError):
+            delay = 5
+    return min(delay, MAX_RETRY_AFTER_SEC)
 
 
 class BlueskyScraper(BaseScraper):
@@ -100,7 +106,7 @@ class BlueskyScraper(BaseScraper):
                 "posts_no_replies" if cfg.exclude_replies else "posts_with_replies"
             ),
         }
-        payload = await self._get_json(AUTHOR_FEED_XRPC, params)
+        payload = await self._get_json(AUTHOR_FEED_XRPC, params, api_base=self._api_base())
         entries = payload.get("feed")
         if not isinstance(entries, list):
             raise ValueError("Bluesky returned an invalid author feed")
@@ -125,7 +131,9 @@ class BlueskyScraper(BaseScraper):
         }
         if cfg.lang:
             params["lang"] = cfg.lang
-        payload = await self._get_json(SEARCH_POSTS_XRPC, params)
+        payload = await self._get_json(
+            SEARCH_POSTS_XRPC, params, api_base=self._search_api_base()
+        )
         posts = payload.get("posts")
         if not isinstance(posts, list):
             raise ValueError("Bluesky returned an invalid search result")
@@ -248,8 +256,10 @@ class BlueskyScraper(BaseScraper):
             logger.warning("Skipping invalid Bluesky post %s: %s", uri, exc)
             return None
 
-    async def _get_json(self, xrpc_path: str, params: dict[str, Any]) -> dict[str, Any]:
-        url = urljoin(self._api_base() + "/", xrpc_path)
+    async def _get_json(
+        self, xrpc_path: str, params: dict[str, Any], *, api_base: str
+    ) -> dict[str, Any]:
+        url = urljoin(api_base.rstrip("/") + "/", xrpc_path)
         headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
         response = await self.client.get(
             url, params=params, headers=headers, follow_redirects=True
@@ -268,7 +278,18 @@ class BlueskyScraper(BaseScraper):
         return payload
 
     def _api_base(self) -> str:
-        return (self.bluesky_config.api_base or "https://public.api.bsky.app").rstrip("/")
+        return (self.bluesky_config.api_base or DEFAULT_API_BASE).strip().rstrip("/")
+
+    def _search_api_base(self) -> str:
+        """Use api.bsky.app for search when the default public AppView is configured.
+
+        Unauthenticated ``searchPosts`` on ``public.api.bsky.app`` is rejected
+        with HTTP 403; ``api.bsky.app`` serves the same method without a session.
+        A custom ``api_base`` is used for both author feeds and searches.
+        """
+        if self._api_base() == DEFAULT_API_BASE:
+            return SEARCH_API_BASE
+        return self._api_base()
 
     def _item_profile(self, profile: ProfileRoute) -> ProfileRoute:
         return profile if profile is not None else self.bluesky_config.profile

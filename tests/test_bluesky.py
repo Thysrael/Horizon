@@ -19,7 +19,15 @@ from src.models import (
     SourceType,
 )
 from src.scrapers import BlueskyScraper as ExportedBlueskyScraper
-from src.scrapers.bluesky import AUTHOR_FEED_XRPC, SEARCH_POSTS_XRPC, BlueskyScraper, _retry_after_seconds
+from src.scrapers.bluesky import (
+    AUTHOR_FEED_XRPC,
+    DEFAULT_API_BASE,
+    MAX_RETRY_AFTER_SEC,
+    SEARCH_API_BASE,
+    SEARCH_POSTS_XRPC,
+    BlueskyScraper,
+    _retry_after_seconds,
+)
 from src.scrapers.collector import SourceCollector, sub_source_label
 
 
@@ -237,6 +245,7 @@ def test_keyword_search_uses_search_endpoint_and_records_query() -> None:
     assert item.profile == "tech-news"
     params = requests[0].url.params
     assert requests[0].url.path.endswith("/" + SEARCH_POSTS_XRPC)
+    assert str(requests[0].url).startswith(SEARCH_API_BASE)
     assert params["q"] == "open source"
     assert params["limit"] == "12"
     assert params["sort"] == "top"
@@ -428,6 +437,8 @@ def test_deduplicates_the_same_post_from_user_and_keyword_search() -> None:
         ("Sun, 31 Dec 2028 23:59:00 GMT", 0),
         ("try later", 5),
         (None, 5),
+        ("3600", 60),
+        ("Mon, 01 Jan 2030 00:00:00 GMT", 60),
     ],
 )
 def test_retry_after_seconds_parses_delta_and_http_date(header, expected, monkeypatch) -> None:
@@ -438,6 +449,7 @@ def test_retry_after_seconds_parses_delta_and_http_date(header, expected, monkey
 
     monkeypatch.setattr("src.scrapers.bluesky.datetime", Clock)
     assert _retry_after_seconds(header, now=Clock(2029, 1, 1, tzinfo=timezone.utc)) == expected
+    assert expected <= MAX_RETRY_AFTER_SEC
 
 
 def test_http_429_retries_after_retry_after_header(monkeypatch) -> None:
@@ -460,6 +472,90 @@ def test_http_429_retries_after_retry_after_header(monkeypatch) -> None:
     assert [item.title for item in result.items] == ["Recovered"]
     sleep.assert_awaited_once_with(3)
     assert len(requests) == 2
+
+
+def test_retry_after_wait_is_capped_at_sixty_seconds(monkeypatch) -> None:
+    sleep = AsyncMock()
+    monkeypatch.setattr("src.scrapers.bluesky.asyncio.sleep", sleep)
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if len(requests) == 1:
+            return httpx.Response(429, headers={"Retry-After": "3600"})
+        return httpx.Response(200, json=_feed(_post("ok", text="Recovered")))
+
+    async def run():
+        async with _client(handler) as client:
+            return await BlueskyScraper(_config(), client).fetch(SINCE)
+
+    result = asyncio.run(run())
+    assert result.status == "success"
+    sleep.assert_awaited_once_with(MAX_RETRY_AFTER_SEC)
+    assert sleep.await_args.args[0] == 60
+
+
+@pytest.mark.parametrize(
+    "api_base",
+    [None, "https://public.api.bsky.app", "https://public.api.bsky.app/"],
+)
+def test_default_api_base_sends_search_to_api_bsky_app(api_base) -> None:
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith(SEARCH_POSTS_XRPC):
+            return httpx.Response(200, json=_search(_post("s", text="Search hit")))
+        return httpx.Response(200, json=_feed(_post("u", text="User hit")))
+
+    kwargs = {}
+    if api_base is not None:
+        kwargs["api_base"] = api_base
+    config = _config(keywords=[_keyword_config()], **kwargs)
+
+    async def run():
+        async with _client(handler) as client:
+            return await BlueskyScraper(config, client).fetch(SINCE)
+
+    result = asyncio.run(run())
+    assert result.status == "success"
+    hosts = {request.url.host for request in requests}
+    author = [request for request in requests if request.url.path.endswith(AUTHOR_FEED_XRPC)]
+    search = [request for request in requests if request.url.path.endswith(SEARCH_POSTS_XRPC)]
+    assert [request.url.scheme + "://" + request.url.host for request in author] == [
+        DEFAULT_API_BASE
+    ]
+    assert [request.url.scheme + "://" + request.url.host for request in search] == [
+        SEARCH_API_BASE
+    ]
+    assert hosts == {"public.api.bsky.app", "api.bsky.app"}
+    assert {item.title for item in result.items} == {"User hit", "Search hit"}
+
+
+def test_custom_api_base_is_used_for_author_feed_and_search() -> None:
+    custom = "https://appview.example.test"
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith(SEARCH_POSTS_XRPC):
+            return httpx.Response(200, json=_search(_post("s", text="Search hit")))
+        return httpx.Response(200, json=_feed(_post("u", text="User hit")))
+
+    config = _config(api_base=custom, keywords=[_keyword_config()])
+
+    async def run():
+        async with _client(handler) as client:
+            return await BlueskyScraper(config, client).fetch(SINCE)
+
+    result = asyncio.run(run())
+    assert result.status == "success"
+    assert result.items
+    assert all(str(request.url).startswith(custom + "/") for request in requests)
+    assert {request.url.host for request in requests} == {"appview.example.test"}
+    paths = {request.url.path.lstrip("/") for request in requests}
+    assert AUTHOR_FEED_XRPC in paths
+    assert SEARCH_POSTS_XRPC in paths
 
 
 def test_partial_failure_isolates_one_handle_or_query() -> None:
