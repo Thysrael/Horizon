@@ -129,7 +129,7 @@ the other right-to-left tags `fa`, `he` and `ur`. Use the bare tag `ar`: a
 region tag such as `ar-SA` gets the right-to-left layout but English labels.
 
 Fixed interface text (headings, labels, dates, message titles) is built in for
-`en`, `zh`, `ru`, and `ar`. Other language tags still get AI-generated content in
+`en`, `zh`, `ru`, `ar`, and `fr`. Other language tags still get AI-generated content in
 that language, but the fixed interface text falls back to English.
 
 For eligible ChatGPT subscribers, [Sign in with ChatGPT](chatgpt.md) provides an
