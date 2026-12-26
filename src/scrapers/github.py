@@ -166,23 +166,31 @@ class GitHubScraper(BaseScraper):
         url = f"{self.base_url}/users/{source.username}/events/public"
         items = []
 
-        response = await self.client.get(url, headers=self._get_headers(), follow_redirects=True)
-        response.raise_for_status()
-        events = response.json()
-
-        for event in events:
-            created_at = datetime.fromisoformat(
-                event["created_at"].replace("Z", "+00:00")
+        seen_ids: set[str] = set()
+        # GitHub's events timeline exposes at most 300 events (100 per page).
+        # Keep the same API endpoint and only use Link to decide whether to continue.
+        for page in range(1, 4):
+            response = await self.client.get(
+                url, headers=self._get_headers(), follow_redirects=True,
+                params={"per_page": 100, "page": page},
             )
-            if created_at < since:
-                continue
-            if event["type"] not in {
-                "PushEvent", "CreateEvent", "ReleaseEvent", "PublicEvent", "WatchEvent"
-            }:
-                continue
-            item = self._parse_event(event, source)
-            if item:
-                items.append(item)
+            response.raise_for_status()
+            for event in response.json():
+                created_at = datetime.fromisoformat(
+                    event["created_at"].replace("Z", "+00:00")
+                )
+                if created_at < since:
+                    continue
+                if event["type"] not in {
+                    "PushEvent", "CreateEvent", "ReleaseEvent", "PublicEvent", "WatchEvent"
+                }:
+                    continue
+                item = self._parse_event(event, source)
+                if item and item.id not in seen_ids:
+                    seen_ids.add(item.id)
+                    items.append(item)
+            if "next" not in response.links:
+                break
 
         return items
 
