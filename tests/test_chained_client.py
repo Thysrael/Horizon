@@ -112,21 +112,6 @@ def test_success_on_first_provider():
     assert len(client2.calls) == 0
 
 
-def test_fallback_on_empty_response():
-    """When first provider returns empty/whitespace, fallback to second."""
-    cfg1 = _make_config(AIProvider.OPENAI)
-    cfg2 = _make_config(AIProvider.OLLAMA)
-    client1 = _DummyClient(result="   ")
-    client2 = _DummyClient(result="fallback ok")
-
-    chained = ChainedAIClient([cfg1, cfg2], clients=[client1, client2])
-    result = asyncio.run(chained.complete("sys", "usr"))
-
-    assert result == "fallback ok"
-    assert len(client1.calls) == 1
-    assert len(client2.calls) == 1
-
-
 def test_fallback_on_empty_chat_choices():
     primary = _make_config(AIProvider.OPENAI)
     backup = _make_config(AIProvider.OLLAMA)
@@ -142,40 +127,31 @@ def test_fallback_on_empty_chat_choices():
     assert fallback.calls == [("sys", "usr", None, None)]
 
 
-def test_fallback_on_rate_limit():
-    """When first provider hits 429, fallback to second."""
-    cfg1 = _make_config(AIProvider.OPENAI)
-    cfg2 = _make_config(AIProvider.OLLAMA)
-    client1 = _DummyClient(exc=Exception("429 rate limit exceeded"))
-    client2 = _DummyClient(result="fallback ok")
+@pytest.mark.parametrize(
+    "result, error, backup_provider",
+    [
+        pytest.param("   ", None, AIProvider.OLLAMA, id="blank"),
+        pytest.param(None, Exception("429 rate limit exceeded"), AIProvider.OLLAMA, id="rate-limit"),
+        pytest.param(None, Exception("403 quota exceeded"), AIProvider.GEMINI, id="quota"),
+    ],
+)
+def test_fallback_on_unavailable_provider(result, error, backup_provider):
+    primary = _DummyClient(result=result, exc=error)
+    backup = _DummyClient(result="fallback ok")
+    configs = [_make_config(AIProvider.OPENAI), _make_config(backup_provider)]
+    chained = ChainedAIClient(configs, clients=[primary, backup])
 
-    chained = ChainedAIClient([cfg1, cfg2], clients=[client1, client2])
-    result = asyncio.run(chained.complete("sys", "usr"))
-
-    assert result == "fallback ok"
-    assert len(client1.calls) == 1
-    assert len(client2.calls) == 1
+    assert asyncio.run(chained.complete("sys", "usr")) == "fallback ok"
+    assert primary.calls == backup.calls == [("sys", "usr", None, None)]
 
 
-@pytest.mark.parametrize("provider_error", ["openai", "anthropic", "httpx"])
-def test_fallback_on_transport_errors(provider_error):
+def _connection_errors():
     request = httpx.Request("POST", "https://example.com/v1/chat/completions")
-    error = {
-        "openai": OpenAIConnectionError(request=request),
-        "anthropic": AnthropicConnectionError(request=request),
-        "httpx": httpx.ConnectError("connection refused", request=request),
-    }[provider_error]
-    cfg1 = _make_config(AIProvider.OPENAI)
-    cfg2 = _make_config(AIProvider.OLLAMA)
-    client1 = _DummyClient(exc=error)
-    client2 = _DummyClient(result="fallback ok")
-
-    chained = ChainedAIClient([cfg1, cfg2], clients=[client1, client2])
-    result = asyncio.run(chained.complete("sys", "usr"))
-
-    assert result == "fallback ok"
-    assert len(client1.calls) == 1
-    assert len(client2.calls) == 1
+    return [
+        OpenAIConnectionError(request=request),
+        AnthropicConnectionError(request=request),
+        httpx.ConnectError("connection refused", request=request),
+    ]
 
 
 def _status_error(error_type, status, message):
@@ -186,6 +162,7 @@ def _status_error(error_type, status, message):
 @pytest.mark.parametrize(
     "error",
     [
+        *_connection_errors(),
         # DeepSeek's answer when the account has no balance left.
         _status_error(OpenAIStatusError, 402, "Insufficient Balance"),
         _status_error(OpenAIStatusError, 500, "Internal Server Error"),
@@ -193,9 +170,10 @@ def _status_error(error_type, status, message):
         _status_error(AnthropicStatusError, 529, "Overloaded"),
         GeminiServerError(500, {"error": {"code": 500, "status": "INTERNAL"}}),
     ],
-    ids=["openai-402", "openai-500", "openai-504", "anthropic-529", "gemini-500"],
+    ids=["openai-connect", "anthropic-connect", "httpx-connect",
+         "openai-402", "openai-500", "openai-504", "anthropic-529", "gemini-500"],
 )
-def test_fallback_on_billing_and_server_errors(error):
+def test_fallback_on_transport_billing_and_server_errors(error):
     configs = [_make_config(AIProvider.DEEPSEEK), _make_config(AIProvider.OPENAI)]
     primary = _DummyClient(exc=error)
     backup = _DummyClient(result="fallback ok")
@@ -203,7 +181,7 @@ def test_fallback_on_billing_and_server_errors(error):
     chained = ChainedAIClient(configs, clients=[primary, backup])
 
     assert asyncio.run(chained.complete("sys", "usr")) == "fallback ok"
-    assert backup.calls == [("sys", "usr", None, None)]
+    assert primary.calls == backup.calls == [("sys", "usr", None, None)]
 
 
 @pytest.mark.parametrize(
@@ -227,19 +205,6 @@ def test_no_fallback_on_request_errors(status, message):
     with pytest.raises(OpenAIStatusError):
         asyncio.run(chained.complete("sys", "usr"))
     assert backup.calls == []
-
-
-def test_fallback_on_quota_exceeded():
-    """When first provider quota exhausted, fallback to second."""
-    cfg1 = _make_config(AIProvider.OPENAI)
-    cfg2 = _make_config(AIProvider.GEMINI)
-    client1 = _DummyClient(exc=Exception("403 quota exceeded"))
-    client2 = _DummyClient(result="fallback ok")
-
-    chained = ChainedAIClient([cfg1, cfg2], clients=[client1, client2])
-    result = asyncio.run(chained.complete("sys", "usr"))
-
-    assert result == "fallback ok"
 
 
 def test_all_providers_fail():

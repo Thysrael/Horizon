@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
+import pytest
 
 from src.models import GDELTConfig
 from src.scrapers.gdelt import GDELTScraper
@@ -103,12 +104,12 @@ def test_parses_articles_into_content_items() -> None:
     assert first.profile == "gdelt-profile"
 
 
-def test_disabled_config_returns_empty() -> None:
-    client = _mock_client(_articles_payload())
-    config = GDELTConfig(enabled=False, query="ai")
-    scraper = GDELTScraper(config, client)
-
+@pytest.mark.parametrize("enabled, query", [(False, "ai"), (True, "   ")])
+def test_disabled_or_blank_query_skips_request(enabled, query):
+    client = AsyncMock()
+    scraper = GDELTScraper(GDELTConfig(enabled=enabled, query=query), client)
     assert asyncio.run(scraper.fetch(SINCE)).items == []
+    client.get.assert_not_awaited()
 
 
 def test_http_error_returns_empty() -> None:
@@ -123,14 +124,6 @@ def test_http_error_returns_empty() -> None:
 def test_missing_articles_key_returns_empty() -> None:
     client = _mock_client({"foo": "bar"})
     config = GDELTConfig(enabled=True, query="ai")
-    scraper = GDELTScraper(config, client)
-
-    assert asyncio.run(scraper.fetch(SINCE)).items == []
-
-
-def test_empty_query_returns_empty() -> None:
-    client = _mock_client(_articles_payload())
-    config = GDELTConfig(enabled=True, query="   ")
     scraper = GDELTScraper(config, client)
 
     assert asyncio.run(scraper.fetch(SINCE)).items == []

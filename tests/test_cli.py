@@ -12,23 +12,12 @@ def _parser(*builders) -> argparse.ArgumentParser:
     return parser
 
 
-def test_log_level_defaults_to_warning():
-    args = _parser(add_log_level_argument).parse_args([])
-
-    assert args.log_level == "WARNING"
-
-
-@pytest.mark.parametrize("flag", ["-l", "--log-level"])
-def test_log_level_accepts_short_and_long_flags(flag):
-    args = _parser(add_log_level_argument).parse_args([flag, "info"])
-
-    assert args.log_level == "INFO"
-
-
-def test_log_level_is_case_insensitive():
-    args = _parser(add_log_level_argument).parse_args(["--log-level", "dEbUg"])
-
-    assert args.log_level == "DEBUG"
+@pytest.mark.parametrize(
+    "args, expected",
+    [([], "WARNING"), (["-l", "info"], "INFO"), (["--log-level", "dEbUg"], "DEBUG")],
+)
+def test_log_level(args, expected):
+    assert _parser(add_log_level_argument).parse_args(args).log_level == expected
 
 
 def test_log_level_rejects_unknown_value():
@@ -36,23 +25,17 @@ def test_log_level_rejects_unknown_value():
         _parser(add_log_level_argument).parse_args(["--log-level", "NOPE"])
 
 
-def test_data_dir_arguments_default_to_data_and_none_config():
-    args = _parser(add_data_dir_arguments).parse_args([])
-
-    assert args.data_dir == "data"
-    assert args.config is None
-
-
 @pytest.mark.parametrize(
     ("flags", "expected_data_dir", "expected_config"),
     [
+        ([], "data", None),
         (["-d", "/tmp/custom"], "/tmp/custom", None),
         (["--data-dir", "/tmp/custom"], "/tmp/custom", None),
         (["-c", "/tmp/custom.json"], "data", "/tmp/custom.json"),
         (["--config", "/tmp/custom.json"], "data", "/tmp/custom.json"),
     ],
 )
-def test_data_dir_arguments_accept_short_and_long_flags(flags, expected_data_dir, expected_config):
+def test_data_dir_arguments(flags, expected_data_dir, expected_config):
     args = _parser(add_data_dir_arguments).parse_args(flags)
 
     assert args.data_dir == expected_data_dir

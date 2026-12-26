@@ -17,6 +17,31 @@ if str(ROOT) not in sys.path:
 
 
 @pytest.fixture
+def markdown_request():
+    """Capture the real POST and check that its timeout stays local to that request."""
+    def fetch(extractor, url, payload, expected_text, timeout):
+        requests = []
+
+        def handler(request):
+            requests.append(request)
+            return httpx.Response(200, json=payload)
+
+        async def run():
+            async with httpx.AsyncClient(timeout=30, transport=httpx.MockTransport(handler)) as client:
+                assert await extractor.extract(url, client) == expected_text
+                await client.get(url)
+
+        asyncio.run(run())
+        scrape, other = requests
+        assert scrape.method == "POST"
+        assert scrape.extensions["timeout"]["read"] == timeout
+        assert other.extensions["timeout"]["read"] == 30
+        return scrape
+
+    return fetch
+
+
+@pytest.fixture
 def rss_article():
     """Exercise a real RSS fetch with a single mocked extractor response."""
     from src.extractors import ExtractorRegistry

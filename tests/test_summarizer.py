@@ -100,19 +100,18 @@ def test_generate_webhook_item_renders_single_item_detail():
     assert "**Tags**: `#AI`, `#News`" in result
 
 
-def test_generate_webhook_item_includes_discussion_link_when_distinct():
-    summarizer = DailySummarizer()
+@pytest.mark.parametrize(
+    "language, url, label",
+    [
+        ("en", "https://news.ycombinator.com/item?id=1", "tester · Apr 25, 08:00 · [Discussion]"),
+        ("zh", "https://www.reddit.com/r/python/comments/abc123/test/", "[社区讨论]"),
+    ],
+)
+def test_generate_webhook_item_localizes_discussion_link(language, url, label):
     item = _make_item(1)
-    item.metadata["discussion_url"] = "https://news.ycombinator.com/item?id=1"
-
-    result = summarizer.generate_webhook_item(
-        item,
-        language="en",
-        index=1,
-        total=1,
-    )
-
-    assert "tester · Apr 25, 08:00 · [Discussion](https://news.ycombinator.com/item?id=1)" in result
+    item.metadata["discussion_url"] = url
+    result = DailySummarizer().generate_webhook_item(item, language=language, index=1, total=1)
+    assert f"{label}({url})" in result
 
 
 def test_generate_webhook_item_omits_discussion_link_when_same_as_item_url():
@@ -128,21 +127,6 @@ def test_generate_webhook_item_omits_discussion_link_when_same_as_item_url():
     )
 
     assert "[Discussion](https://example.com/items/1)" not in result
-
-
-def test_generate_webhook_item_uses_localized_discussion_label():
-    summarizer = DailySummarizer()
-    item = _make_item(1)
-    item.metadata["discussion_url"] = "https://www.reddit.com/r/python/comments/abc123/test/"
-
-    result = summarizer.generate_webhook_item(
-        item,
-        language="zh",
-        index=1,
-        total=1,
-    )
-
-    assert "[社区讨论](https://www.reddit.com/r/python/comments/abc123/test/)" in result
 
 
 def test_generate_summary_zh_uses_localized_selection_header_and_numeric_date():

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import httpx
+import pytest
 
 from src.models import GoogleNewsConfig
 from src.scrapers.google_news import GoogleNewsScraper
@@ -122,20 +123,12 @@ def test_parses_feed_into_content_items() -> None:
     assert first.profile == "google-news-profile"
 
 
-def test_disabled_config_returns_empty() -> None:
-    client = _mock_client(_feed(_item("Foo", "https://example.com/a")))
-    config = GoogleNewsConfig(enabled=False, query="ai")
-    scraper = GoogleNewsScraper(config, client)
-
+@pytest.mark.parametrize("enabled, query", [(False, "ai"), (True, "   ")])
+def test_disabled_or_blank_query_skips_request(enabled, query):
+    client = AsyncMock()
+    scraper = GoogleNewsScraper(GoogleNewsConfig(enabled=enabled, query=query), client)
     assert asyncio.run(scraper.fetch(_now())).items == []
-
-
-def test_empty_query_returns_empty() -> None:
-    client = _mock_client(_feed(_item("Foo", "https://example.com/a")))
-    config = GoogleNewsConfig(enabled=True, query="   ")
-    scraper = GoogleNewsScraper(config, client)
-
-    assert asyncio.run(scraper.fetch(_now())).items == []
+    client.get.assert_not_awaited()
 
 
 def test_http_error_returns_empty() -> None:

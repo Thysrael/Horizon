@@ -36,15 +36,17 @@ def test_config_rejects_boolean_window_before_integer_coercion():
         CollectionConfig.model_validate({"time_window_hours": True})
 
 
-@pytest.mark.parametrize("hours", ["0", "-1"])
-def test_cli_rejects_nonpositive_hours_at_the_boundary(hours, monkeypatch, capsys):
-    monkeypatch.setattr("sys.argv", ["horizon", "--hours", hours])
+@pytest.mark.parametrize(
+    "configured, args", [(24, ["--hours", "0"]), (24, ["--hours", "-1"]), (0, [])]
+)
+def test_cli_rejects_nonpositive_hours_at_the_boundary(configured, args, monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["horizon", *args])
     monkeypatch.setattr(cli, "print_banner", lambda: None)
     monkeypatch.setattr(cli, "configure_logging", lambda *args, **kwargs: None)
     config = SimpleNamespace(
         display=SimpleNamespace(icon_style="ascii"),
         ai=SimpleNamespace(provider="none"),
-        collection=SimpleNamespace(time_window_hours=24),
+        collection=SimpleNamespace(time_window_hours=configured),
     )
     monkeypatch.setattr(
         cli,
@@ -58,28 +60,6 @@ def test_cli_rejects_nonpositive_hours_at_the_boundary(hours, monkeypatch, capsy
     assert exc.value.code == 2
     assert started == []
     assert "hours must be greater than 0" in capsys.readouterr().err
-
-
-def test_cli_rejects_a_nonpositive_configured_window(monkeypatch, capsys):
-    monkeypatch.setattr("sys.argv", ["horizon"])
-    monkeypatch.setattr(cli, "print_banner", lambda: None)
-    monkeypatch.setattr(cli, "configure_logging", lambda *args, **kwargs: None)
-    config = SimpleNamespace(
-        display=SimpleNamespace(icon_style="ascii"),
-        ai=SimpleNamespace(provider="none"),
-        collection=SimpleNamespace(time_window_hours=0),
-    )
-    monkeypatch.setattr(
-        cli,
-        "StorageManager",
-        lambda *args, **kwargs: SimpleNamespace(load_config=lambda: config, config_path=Path("x")),
-    )
-    started = []
-    monkeypatch.setattr(cli, "HorizonOrchestrator", lambda *args, **kwargs: started.append(True))
-    with pytest.raises(SystemExit) as exc:
-        cli.main()
-    assert exc.value.code == 2
-    assert started == []
 
 
 @pytest.mark.parametrize("hours", [0, -1])

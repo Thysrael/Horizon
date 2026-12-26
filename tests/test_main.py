@@ -1,10 +1,14 @@
+import shlex
 import tomllib
 from pathlib import Path
-from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
+from rich.console import Console
 
 from src import main as main_module
+from src.services import webhook_cli
+from src.storage.manager import ConfigError
 
 
 def test_version_matches_project_without_config_or_banner(monkeypatch, capsys, tmp_path):
@@ -22,162 +26,81 @@ def test_version_matches_project_without_config_or_banner(monkeypatch, capsys, t
     assert output.err == ""
 
 
-def test_missing_custom_config_reports_requested_path(monkeypatch, tmp_path):
-    config_path = tmp_path / "custom" / "horizon.json"
+@pytest.fixture(params=[main_module, webhook_cli], ids=["main", "webhook"])
+def cli(request, monkeypatch):
+    module = request.param
+    monkeypatch.setattr(module, "StorageManager", Mock())
+    monkeypatch.setattr(module, "configure_logging", Mock())
+    monkeypatch.setattr(module, "load_dotenv", lambda: None)
+    monkeypatch.setattr(module, "console", Console(width=120, force_terminal=False))
+    return module
 
-    class MissingConfigStorage:
-        def __init__(self, data_dir, config_path):
-            self.config_path = Path(config_path)
 
-        def load_config(self):
-            raise FileNotFoundError
-
-    output = []
-    monkeypatch.setattr(main_module, "StorageManager", MissingConfigStorage)
-    monkeypatch.setattr(main_module, "configure_logging", lambda console, level=None: None)
-    monkeypatch.setattr(
-        main_module,
-        "console",
-        SimpleNamespace(
-            print=lambda *args, **kwargs: output.append(" ".join(map(str, args)))
+@pytest.mark.parametrize(
+    "args, data_dir, config_path, level",
+    [
+        ([], "data", None, "WARNING"),
+        (
+            ["--data-dir", "state", "--config", "custom.json", "--log-level", "debug"],
+            "state",
+            "custom.json",
+            "DEBUG",
         ),
-    )
-    monkeypatch.setattr("sys.argv", ["horizon", "--config", str(config_path)])
-
-    with pytest.raises(SystemExit) as exc_info:
-        main_module.main()
-
-    rendered = "\n".join(output)
-    assert exc_info.value.code == 1
-    assert str(config_path) in rendered
-    assert "horizon-wizard" not in rendered
-
-
-def test_data_dir_and_config_flags_are_forwarded_to_storage_manager(monkeypatch, tmp_path):
-    data_dir = tmp_path / "state"
-    config_path = tmp_path / "custom" / "horizon.json"
-    storage_calls = []
-
-    class RecordingStorage:
-        def __init__(self, data_dir, config_path):
-            storage_calls.append({"data_dir": data_dir, "config_path": config_path})
-
-        def load_config(self):
-            raise FileNotFoundError
-
-    monkeypatch.setattr(main_module, "StorageManager", RecordingStorage)
-    monkeypatch.setattr(main_module, "configure_logging", lambda console, level=None: None)
-    monkeypatch.setattr(main_module.console, "print", lambda *args, **kwargs: None)
-    monkeypatch.setattr(
-        "sys.argv",
-        ["horizon", "--data-dir", str(data_dir), "--config", str(config_path)],
-    )
+    ],
+)
+def test_cli_forwards_options(monkeypatch, cli, args, data_dir, config_path, level):
+    cli.StorageManager.return_value.load_config.side_effect = ConfigError("invalid config")
+    monkeypatch.setattr("sys.argv", ["horizon", *args])
 
     with pytest.raises(SystemExit):
-        main_module.main()
+        cli.main()
 
-    assert storage_calls == [{"data_dir": str(data_dir), "config_path": str(config_path)}]
+    cli.StorageManager.assert_called_once_with(data_dir=data_dir, config_path=config_path)
+    cli.configure_logging.assert_called_once_with(cli.console, level=level)
 
 
-def test_data_dir_and_config_default_to_data_directory(monkeypatch):
-    storage_calls = []
-
-    class RecordingStorage:
-        def __init__(self, data_dir, config_path):
-            storage_calls.append({"data_dir": data_dir, "config_path": config_path})
-
-        def load_config(self):
-            raise FileNotFoundError
-
-    monkeypatch.setattr(main_module, "StorageManager", RecordingStorage)
-    monkeypatch.setattr(main_module, "configure_logging", lambda console, level=None: None)
-    monkeypatch.setattr(main_module.console, "print", lambda *args, **kwargs: None)
+def test_config_error_preserves_literal_markup(monkeypatch, capsys, cli):
+    cli.StorageManager.return_value.load_config.side_effect = ConfigError("invalid [/bold red] config")
     monkeypatch.setattr("sys.argv", ["horizon"])
-
-    with pytest.raises(SystemExit):
-        main_module.main()
-
-    assert storage_calls == [{"data_dir": "data", "config_path": None}]
-
-
-def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch, tmp_path):
-    logging_calls = []
-
-    class RecordingStorage:
-        def __init__(self, data_dir, config_path):
-            pass
-
-        def load_config(self):
-            raise FileNotFoundError
-
-    monkeypatch.setattr(main_module, "StorageManager", RecordingStorage)
-    monkeypatch.setattr(
-        main_module,
-        "configure_logging",
-        lambda console, level=None: logging_calls.append(level),
-    )
-    monkeypatch.setattr(main_module.console, "print", lambda *args, **kwargs: None)
-    monkeypatch.setattr("sys.argv", ["horizon", "--log-level", "debug"])
-
-    with pytest.raises(SystemExit):
-        main_module.main()
-
-    assert logging_calls == ["DEBUG"]
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == 1
+    assert "Error loading configuration: invalid [/bold red] config" in capsys.readouterr().out
 
 
-def test_collection_window_error_escapes_rich_markup(monkeypatch):
-    import io
-    from rich.console import Console
-    from src.models import Config
-
-    buf = io.StringIO()
-    config = Config.model_validate({
-        "ai": {"provider": "ollama", "model": "test", "api_key_env": ""},
-        "sources": {},
-    })
-
-    class FixedStorage:
-        def __init__(self, data_dir, config_path):
-            pass
-
-        def load_config(self):
-            return config
-
-    def bad_window(*args):
-        raise ValueError("bad [/bold red] value")
-
-    monkeypatch.setattr(main_module, "StorageManager", FixedStorage)
-    monkeypatch.setattr(main_module, "configure_logging", lambda console, level=None: None)
-    monkeypatch.setattr(main_module, "collection_hours", bad_window)
-    monkeypatch.setattr(main_module, "console", Console(file=buf, force_terminal=False))
+def test_fatal_error_preserves_literal_markup(monkeypatch, capsys):
+    monkeypatch.setattr(main_module, "configure_logging", Mock())
+    monkeypatch.setattr(main_module, "console", Console(width=120, force_terminal=False))
+    monkeypatch.setattr(main_module, "load_dotenv", Mock(side_effect=RuntimeError("bad [name]")))
     monkeypatch.setattr("sys.argv", ["horizon"])
-
-    with pytest.raises(SystemExit) as exc_info:
+    with pytest.raises(SystemExit) as exc:
         main_module.main()
+    assert exc.value.code == 1
+    assert "Fatal error: bad [name]" in capsys.readouterr().out
 
-    assert exc_info.value.code == 2
-    assert "bad [/bold red] value" in buf.getvalue()
 
-
-def test_missing_config_path_with_brackets_is_shown_verbatim(monkeypatch, tmp_path):
-    import io
-
-    from rich.console import Console
-
-    # Rich treats "[name]" as markup and drops it unless the path is escaped.
+@pytest.mark.parametrize("has_example", [False, True])
+def test_missing_custom_config_shows_literal_path_without_wizard(monkeypatch, tmp_path, capsys, has_example):
     config_path = tmp_path / "[name]" / "horizon.json"
-    buf = io.StringIO()
-    monkeypatch.setattr(
-        main_module,
-        "console",
-        Console(file=buf, width=500, force_terminal=False, highlight=False),
-    )
-    monkeypatch.setattr(main_module, "configure_logging", lambda console, level=None: None)
     monkeypatch.chdir(tmp_path)
+    example = Path("data/config.example.json")
+    if has_example:
+        example.parent.mkdir()
+        example.touch()
+    monkeypatch.setattr(main_module, "console", Console(width=500, force_terminal=False))
+    monkeypatch.setattr(main_module, "configure_logging", Mock())
+    monkeypatch.setattr(main_module, "load_dotenv", lambda: None)
     monkeypatch.setattr("sys.argv", ["horizon", "--config", str(config_path)])
 
-    with pytest.raises(SystemExit) as exc_info:
+    with pytest.raises(SystemExit) as exc:
         main_module.main()
 
-    assert exc_info.value.code == 1
-    assert str(config_path) in buf.getvalue()
+    assert exc.value.code == 1
+    rendered = capsys.readouterr().out
+    assert f"Expected config: {config_path}" in rendered
+    assert "horizon-wizard" not in rendered
+    if has_example:
+        assert f"mkdir -p {shlex.quote(str(config_path.parent))}" in rendered
+        assert f"cp {shlex.quote(str(example))} {shlex.quote(str(config_path))}" in rendered
+    else:
+        assert "config.example.json" not in rendered
