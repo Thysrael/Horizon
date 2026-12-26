@@ -58,7 +58,7 @@ async def expand_twitter_discussions(
                     continue
             except Exception as exc:
                 if log:
-                    log(f"   [yellow]{icons['warning']} Reply fetch failed for {item.id}: {escape(str(exc))}[/yellow]")
+                    log(f"   [yellow]{icons['warning']} Reply fetch failed for {escape(item.id)}: {escape(str(exc))}[/yellow]")
                 continue
 
             expanded.append(item)

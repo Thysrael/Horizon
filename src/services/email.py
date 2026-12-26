@@ -122,7 +122,8 @@ class EmailManager:
                 f"Environment variable {self.config.password_env} not set. Email features may fail."
             )
             self.console.print(
-                f"[yellow]Warning: Environment variable {self.config.password_env} not set. Email features may fail.[/yellow]"
+                f"Warning: Environment variable {self.config.password_env} not set. Email features may fail.",
+                style="yellow", markup=False,
             )
 
     def check_subscriptions(self, storage_manager):

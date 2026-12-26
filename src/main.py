@@ -100,7 +100,7 @@ def main():
             sys.exit(1)
         except (ConfigError, OSError, UnicodeError) as e:
             console.print(
-                f"[bold red]{icons['error']} Error loading configuration: {escape(str(e))}[/bold red]"
+                f"{icons['error']} Error loading configuration: {e}", style="bold red", markup=False
             )
             sys.exit(1)
 
@@ -113,7 +113,7 @@ def main():
         try:
             window = collection_hours(config.collection.time_window_hours, args.hours)
         except ValueError as exc:
-            console.print(f"[bold red]{icons['error']} {escape(str(exc))}[/bold red]")
+            console.print(f"{icons['error']} {exc}", style="bold red", markup=False)
             sys.exit(2)
 
         orchestrator = HorizonOrchestrator(config, storage, console=console)
@@ -123,7 +123,7 @@ def main():
         console.print(f"\n[yellow]{icons['warning']} Interrupted by user[/yellow]")
         sys.exit(0)
     except Exception as e:
-        console.print(f"\n[bold red]{icons['error']} Fatal error: {escape(str(e))}[/bold red]")
+        console.print(f"\n{icons['error']} Fatal error: {e}", style="bold red", markup=False)
         console.print_exception()
         sys.exit(1)
 

@@ -1,7 +1,6 @@
 """Interactive setup wizard for Horizon configuration."""
 
 import argparse
-import json
 import os
 import sys
 from pathlib import Path
@@ -9,10 +8,10 @@ from typing import Dict, List, Optional
 
 from dotenv import load_dotenv
 from rich.console import Console
-from rich.markup import escape
-from rich.prompt import Prompt, Confirm
-from rich.table import Table
 from rich.panel import Panel
+from rich.prompt import Confirm, Prompt
+from rich.table import Table
+from rich.text import Text
 
 from ..cli.arguments import add_data_dir_arguments, add_log_level_argument
 from ..cli.logging import configure_logging
@@ -122,10 +121,10 @@ def configure_ai() -> Optional[AIConfig]:
     # Check if the key is actually set
     if api_key_env and not os.getenv(api_key_env):
         console.print(
-            f"[yellow]⚠  {api_key_env} is not set in environment or .env file.[/yellow]"
+            f"⚠  {api_key_env} is not set in environment or .env file.", style="yellow", markup=False
         )
         console.print("   AI features (smart recommendations) will be skipped.")
-        console.print(f"   Add it to your .env file later: {api_key_env}=your_key_here\n")
+        console.print(f"   Add it to your .env file later: {api_key_env}=your_key_here\n", markup=False)
 
     languages = Prompt.ask(
         "Output languages (comma-separated)",
@@ -209,9 +208,9 @@ def select_sources(
         origin_style = "green" if src.get("origin") == "preset" else "cyan"
         table.add_row(
             str(i + 1),
-            escape(src.get("type") or "?"),
-            escape(src.get("description") or ""),
-            f"[{origin_style}]{escape(src.get('origin', '?'))}[/{origin_style}]",
+            Text(src.get("type") or "?"),
+            Text(src.get("description") or ""),
+            Text(src.get("origin") or "?", style=origin_style),
             "✓",
         )
 
@@ -482,7 +481,7 @@ def main():
                 console.print("[yellow]AI returned no additional recommendations.[/yellow]")
     else:
         console.print(
-            f"\n[dim]Skipping AI recommendations ({ai_config.api_key_env} not set)[/dim]"
+            f"\nSkipping AI recommendations ({ai_config.api_key_env} not set)", style="dim", markup=False
         )
 
     # Step 5: Interactive source selection
@@ -514,11 +513,13 @@ def main():
 
     # Summary
     console.print(Panel(
-        f"[green]✓ Configuration saved to {path}[/green]\n\n"
-        f"  AI:      {ai_config.provider.value} / {ai_config.model}\n"
-        f"  Sources: {_count_sources(config)} total\n"
-        f"  Profile: {config.processing.default_profile}\n\n"
-        f"Run [bold cyan]horizon[/bold cyan] to start aggregating!",
+        Text.assemble(
+            (f"✓ Configuration saved to {path}\n\n", "green"),
+            f"  AI:      {ai_config.provider.value} / {ai_config.model}\n",
+            f"  Sources: {_count_sources(config)} total\n",
+            f"  Profile: {config.processing.default_profile}\n\n",
+            "Run ", ("horizon", "bold cyan"), " to start aggregating!",
+        ),
         title="Setup Complete",
         border_style="green",
     ))

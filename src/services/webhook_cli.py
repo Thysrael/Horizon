@@ -8,8 +8,8 @@ from datetime import datetime, timezone
 
 from dotenv import load_dotenv
 from rich.console import Console
-from rich.markup import escape
 from rich.panel import Panel
+from rich.text import Text
 
 from ..ai.summarizer import DailySummarizer
 from ..cli.arguments import add_data_dir_arguments, add_log_level_argument
@@ -104,17 +104,21 @@ def _sample_processing(
     )
 
 
+def _preview_field(label: str, value: object) -> None:
+    console.print(Text.assemble((f"  {label}: ", "cyan"), str(value)))
+
+
 def _preview_message(
     notifier: WebhookNotifier, title: str, body: str, variables: dict, border_style: str
 ) -> None:
     """Render one dry-run preview using the same logic as the real sender."""
     display_body = body if len(body) <= 3000 else body[:3000] + "\n... (truncated)"
-    console.print(Panel(display_body, title=title, border_style=border_style))
+    console.print(Panel(Text(display_body), title=Text(title), border_style=border_style))
     preview = notifier.build_preview(variables)
     console.print("\n[bold]── Variable Rendering Preview ──[/bold]")
-    console.print(f"  [cyan]URL:[/cyan] {preview['url']}")
+    _preview_field("URL", preview["url"])
     if upload := preview.get("wecom_attachment_upload"):
-        console.print(f"  [cyan]Attachment:[/cyan] {upload['filename']} → {upload['url']}")
+        _preview_field("Attachment", f"{upload['filename']} → {upload['url']}")
     if preview["body"] is not None:
         rendered_body = preview["body"]
         if len(rendered_body) > 3000:
@@ -124,11 +128,9 @@ def _preview_message(
             if preview["headers"]["Content-Type"] == "application/json"
             else "Request Body"
         )
-        console.print(Panel(rendered_body, title=panel_title, border_style="green"))
+        console.print(Panel(Text(rendered_body), title=panel_title, border_style="green"))
     if preview["headers"]:
-        console.print(
-            f"  [cyan]Headers:[/cyan] {json.dumps(preview['headers'], ensure_ascii=False)}"
-        )
+        _preview_field("Headers", json.dumps(preview["headers"], ensure_ascii=False))
 
 
 async def _run_test(
@@ -157,12 +159,12 @@ async def _run_test(
     )
 
     if dry_run:
-        console.print(f"\n[bold yellow]── Dry Run (lang={lang}) ──[/bold yellow]")
-        console.print(f"  [cyan]Webhook enabled:[/cyan] {effective_config.enabled}")
-        console.print(f"  [cyan]URL env var:[/cyan] {effective_config.url_env}")
-        console.print(f"  [cyan]Delivery mode:[/cyan] {effective_config.delivery}")
-        console.print(f"  [cyan]Platform:[/cyan] {effective_config.platform}")
-        console.print(f"  [cyan]Layout:[/cyan] {effective_config.layout}")
+        console.print(f"\n── Dry Run (lang={lang}) ──", style="bold yellow", markup=False)
+        _preview_field("Webhook enabled", effective_config.enabled)
+        _preview_field("URL env var", effective_config.url_env)
+        _preview_field("Delivery mode", effective_config.delivery)
+        _preview_field("Platform", effective_config.platform)
+        _preview_field("Layout", effective_config.layout)
 
         messages = notifier.build_daily_summary_messages(
             summary=summary,
@@ -174,9 +176,9 @@ async def _run_test(
         )
         if not messages:
             console.print(
-                f"  [yellow]Language '{lang}' is filtered out by "
+                f"  Language '{lang}' is filtered out by "
                 f"webhook.languages={effective_config.languages}. "
-                f"Notification would be skipped.[/yellow]"
+                "Notification would be skipped.", style="yellow", markup=False,
             )
             return
 
@@ -186,7 +188,7 @@ async def _run_test(
                 if message["message_kind"] == "summary"
                 else f"Message {index}"
             )
-            console.print(f"\n[bold]── {label}: {message['message_kind']} ──[/bold]")
+            console.print(f"\n── {label}: {message['message_kind']} ──", style="bold", markup=False)
             _preview_message(
                 notifier=notifier,
                 title=message["message_title"],
@@ -198,7 +200,7 @@ async def _run_test(
         console.print("\n[green]Dry run complete. No notification was sent.[/green]")
         return
 
-    console.print(f"\n[bold]── Sending Test Notification (lang={lang}) ──[/bold]")
+    console.print(f"\n── Sending Test Notification (lang={lang}) ──", style="bold", markup=False)
     results = await notifier.send_daily_summary(
         summary=summary,
         important_items=items,
@@ -251,7 +253,7 @@ def main() -> None:
             )
             sys.exit(1)
         except ConfigError as e:
-            console.print(f"[bold red]Error loading configuration: {escape(str(e))}[/bold red]")
+            console.print(f"Error loading configuration: {e}", style="bold red", markup=False)
             sys.exit(1)
 
         if not config.webhook or not config.webhook.enabled:
@@ -276,7 +278,7 @@ def main() -> None:
         console.print("\n[yellow]Interrupted by user[/yellow]")
         sys.exit(0)
     except Exception as e:
-        console.print(f"\n[bold red]Error: {escape(str(e))}[/bold red]")
+        console.print(f"\nError: {e}", style="bold red", markup=False)
         console.print_exception()
         sys.exit(1)
 

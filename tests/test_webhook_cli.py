@@ -108,6 +108,22 @@ def test_run_options(monkeypatch, storage, args, lang, dry_run, delivery):
     run.assert_awaited_once_with(webhook, lang, dry_run, delivery, "emoji")
 
 
+def test_preview_preserves_literal_markup(monkeypatch):
+    console = Console(record=True, width=160)
+    monkeypatch.setattr(webhook_cli, "console", console)
+    notifier = Mock()
+    notifier.build_preview.return_value = {
+        "url": "https://example.com/[hook]",
+        "headers": {"Content-Type": "application/json", "X-Test": "[/header]"},
+        "body": '{"text":"[/payload]"}',
+        "wecom_attachment_upload": {"filename": "[file].md", "url": "https://example.com/upload"},
+    }
+    webhook_cli._preview_message(notifier, "[/title]", "[link](url) [/app]", {}, "blue")
+    output = console.export_text()
+    for literal in ("[/title]", "[link](url) [/app]", "[hook]", "[file].md", "[/payload]", "[/header]"):
+        assert literal in output
+
+
 def test_brackets_in_an_unexpected_error_are_printed_as_text(monkeypatch, storage):
     console = Console(record=True, width=200)
     storage.load_config.return_value = _fake_config(WebhookConfig(enabled=True))

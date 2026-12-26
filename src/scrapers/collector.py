@@ -9,7 +9,6 @@ from typing import Literal
 
 import httpx
 from rich.console import Console
-from rich.markup import escape
 
 from ..extractors import ExtractorRegistry
 from ..models import SOURCE_REGISTRY, Config, ContentItem, SourceType
@@ -178,22 +177,22 @@ class SourceCollector:
 
     async def fetch_source(self, name: str, scraper: BaseScraper, since: datetime) -> SourceFetchOutcome:
         """Keep other sources running if this scraper fails."""
-        self.console.print(f"{self.icons['fetch']} Fetching from {name}...")
+        self.console.print(f"{self.icons['fetch']} Fetching from {name}...", markup=False)
         try:
             result = await scraper.fetch(since)
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
-            self.console.print(f"[red]   Failed to fetch {name}: {escape(error)}[/red]")
+            self.console.print(f"   Failed to fetch {name}: {error}", style="red", markup=False)
             return SourceFetchOutcome(name, "failure", error=error)
 
-        self.console.print(f"   Found {len(result.items)} items from {name}")
+        self.console.print(f"   Found {len(result.items)} items from {name}", markup=False)
         for source, error in result.failures.items():
-            self.console.print(f"[yellow]   {name}/{escape(source)}: {escape(error)}[/yellow]")
+            self.console.print(f"   {name}/{source}: {error}", style="yellow", markup=False)
 
         counts = Counter(sub_source_label(item) for item in result.items)
         if len(counts) > 1:
             for sub, count in sorted(counts.items()):
-                self.console.print(f"      {self.icons['detail']} {escape(sub)}: {count}")
+                self.console.print(f"      {self.icons['detail']} {sub}: {count}", markup=False)
 
         return SourceFetchOutcome(
             source_name=name,

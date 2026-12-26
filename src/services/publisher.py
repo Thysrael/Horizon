@@ -77,12 +77,12 @@ class DigestPublisher:
             localized = localized_items(items, lang)
             summary = await self.summarizer.generate_summary(localized, date, total_fetched, language=lang)
             path = self.storage.save_daily_summary(date, summary, language=lang)
-            self.console.print(f"{self.icons['save']} Saved {lang.upper()} summary to: {path}\n")
+            self.console.print(f"{self.icons['save']} Saved {lang.upper()} summary to: {path}\n", markup=False)
             digest = PublishedDigest(lang, pages_saved=self._publish_pages(summary, date, lang))
             published.append(digest)
 
             if self.email:
-                self.console.print(f"{self.icons['email']} Sending {lang.upper()} email summary...")
+                self.console.print(f"{self.icons['email']} Sending {lang.upper()} email summary...", markup=False)
                 subject = f"Horizon Summary ({lang.upper()}) - {date}"
                 subscribers = self.storage.load_subscribers()
                 sent = self.email.send_daily_summary(summary, subject, subscribers, language=lang)
@@ -108,10 +108,11 @@ class DigestPublisher:
             path = save_pages_post(summary, date, lang)
         except (OSError, ValueError) as exc:
             self.console.print(
-                f"[yellow]{self.icons['warning']} Failed to copy {lang.upper()} summary to docs/: {exc}[/yellow]\n"
+                f"{self.icons['warning']} Failed to copy {lang.upper()} summary to docs/: {exc}\n",
+                style="yellow", markup=False,
             )
             return False
-        self.console.print(f"{self.icons['document']} Copied {lang.upper()} summary to GitHub Pages: {path}\n")
+        self.console.print(f"{self.icons['document']} Copied {lang.upper()} summary to GitHub Pages: {path}\n", markup=False)
         return True
 
     async def notify_failure(self, error: Exception) -> None:

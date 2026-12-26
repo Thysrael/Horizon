@@ -5,7 +5,6 @@ import logging
 import os
 import re
 from rich.console import Console
-from rich.markup import escape
 from dataclasses import asdict, dataclass
 from enum import Enum
 from urllib.parse import urlsplit, urlunsplit
@@ -289,8 +288,8 @@ class WebhookNotifier:
                 self.config.url_env,
             )
             self.console.print(
-                f"[yellow]Webhook enabled but env var '{self.config.url_env}' is not set "
-                f"in your environment. Skipping notification.[/yellow]"
+                f"Webhook enabled but env var '{self.config.url_env}' is not set "
+                "in your environment. Skipping notification.", style="yellow", markup=False,
             )
             return
 
@@ -486,8 +485,8 @@ class WebhookNotifier:
                 self.config.url_env,
             )
             self.console.print(
-                f"[yellow]Webhook enabled but URL is empty — "
-                f"env var '{self.config.url_env}' is not set. Skipping notification.[/yellow]"
+                "Webhook enabled but URL is empty — "
+                f"env var '{self.config.url_env}' is not set. Skipping notification.", style="yellow", markup=False,
             )
             return WebhookDeliveryResult(
                 WebhookDeliveryStatus.SKIPPED,
@@ -524,7 +523,7 @@ class WebhookNotifier:
                     if not media_id:
                         detail = self._check_body_error_code(upload.text) or "WeCom upload returned no media_id."
                         detail = detail[:_MAX_RESPONSE_DETAIL_CHARS]
-                        self.console.print(f"[yellow]{escape(detail)}[/yellow]")
+                        self.console.print(detail, style="yellow", markup=False)
                         return WebhookDeliveryResult(
                             WebhookDeliveryStatus.PLATFORM_FAILURE, status_code=upload.status_code, detail=detail,
                         )
@@ -546,7 +545,7 @@ class WebhookNotifier:
 
         except (httpx.InvalidURL, UnsafeURLError) as e:
             self.console.print(
-                f"[red]Webhook URL is invalid: {escape(str(e))}[/red]"
+                f"Webhook URL is invalid: {e}", style="red", markup=False
             )
             logger.error("Webhook URL invalid: %s, env var: %s", e, self.config.url_env)
             return WebhookDeliveryResult(
@@ -556,7 +555,7 @@ class WebhookNotifier:
             )
         except httpx.ConnectError as e:
             self.console.print(
-                f"[red]Webhook connection failed: {escape(str(e))}[/red]"
+                f"Webhook connection failed: {e}", style="red", markup=False
             )
             logger.error("Webhook connection failed: URL=%s, error=%s", safe_url, e)
             return WebhookDeliveryResult(
@@ -566,7 +565,7 @@ class WebhookNotifier:
             )
         except httpx.TimeoutException as e:
             self.console.print(
-                f"[red]Webhook request timed out: {escape(str(e))}[/red]"
+                f"Webhook request timed out: {e}", style="red", markup=False
             )
             logger.error("Webhook timeout: URL=%s, error=%s", safe_url, e)
             return WebhookDeliveryResult(
@@ -576,7 +575,7 @@ class WebhookNotifier:
             )
         except Exception as e:
             self.console.print(
-                f"[red]Webhook call failed unexpectedly: {type(e).__name__}: {escape(str(e))}[/red]"
+                f"Webhook call failed unexpectedly: {type(e).__name__}: {e}", style="red", markup=False
             )
             logger.error("Webhook unexpected error: URL=%s, type=%s, error=%s", safe_url, type(e).__name__, e)
             return WebhookDeliveryResult(
@@ -653,7 +652,7 @@ class WebhookNotifier:
                     safe_url, status, error_hint,
                 )
                 self.console.print(
-                    f"[yellow]Webhook response failed (status={status}): {escape(error_hint)}[/yellow]"
+                    f"Webhook response failed (status={status}): {error_hint}", style="yellow", markup=False
                 )
                 return WebhookDeliveryResult(
                     WebhookDeliveryStatus.PLATFORM_FAILURE,
@@ -698,7 +697,7 @@ class WebhookNotifier:
             )
         else:
             self.console.print(
-                f"[red]Webhook unexpected status={status}: {escape(body)}[/red]"
+                f"Webhook unexpected status={status}: {body}", style="red", markup=False
             )
             logger.error("Webhook unexpected status: URL=%s, status=%d", safe_url, status)
 
@@ -738,12 +737,12 @@ class WebhookNotifier:
         if not messages:
             self.console.print(
                 f"{self.icons['webhook_skip']} Skipping {lang.upper()} webhook notification "
-                f"(filtered by webhook.languages)"
+                "(filtered by webhook.languages)", markup=False,
             )
             return []
 
         self.console.print(
-            f"{self.icons['webhook']} Sending {lang.upper()} webhook notification..."
+            f"{self.icons['webhook']} Sending {lang.upper()} webhook notification...", markup=False,
         )
         return [await self.notify(message) for message in messages]
 

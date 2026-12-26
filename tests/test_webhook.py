@@ -681,7 +681,7 @@ class TestWebhookNotifier:
             mock_client.__aexit__ = AsyncMock(return_value=False)
             mock_client_cls.return_value = mock_client
 
-            result = _run_async(notifier.notify({"date": "2026-04-24"}))
+            _run_async(notifier.notify({"date": "2026-04-24"}))
             call_kwargs = mock_client.post.call_args[1]
             assert call_kwargs["headers"]["X-Auth"] == "token123"
             assert call_kwargs["headers"]["X-Secret"] == "abc"
@@ -1496,7 +1496,7 @@ class TestHTTPStatusHandling:
         result, printed = notify(httpx.Response(200, json=body))
         assert result.status == WebhookDeliveryStatus.PLATFORM_FAILURE
         assert not result.sent and result.status_code == 200
-        assert platform in printed and detail in printed and "[yellow]" in printed
+        assert platform in printed and detail in printed and "style='yellow'" in printed
 
     @pytest.mark.parametrize("outcome", [
         httpx.Response(200, json={"code": 19001, "msg": "bad [/card] tag"}),
@@ -1515,7 +1515,7 @@ class TestHTTPStatusHandling:
             result = _run_async(notifier.notify({"date": "2026-04-24"}))
 
         assert not result.sent
-        assert "bad [/card] tag" in console.export_text()
+        assert "bad [/card] tag" in " ".join(console.export_text().split())
 
     def test_2xx_long_platform_error_is_parsed_before_truncation(self, notify, caplog):
         response = httpx.Response(200, json={"msg": "x" * 600 + "message-tail", "code": 19001})

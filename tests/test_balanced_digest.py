@@ -400,19 +400,21 @@ def test_group_by_category_does_not_check_profile_ids() -> None:
 def test_duplicate_category_warns_and_first_group_wins() -> None:
     filtering = DigestConfig(
         category_groups={
-            "first": CategoryGroupConfig(limit=1, categories=["shared"]),
-            "second": CategoryGroupConfig(limit=2, categories=["shared"]),
+            "first": CategoryGroupConfig(name="[ml] News", limit=1, categories=["[/shared]"]),
+            "second": CategoryGroupConfig(limit=2, categories=["[/shared]"]),
         }
     )
     orchestrator = make_orchestrator(filtering)
 
     result = orchestrator.apply_balanced_digest(
-        [make_item("top", 9.0, "shared"), make_item("second", 8.0, "shared")]
+        [make_item("top", 9.0, "[/shared]"), make_item("second", 8.0, "[/shared]")]
     )
 
     assert [item.id for item in result.items] == ["top"]
-    assert result.duplicate_categories == ["shared"]
-    assert "using 'first'" in orchestrator.console.export_text()
+    assert result.duplicate_categories == ["[/shared]"]
+    output = orchestrator.console.export_text()
+    assert "using 'first'" in output and "'[/shared]'" in output
+    assert "[ml] News: 1/1" in output
 
 
 @pytest.mark.parametrize(

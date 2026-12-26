@@ -14,7 +14,6 @@ from typing import Any, Optional
 
 import httpx
 from rich.console import Console
-from rich.markup import escape
 
 from .. import __version__
 from ..ai.localization import get_labels
@@ -388,13 +387,13 @@ class WeChatNotifier:
         else:
             return WeChatDeliveryResult(WeChatDeliveryStatus.SUCCESS, chunks_sent=sent)
         logger.error("WeChat delivery failed after %d messages: %s", sent, detail)
-        self.console.print(f"[red]WeChat delivery failed: {escape(detail)}[/red]")
+        self.console.print(f"WeChat delivery failed: {detail}", style="red", markup=False)
         return WeChatDeliveryResult(status, detail, sent)
 
     async def send_daily_summary(self, summary: str, lang: str) -> WeChatDeliveryResult:
         if self.config.languages and lang not in self.config.languages:
             return WeChatDeliveryResult(WeChatDeliveryStatus.SKIPPED, "language filtered", language_filtered=True)
-        self.console.print(f"{self.icons['wechat']} Sending {lang.upper()} WeChat notification...")
+        self.console.print(f"{self.icons['wechat']} Sending {lang.upper()} WeChat notification...", markup=False)
         result = await self.send_text(summary, lang)
         if result.sent:
             self.console.print(f"[green]WeChat notification sent ({result.chunks_sent} messages).[/green]")

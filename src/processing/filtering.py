@@ -46,8 +46,8 @@ def apply_balanced_digest(
     if warn is not None:
         for category in duplicate_categories:
             warn(
-                f"[yellow]Warning: category '{category}' is configured in multiple "
-                f"groups; using '{category_to_group[category]}'.[/yellow]"
+                f"Warning: category '{category}' is configured in multiple "
+                f"groups; using '{category_to_group[category]}'."
             )
 
     group_limits: dict[str, int | None] = {
