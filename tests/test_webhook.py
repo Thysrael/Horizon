@@ -1699,6 +1699,20 @@ class TestWeComWebhook:
         body = json.loads(notifier.build_preview(messages[0])["body"])
         assert body["msgtype"] == "markdown"
 
+    def test_summary_and_items_respects_overview_position(self, monkeypatch):
+        notifier = self._notifier(monkeypatch, delivery="summary_and_items", overview_position="last")
+        messages = self._messages(notifier, _WECOM_LONG_SUMMARY)
+        assert [m["message_kind"] for m in messages] == ["item", "item", "overview"]
+        assert [m["item_index"] for m in messages[:-1]] == [2, 1]
+
+    def test_markdown_limit_counts_rendered_utf8_bytes(self, monkeypatch):
+        notifier = self._notifier(monkeypatch, request_body={
+            "msgtype": "markdown", "markdown": {"content": "X#{summary}"},
+        })
+        summary = "中" * 1365
+        assert self._messages(notifier, summary)[0]["message_kind"] == "summary"
+        assert self._messages(notifier, summary + "!")[0]["message_kind"] == "wecom_card"
+
     def test_long_digest_is_one_template_card_not_two_messages(self, monkeypatch):
         notifier = self._notifier(monkeypatch, published_url="https://example.com/#{date}/#{language}.html")
         messages = self._messages(notifier, _WECOM_LONG_SUMMARY)
@@ -1737,8 +1751,11 @@ class TestWeComWebhook:
         assert upload["filename"] == "Horizon-2026-12-25-zh.md"
 
     def test_long_digest_uploads_attachment_then_sends_card(self, monkeypatch):
-        notifier = self._notifier(monkeypatch)
+        notifier = self._notifier(monkeypatch, headers="Authorization: Bearer test\nX-Route: group")
         messages = self._messages(notifier, _WECOM_LONG_SUMMARY)
+        preview = notifier.build_preview(messages[0])
+        assert preview["headers"]["Authorization"] == "<redacted>"
+        assert preview["headers"]["X-Route"] == "group"
         calls = []
 
         async def fake_request(client, method, url, **kwargs):
@@ -1753,6 +1770,8 @@ class TestWeComWebhook:
         assert result.status == WebhookDeliveryStatus.SUCCESS
         assert len(calls) == 2
         assert calls[0][1] == _WECOM_UPLOAD_URL
+        assert calls[0][2]["headers"] == {"Authorization": "Bearer test", "X-Route": "group"}
+        assert calls[1][2]["headers"] == {**calls[0][2]["headers"], "Content-Type": "application/json"}
         filename, payload, content_type = calls[0][2]["files"]["media"]
         assert filename == "Horizon-2026-12-25-zh.md"
         assert content_type.startswith("text/markdown")
@@ -1761,6 +1780,16 @@ class TestWeComWebhook:
         body = json.loads(calls[1][2]["content"])
         assert body["msgtype"] == "template_card"
         assert body["template_card"]["horizontal_content_list"][-1]["media_id"] == "MEDIA-1"
+        assert body == json.loads(preview["body"].replace("<uploaded media_id>", "MEDIA-1"))
+
+    @pytest.mark.parametrize("reply", [{"errcode": 93000}, {"errcode": 0}, []])
+    def test_bad_upload_response_stops_before_card(self, monkeypatch, reply):
+        notifier = self._notifier(monkeypatch)
+        request = AsyncMock(return_value=httpx.Response(200, json=reply))
+        monkeypatch.setattr("src.services.webhook.safe_request", request)
+        result = _run_async(notifier.notify(self._messages(notifier, _WECOM_LONG_SUMMARY)[0]))
+        assert result.status == WebhookDeliveryStatus.PLATFORM_FAILURE
+        request.assert_awaited_once()
 
     def test_long_digest_with_hosted_url_does_not_upload(self, monkeypatch):
         notifier = self._notifier(monkeypatch, published_url="https://example.com/#{date}/#{language}.html")

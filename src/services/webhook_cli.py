@@ -112,6 +112,8 @@ def _preview_message(
     preview = notifier.build_preview(variables)
     console.print("\n[bold]── Variable Rendering Preview ──[/bold]")
     console.print(f"  [cyan]URL:[/cyan] {preview['url']}")
+    if upload := preview.get("wecom_attachment_upload"):
+        console.print(f"  [cyan]Attachment:[/cyan] {upload['filename']} → {upload['url']}")
     if preview["body"] is not None:
         rendered_body = preview["body"]
         if len(rendered_body) > 3000:

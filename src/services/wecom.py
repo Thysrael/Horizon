@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 from typing import Any, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from ..ai.localization import get_labels
+from ..ai.summarizer import DailySummarizer
+from ..models import ContentItem
+
 # https://developer.work.weixin.qq.com/document/path/99110
 WECOM_MARKDOWN_BYTE_LIMIT = 4096
-# template_card horizontal_content_list holds up to 6 rows.
-WECOM_CARD_MAX_ROWS = 6
-# Leave room for the digest link/attachment row and optional group rows.
+# Keep the card compact and leave room for the digest link or attachment.
 WECOM_CARD_MAX_HEADLINES = 3
 
 DEFAULT_MARKDOWN_BODY: dict[str, Any] = {
@@ -20,68 +23,77 @@ DEFAULT_MARKDOWN_BODY: dict[str, Any] = {
 }
 
 
-def template_card_payload(card: dict[str, Any]) -> dict[str, Any]:
-    return {"msgtype": "template_card", "template_card": card}
+@dataclass(frozen=True)
+class DigestCard:
+    """The preview and the actual message differ only in the uploaded media ID."""
+
+    title: str
+    desc: str
+    headlines: list[dict[str, str]]
+    digest_label: str
+    read_digest_text: str
+    published_url: str | None
+    filename: str | None
+
+    def render(self, media_id: str = "<uploaded media_id>") -> str | None:
+        action_url = self.published_url or (self.headlines[0]["url"] if self.headlines else None)
+        if not action_url:
+            return None
+        rows = [
+            {"keyname": f"#{index}", "value": headline["title"], "type": 0}
+            for index, headline in enumerate(self.headlines, start=1)
+        ]
+        if self.published_url:
+            rows.append({
+                "keyname": self.digest_label, "value": self.read_digest_text,
+                "type": 1, "url": self.published_url,
+            })
+        else:
+            rows.append({
+                "keyname": self.digest_label, "value": self.filename,
+                "type": 2, "media_id": media_id,
+            })
+        card = {
+            "card_type": "text_notice",
+            "main_title": {"title": self.title, "desc": self.desc},
+            "horizontal_content_list": rows,
+            "card_action": {"type": 1, "url": action_url},
+        }
+        return json.dumps({"msgtype": "template_card", "template_card": card}, ensure_ascii=False)
+
+    def upload_options(self, summary: str, headers: dict[str, str]) -> dict[str, Any]:
+        """Keep proxy headers but let HTTPX set the multipart content type and boundary."""
+        return {
+            "headers": {k: v for k, v in headers.items() if k.lower() != "content-type"},
+            "files": {"media": (self.filename, summary.encode("utf-8"), "text/markdown; charset=utf-8")},
+        }
 
 
 def build_digest_card(
-    *,
-    title: str,
-    desc: str,
-    headlines: list[dict[str, str]],
-    digest_label: str,
-    read_digest_text: str,
-    published_url: Optional[str] = None,
-    attachment_name: Optional[str] = None,
-    attachment_media_id: Optional[str] = None,
-) -> Optional[dict[str, Any]]:
-    """Build one ``text_notice`` card for a digest that does not fit in a markdown message.
-
-    ``headlines`` entries need ``title`` and ``url``. With ``published_url`` the
-    card opens the hosted digest and no attachment is needed; otherwise the
-    uploaded markdown file is listed with ``type: 2`` and ``media_id``.
-
-    WeCom requires ``card_action`` on ``text_notice`` cards and rejects an empty
-    URL (errcode 42028). Without a hosted digest the card action falls back to
-    the first headline's URL, so the card stays tappable.
-    """
-    rows = [
-        {"keyname": f"#{index}", "value": headline["title"], "type": 0}
-        for index, headline in enumerate(
-            headlines[:WECOM_CARD_MAX_HEADLINES], start=1
-        )
+    variables: dict[str, Any],
+    items: list[ContentItem],
+    summarizer: DailySummarizer,
+    published_template: str | None,
+) -> DigestCard:
+    lang = variables["language"]
+    labels = get_labels(lang)
+    published = published_digest_url(published_template, variables)
+    headlines = [
+        {"title": entry.title, "url": url}
+        for group in summarizer.build_view(items, lang).groups
+        for entry in group.items
+        if (url := safe_headline_url(entry.item.url))
     ]
-    if published_url:
-        rows.append(
-            {
-                "keyname": digest_label,
-                "value": read_digest_text,
-                "type": 1,
-                "url": published_url,
-            }
-        )
-        action_url = published_url
-    elif attachment_name and attachment_media_id:
-        rows.append(
-            {
-                "keyname": digest_label,
-                "value": attachment_name,
-                "type": 2,
-                "media_id": attachment_media_id,
-            }
-        )
-        action_url = headlines[0]["url"] if headlines else None
-    else:
-        return None
-    if not action_url:
-        return None
-    return template_card_payload(
-        {
-            "card_type": "text_notice",
-            "main_title": {"title": title, "desc": desc},
-            "horizontal_content_list": rows[:WECOM_CARD_MAX_ROWS],
-            "card_action": {"type": 1, "url": action_url},
-        }
+    return DigestCard(
+        title=variables["message_title"],
+        desc=labels["overview_selected"].format(
+            selected=variables["important_items"], total=variables["all_items"],
+        ),
+        headlines=headlines[:WECOM_CARD_MAX_HEADLINES],
+        digest_label=labels["card_digest_label"],
+        read_digest_text=labels["card_read_text"],
+        published_url=published,
+        filename=None if published else digest_filename(variables),
     )
 
 
@@ -96,30 +108,30 @@ def upload_media_url(webhook_url: str, media_type: str = "file") -> Optional[str
     return urlunsplit((parts.scheme, parts.netloc, path, urlencode(query), ""))
 
 
-def markdown_content(payload: Any) -> Optional[str]:
-    """Return the content string from a rendered WeCom markdown payload."""
-    if not isinstance(payload, dict) or payload.get("msgtype") != "markdown":
-        return None
-    markdown = payload.get("markdown")
-    if isinstance(markdown, dict) and isinstance(markdown.get("content"), str):
-        return markdown["content"]
-    return None
-
-
-def markdown_content_from_body(body: str) -> Optional[str]:
+def needs_card(body: str | None) -> bool:
+    """Check the final Markdown content, leaving custom non-Markdown bodies alone."""
+    if not body:
+        return False
     try:
         payload = json.loads(body)
-    except (json.JSONDecodeError, ValueError):
+    except ValueError:
+        return False
+    if not isinstance(payload, dict) or payload.get("msgtype") != "markdown":
+        return False
+    markdown = payload.get("markdown")
+    content = markdown.get("content") if isinstance(markdown, dict) else None
+    return isinstance(content, str) and len(content.encode("utf-8")) > WECOM_MARKDOWN_BYTE_LIMIT
+
+
+def uploaded_media_id(body: str) -> str | None:
+    try:
+        data = json.loads(body)
+    except ValueError:
         return None
-    return markdown_content(payload)
-
-
-def markdown_byte_length(content: str) -> int:
-    return len(content.encode("utf-8"))
-
-
-def exceeds_markdown_limit(content: str) -> bool:
-    return markdown_byte_length(content) > WECOM_MARKDOWN_BYTE_LIMIT
+    if not isinstance(data, dict) or data.get("errcode") not in (0, None):
+        return None
+    media_id = data.get("media_id")
+    return media_id if isinstance(media_id, str) and media_id.strip() else None
 
 
 def digest_filename(variables: dict[str, Any]) -> str:

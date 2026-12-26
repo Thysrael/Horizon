@@ -933,7 +933,7 @@ For platforms without a platform-specific layout, keep `layout: "markdown"` and 
 
 ### WeCom Group Robot
 
-Set `platform: "wecom"` for a WeCom (企业微信) group robot webhook. WeCom rejects markdown messages whose `content` exceeds 4096 bytes (UTF-8), so Horizon picks the message shape automatically:
+Set `platform: "wecom"` for a WeCom (企业微信) group robot webhook. With the default `delivery: "summary"`, Horizon checks the rendered Markdown `content` (including the title) against WeCom's 4096-byte UTF-8 limit:
 
 - A digest that fits within 4096 bytes is sent as one Markdown message.
 - A longer digest is sent as **one `template_card`** (`text_notice`) instead of a second message. The card shows the top headlines and a row that opens the full digest:
@@ -942,6 +942,10 @@ Set `platform: "wecom"` for a WeCom (企业微信) group robot webhook. WeCom re
   - WeCom requires `card_action` on every `text_notice` card and rejects an empty URL. Without a hosted digest the card action points at the top headline's URL so the card stays tappable.
 - When `request_body` is omitted, Horizon uses its default WeCom markdown body (`{"msgtype": "markdown", "markdown": {"content": "#{message_title}\n\n#{summary}"}}`).
 - WeCom responses carry `errcode`/`errmsg`; a non-zero `errcode` is reported as a platform failure.
+
+With `delivery: "summary_and_items"`, Horizon sends the overview and individual items in the configured `overview_position` order instead. Each Markdown message must fit the limit on its own; this mode does not switch to a card.
+
+Custom `headers` apply to both the card and the attachment upload. Horizon sets the appropriate `Content-Type` for each request. Dry runs preview the card and planned attachment without uploading anything.
 
 Example (hosted digest, so the card links out):
 
