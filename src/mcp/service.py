@@ -92,6 +92,12 @@ def _validated_collection_hours(hours: int) -> int:
         raise HorizonMcpError(code="HZ_INVALID_INPUT", message=f"{exc}.") from exc
 
 
+def _summary_language(config: Config, override: str | None) -> str:
+    if override is not None:
+        return override
+    return config.ai.languages[0] if config.ai.languages else "en"
+
+
 def _default_runs_root() -> Path:
     return Path(__file__).resolve().parents[2] / "data" / "mcp-runs"
 
@@ -174,10 +180,13 @@ class HorizonPipelineService:
                 details={"run_id": run_id, "stage": stage},
             ) from exc
 
-    def get_run_summary(self, run_id: str, language: str = "zh") -> dict[str, Any]:
-        """Read generated markdown summary for a run."""
+    def get_run_summary(self, run_id: str, language: str | None = None) -> dict[str, Any]:
+        """Read a run summary, defaulting to the most recently generated language."""
 
         try:
+            if language is None:
+                # Older runs without summary metadata used the Chinese default.
+                language = self.run_store.load_meta(run_id).get("summary_language") or "zh"
             markdown = self.run_store.load_summary(run_id, language)
         except FileNotFoundError as exc:
             raise HorizonMcpError(
@@ -549,7 +558,7 @@ class HorizonPipelineService:
     async def generate_summary(
         self,
         run_id: str,
-        language: str = "zh",
+        language: str | None = None,
         source_stage: str | None = None,
         horizon_path: str | None = None,
         config_path: str | None = None,
@@ -574,7 +583,7 @@ class HorizonPipelineService:
             profile_names=profiles.names, profile_order=profiles.digest_order(ctx.config.digest)
         )
         return await self._render_summary(
-            run_id, stage, items, language,
+            run_id, stage, items, _summary_language(ctx.config, language),
             total_fetched=self._total_fetched(run_id, fallback=len(items)),
             summarizer=summarizer,
             storage=make_storage(ctx.config_path) if save_to_horizon_data else None,
@@ -789,7 +798,7 @@ class HorizonPipelineService:
     async def send_webhook(
         self,
         date: str,
-        language: str = "zh",
+        language: str | None = None,
         important_items: int = 0,
         all_items: int = 0,
         result: str = "success",
@@ -816,7 +825,7 @@ class HorizonPipelineService:
         notifier = WebhookNotifier(webhook_config, console=self.console)
         variables = {
             "date": date,
-            "language": language,
+            "language": _summary_language(ctx.config, language),
             "important_items": important_items,
             "all_items": all_items,
             "result": result,

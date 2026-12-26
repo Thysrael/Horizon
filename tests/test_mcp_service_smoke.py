@@ -336,6 +336,26 @@ def test_pipeline_counts_before_merging_but_scores_only_unique_items(
     assert resumed["total_fetched"] == 2
 
 
+def test_summary_defaults_to_config_then_reads_last_generated_language(tmp_path, monkeypatch, pipeline_config):
+    from src.mcp import server
+
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    monkeypatch.setattr(server, "service", service)
+    run_id = service.run_store.create_run()
+    service.run_store.save_items(run_id, "filtered", [])
+    path = Path(pipeline_config["config_path"])
+    config = json.loads(path.read_text())
+    config["ai"]["languages"] = ["ru", "en"]
+    path.write_text(json.dumps(config))
+
+    result = asyncio.run(server.hz_generate_summary(run_id, **pipeline_config))
+    assert result["data"]["language"] == "ru"
+    assert server.hz_get_run_summary(run_id)["data"]["language"] == "ru"
+    asyncio.run(service.generate_summary(run_id, language="en", **pipeline_config))
+    assert service.get_run_summary(run_id)["language"] == "en"
+    assert service.get_run_summary(run_id, "ru")["language"] == "ru"
+
+
 def test_pipeline_reuses_setup_only_within_one_run(tmp_path, monkeypatch, pipeline_config) -> None:
     service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
     config_path = Path(pipeline_config["config_path"])
@@ -831,7 +851,7 @@ def test_send_webhook_reports_delivery_failure_truthfully(
         service,
         "_build_context",
         lambda **kwargs: (
-            SimpleNamespace(config=SimpleNamespace(webhook=webhook_config)),
+            SimpleNamespace(config=SimpleNamespace(webhook=webhook_config, ai=SimpleNamespace(languages=["en"]))),
             [],
             [],
         ),
@@ -853,6 +873,7 @@ def test_send_webhook_reports_delivery_failure_truthfully(
 
     result = asyncio.run(service.send_webhook(date="2026-04-24", summary="digest"))
 
+    assert result["variables"]["language"] == "en"
     assert result["sent"] is False
     assert result["status"] == "platform_failure"
     assert result["status_code"] == 200

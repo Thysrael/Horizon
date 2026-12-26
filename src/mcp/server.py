@@ -256,13 +256,13 @@ async def hz_enrich_items(
 @mcp.tool()
 async def hz_generate_summary(
     run_id: str,
-    language: str = "zh",
+    language: str | None = None,
     source_stage: str | None = None,
     horizon_path: str | None = None,
     config_path: str | None = None,
     save_to_horizon_data: bool = False,
 ) -> dict[str, Any]:
-    """Generate a markdown summary from a stage."""
+    """Generate a Markdown summary. Omit language to use the first configured AI language."""
 
     return await _run_tool(
         "hz_generate_summary",
@@ -331,8 +331,8 @@ def hz_get_run_stage(run_id: str, stage: str, max_items: int = 200) -> dict[str,
 
 
 @mcp.tool()
-def hz_get_run_summary(run_id: str, language: str = "zh") -> dict[str, Any]:
-    """Read a generated run summary."""
+def hz_get_run_summary(run_id: str, language: str | None = None) -> dict[str, Any]:
+    """Read a run summary, defaulting to the most recently generated language."""
 
     return _run_sync_tool(
         "hz_get_run_summary", lambda: service.get_run_summary(run_id=run_id, language=language)
@@ -349,7 +349,7 @@ def hz_get_metrics() -> dict[str, Any]:
 @mcp.tool()
 async def hz_send_webhook(
     date: str,
-    language: str = "zh",
+    language: str | None = None,
     important_items: int = 0,
     all_items: int = 0,
     result: str = "success",
@@ -359,6 +359,7 @@ async def hz_send_webhook(
 ) -> dict[str, Any]:
     """Send a webhook notification with the given variables.
 
+    Omit language to use the first configured AI language.
     Uses the webhook URL (from environment variable), request_body template,
     and headers from the Horizon config. Template variables #{date}, #{language},
     #{important_items}, #{all_items}, #{result}, #{timestamp},

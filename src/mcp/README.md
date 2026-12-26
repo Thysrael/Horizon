@@ -72,6 +72,11 @@ Both `hz_fetch_items` and `hz_run_pipeline` use
 default in the config). An explicit positive `hours` overrides the setting,
 just like the CLI's `--hours`.
 
+When `language` is omitted or null, `hz_generate_summary` and `hz_send_webhook`
+use the first entry in `ai.languages` (`en` if empty). `hz_get_run_summary`
+reads the most recently generated language for that run (`zh` for legacy runs
+without language metadata). Pass `language` explicitly to select another version.
+
 Fetch responses and run metadata include `fetch_status` and `fetch_report`.
 Source reports preserve named failures, including partial failures within a
 source type (for example, one unavailable RSS feed among several working feeds).
