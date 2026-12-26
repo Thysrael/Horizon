@@ -5,12 +5,13 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
 
 from src.ai.chatgpt import ChatGPTClient
+from src.ai.chatgpt_auth import ChatGPTTemporaryError
 from src.ai.client import ChainedAIClient, _create_chained_client
 from src.ai.errors import AIProviderUnavailableError
 from src.models import AIConfig
@@ -193,6 +194,69 @@ def test_chatgpt_chain_preserves_selected_model_account_and_no_api_key():
     assert chatgpt.chatgpt_account == "oaiapp_test"
     assert chatgpt.api_key_env == ""
     assert openai.chatgpt_account is None
+
+
+def _failed(code):
+    return {"type": "response.failed", "sequence_number": 2, "response": response(
+        status="failed", error={"code": code, "message": "failed"},
+    )}
+
+
+def _stream(*events):
+    return httpx.Response(200, headers={"Content-Type": "text/event-stream"}, text=sse(DELTA, *events))
+
+
+@pytest.mark.parametrize("outcome, falls_back", [
+    (httpx.ConnectError("connection refused"), True),
+    (httpx.ReadTimeout("timed out"), True),
+    (httpx.Response(500, json={"error": {"code": "server_error"}}), True),
+    (httpx.Response(504, text="Gateway Timeout"), True),
+    (_stream(), True),
+    (_stream(_failed("server_error")), True),
+    (_stream({"type": "error", "sequence_number": 2, "code": "server_error", "message": "failed", "param": None}), True),
+    (_stream({"type": "error", "error": {"code": "server_error", "message": "failed"}}), True),
+    (_stream({"type": "response.incomplete", "sequence_number": 2, "response": response(status="incomplete")}), True),
+    (_stream({"type": "response.completed", "sequence_number": 2, "response": response(status="failed")}), True),
+    (ChatGPTTemporaryError("Could not reach the ChatGPT service."), True),
+    (_stream(_failed("invalid_prompt")), False),
+    (_stream({"type": "response.incomplete", "sequence_number": 2, "response": {
+        **response(status="incomplete"), "incomplete_details": {"reason": "content_filter"},
+    }}), False),
+    (_stream({"type": "response.completed", "sequence_number": 2, "response": response(
+        status="failed", error={"code": "subscription_sharing_usage_limit_exceeded", "message": "failed"},
+    )}), False),
+    (AIProviderUnavailableError("ChatGPT session expired or was revoked."), False),
+    (_stream(_failed("subscription_sharing_usage_limit_exceeded")), False),
+    (httpx.Response(429, json={"error": {"code": "subscription_sharing_usage_limit_exceeded"}}), False),
+    (httpx.Response(500, json={"error": {"code": "subscription_sharing_invalid_user"}}), False),
+])
+def test_only_temporary_failures_use_the_backup(outcome, falls_back):
+    def handle(request):
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    backup = SimpleNamespace(complete=AsyncMock(return_value="from the backup"))
+
+    async def run():
+        client = make_client()
+        if isinstance(outcome, RuntimeError):
+            client.auth.access_token.side_effect = outcome
+        await attach_transport(client, handle)
+        chain = ChainedAIClient(
+            [client.config, AIConfig(provider="openai", model="m", api_key_env="K")], clients=[client, backup],
+        )
+        try:
+            return await chain.complete("s", "u")
+        except RuntimeError as exc:
+            return exc
+        finally:
+            await client.client.close()
+
+    result = asyncio.run(run())
+
+    assert (result == "from the backup") is falls_back
+    assert backup.complete.await_count == falls_back
 
 
 def test_plan_limits_do_not_fall_back_to_a_different_billing_path():

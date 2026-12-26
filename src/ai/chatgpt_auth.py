@@ -75,6 +75,10 @@ def _read_json(path: Path, default: dict) -> dict:
         raise AIProviderUnavailableError(f"Invalid ChatGPT state file: {path}") from None
 
 
+class ChatGPTTemporaryError(RuntimeError):
+    can_fall_back = True
+
+
 def _safe_code(value: Any) -> str:
     return value if isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,100}", value) else "unknown_error"
 
@@ -150,7 +154,7 @@ class ChatGPTAuth:
                 with httpx.Client(timeout=20, follow_redirects=False) as client:
                     yield client
         except httpx.HTTPError:
-            raise RuntimeError("Could not reach the ChatGPT service; saved credentials were retained.") from None
+            raise ChatGPTTemporaryError("Could not reach the ChatGPT service; saved credentials were retained.") from None
 
     @staticmethod
     def _account(state: dict, account: str | None) -> dict:
@@ -405,7 +409,8 @@ class ChatGPTAuth:
                         raise AIProviderUnavailableError("ChatGPT session expired or was revoked. Run horizon-chatgpt login.")
                     if code == "invalid_client":
                         raise AIProviderUnavailableError("Invalid ChatGPT client registration; reconnect the saved account.")
-                    raise RuntimeError(f"ChatGPT token refresh failed (HTTP {response.status_code}); credentials retained.")
+                    error_type = ChatGPTTemporaryError if response.status_code >= 500 else RuntimeError
+                    raise error_type(f"ChatGPT token refresh failed (HTTP {response.status_code}); credentials retained.")
                 data = _json_object(response)
                 if data.get("id_token"):
                     identity = self._identity(client, data["id_token"], record["client_id"])

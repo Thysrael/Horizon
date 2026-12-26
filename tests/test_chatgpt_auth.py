@@ -17,6 +17,7 @@ import jwt
 import pytest
 
 from src.ai.chatgpt_auth import ChatGPTAuth, DISCOVERY_URL, ISSUER, PLAN_SCOPE, RESOURCE, TOKEN_URL
+from src.ai.client import ChainedAIClient
 from src.ai.errors import AIProviderUnavailableError
 
 
@@ -315,6 +316,32 @@ def test_logout_revokes_session_and_retains_registration(oauth, revoked, monkeyp
     requests = [form for req, form in server.requests if req.url.path.endswith("/revoke")]
     assert len(requests) == (1 if revoked else 3)
     assert requests[0] == {"token": "refresh-secret", "token_type_hint": "refresh_token", "client_id": "oaiapp_one"}
+
+
+@pytest.mark.parametrize("status, falls_back", [(500, True), (504, True), (400, False)])
+def test_only_a_temporary_refresh_failure_uses_the_backup(oauth, status, falls_back):
+    auth, server = oauth
+    sign_in(auth, server)
+    expire(auth)
+    server.refresh_error = (status, "unexpected_failure")
+    with pytest.raises(RuntimeError, match=f"HTTP {status}") as error:
+        auth.access_token()
+    assert ChainedAIClient._should_fallback(error.value) is falls_back
+
+
+def test_unreachable_service_during_refresh_uses_the_backup(oauth, monkeypatch):
+    auth, server = oauth
+    sign_in(auth, server)
+    expire(auth)
+
+    def refuse(request):
+        raise httpx.ConnectError("connection refused")
+
+    with httpx.Client(transport=httpx.MockTransport(refuse)) as client:
+        monkeypatch.setattr(auth, "http_client", client)
+        with pytest.raises(RuntimeError, match="Could not reach") as error:
+            auth.access_token()
+    assert ChainedAIClient._should_fallback(error.value)
 
 
 def test_cli_status_never_prints_tokens(oauth, monkeypatch, capsys):

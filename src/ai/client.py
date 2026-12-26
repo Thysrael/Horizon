@@ -689,6 +689,8 @@ class ChainedAIClient(AIClient):
         """Determine if an error warrants fallback to the next provider."""
         if isinstance(exc, AIProviderUnavailableError):
             return False
+        if getattr(exc, "can_fall_back", False):
+            return True
         if isinstance(
             exc,
             (OpenAIConnectionError, AnthropicConnectionError, httpx.RequestError),

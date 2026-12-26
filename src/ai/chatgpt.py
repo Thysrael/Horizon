@@ -7,11 +7,19 @@ import asyncio
 import httpx
 from openai import APIConnectionError, APIError, AsyncOpenAI
 
-from .chatgpt_auth import ChatGPTAuth, RESOURCE, api_error
+from .chatgpt_auth import ChatGPTAuth, ChatGPTTemporaryError, RESOURCE, api_error
 from .client import AIClient
 from .errors import AIProviderUnavailableError
 from .tokens import record_usage
 from ..models import AIConfig
+
+
+def _request_error(body: object, status: int | None = None, request_id: str | None = None) -> RuntimeError:
+    error = api_error(body, status, request_id)
+    temporary = (status or 0) >= 500 or "server_error" in str(error)
+    if temporary and not isinstance(error, AIProviderUnavailableError):
+        return ChatGPTTemporaryError(str(error))
+    return error
 
 
 class ChatGPTClient(AIClient):
@@ -55,20 +63,22 @@ class ChatGPTClient(AIClient):
             request_id = stream.response.headers.get("x-request-id")
             async with stream:
                 async for event in stream:
-                    if event.type == "response.failed":
-                        error = event.response.error
-                        raise api_error({
+                    error = getattr(getattr(event, "response", None), "error", None)
+                    if event.type == "response.failed" or error is not None:
+                        raise _request_error({
                             "code": getattr(error, "code", None), "param": getattr(error, "param", None),
                         }, request_id=request_id)
                     elif event.type == "error":
-                        raise api_error({
+                        raise _request_error({
                             "code": getattr(event, "code", None), "param": getattr(event, "param", None),
                         }, request_id=request_id)
                     elif event.type == "response.incomplete":
-                        raise RuntimeError("ChatGPT response was incomplete; partial output was discarded.")
+                        reason = getattr(event.response.incomplete_details, "reason", None)
+                        error_type = RuntimeError if reason == "content_filter" else ChatGPTTemporaryError
+                        raise error_type("ChatGPT response was incomplete; partial output was discarded.")
                     elif event.type == "response.completed":
-                        if event.response.status != "completed" or event.response.error is not None:
-                            raise RuntimeError("Invalid ChatGPT terminal response; partial output was discarded.")
+                        if event.response.status != "completed":
+                            raise ChatGPTTemporaryError("Invalid ChatGPT terminal response; partial output was discarded.")
                         # Only the terminal response is authoritative, never partial deltas.
                         text = event.response.output_text
                         if not text.strip():
@@ -80,12 +90,12 @@ class ChatGPTClient(AIClient):
                                 output_tokens=usage.output_tokens,
                             )
                         return text
-            raise RuntimeError("ChatGPT stream ended without response.completed; partial output was discarded.")
+            raise ChatGPTTemporaryError("ChatGPT stream ended without response.completed; partial output was discarded.")
         except (APIConnectionError, httpx.HTTPError):
-            raise RuntimeError("ChatGPT connection failed; partial output was discarded.") from None
+            raise ChatGPTTemporaryError("ChatGPT connection failed; partial output was discarded.") from None
         except APIError as exc:
             # The SDK raises APIError for SSE error objects as well as HTTP errors.
-            error = api_error(
+            error = _request_error(
                 exc.body, getattr(exc, "status_code", None), getattr(exc, "request_id", None) or request_id,
             )
             if isinstance(error, AIProviderUnavailableError):
