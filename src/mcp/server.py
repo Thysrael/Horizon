@@ -169,13 +169,13 @@ async def hz_validate_config(
 
 @mcp.tool()
 async def hz_fetch_items(
-    hours: int = 24,
+    hours: int | None = None,
     run_id: str | None = None,
     horizon_path: str | None = None,
     config_path: str | None = None,
     sources: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Fetch and deduplicate content into the raw stage."""
+    """Fetch and deduplicate content into the raw stage. Omit hours to use the configured collection window."""
 
     return await _run_tool(
         "hz_fetch_items",
@@ -279,7 +279,7 @@ async def hz_generate_summary(
 
 @mcp.tool()
 async def hz_run_pipeline(
-    hours: int = 24,
+    hours: int | None = None,
     languages: list[str] | None = None,
     threshold: float | None = None,
     horizon_path: str | None = None,
@@ -289,7 +289,7 @@ async def hz_run_pipeline(
     topic_dedup: bool = True,
     save_to_horizon_data: bool = False,
 ) -> dict[str, Any]:
-    """Run fetch -> score -> filter -> enrich -> summarize in one call."""
+    """Run fetch -> score -> filter -> enrich -> summarize. Omit hours to use the configured collection window."""
 
     return await _run_tool(
         "hz_run_pipeline",

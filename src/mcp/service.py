@@ -85,6 +85,13 @@ def _redact_config(value: Any, key: str = "") -> Any:
     return value
 
 
+def _validated_collection_hours(hours: int) -> int:
+    try:
+        return collection_hours(hours)
+    except ValueError as exc:
+        raise HorizonMcpError(code="HZ_INVALID_INPUT", message=f"{exc}.") from exc
+
+
 def _default_runs_root() -> Path:
     return Path(__file__).resolve().parents[2] / "data" / "mcp-runs"
 
@@ -295,7 +302,7 @@ class HorizonPipelineService:
 
     async def fetch_items(
         self,
-        hours: int = 24,
+        hours: int | None = None,
         run_id: str | None = None,
         horizon_path: str | None = None,
         config_path: str | None = None,
@@ -306,22 +313,23 @@ class HorizonPipelineService:
 
     async def _fetch(
         self,
-        hours: int,
+        hours: int | None,
         run_id: str | None,
         horizon_path: str | None,
         config_path: str | None,
         sources: list[str] | None,
     ) -> tuple[dict[str, Any], list[ContentItem], HorizonOrchestrator]:
-        try:
-            hours = collection_hours(hours)
-        except ValueError as exc:
-            raise HorizonMcpError(code="HZ_INVALID_INPUT", message=f"{exc}.") from exc
+        # Reject an explicit invalid override before loading the workspace config.
+        if hours is not None:
+            hours = _validated_collection_hours(hours)
 
         ctx, selected_sources, unknown_sources = self._build_context(
             horizon_path=horizon_path,
             config_path=config_path,
             sources=sources,
         )
+        if hours is None:
+            hours = _validated_collection_hours(ctx.config.collection.time_window_hours)
 
         orchestrator = self._orchestrator(ctx)
 
@@ -620,7 +628,7 @@ class HorizonPipelineService:
 
     async def run_pipeline(
         self,
-        hours: int = 24,
+        hours: int | None = None,
         languages: list[str] | None = None,
         threshold: float | None = None,
         horizon_path: str | None = None,

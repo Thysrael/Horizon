@@ -67,6 +67,11 @@ Each run writes artifacts under `data/mcp-runs/<run_id>/`:
 - `enriched_items.json`
 - `summary-<lang>.md`
 
+Both `hz_fetch_items` and `hz_run_pipeline` use
+`collection.time_window_hours` when `hours` is omitted or null (24 hours by
+default in the config). An explicit positive `hours` overrides the setting,
+just like the CLI's `--hours`.
+
 Fetch responses and run metadata include `fetch_status` and `fetch_report`.
 Source reports preserve named failures, including partial failures within a
 source type (for example, one unavailable RSS feed among several working feeds).
