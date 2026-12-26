@@ -244,6 +244,33 @@ def test_save_config_keeps_env_var_reference_of_a_renamed_source(tmp_path, monke
     ]
 
 
+def test_save_config_keeps_each_reference_when_two_sources_share_a_value(tmp_path, monkeypatch):
+    monkeypatch.setenv("URL_A", "https://feeds.example.com/shared")
+    monkeypatch.setenv("URL_B", "https://feeds.example.com/shared")
+    raw = {
+        "ai": {"provider": "openai", "model": "gpt-5", "api_key_env": "OPENAI_API_KEY"},
+        "sources": {
+            "rss": [
+                {"name": "First", "url": "${URL_A}"},
+                {"name": "Second", "url": "${URL_B}"},
+            ]
+        },
+    }
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    storage = StorageManager(data_dir=str(tmp_path))
+
+    config = storage.load_config()
+    config.sources.rss[1].name = "Second Renamed"
+    storage.save_config(config)
+
+    rss = json.loads(path.read_text(encoding="utf-8"))["sources"]["rss"]
+    assert [(s["name"], s["url"]) for s in rss] == [
+        ("First", "${URL_A}"),
+        ("Second Renamed", "${URL_B}"),
+    ]
+
+
 @pytest.mark.parametrize("content", ["{ not json", '{"ai": {}}', b"\xff\xfe"])
 def test_save_config_does_not_replace_a_config_it_cannot_read(tmp_path, content):
     path = tmp_path / "config.json"

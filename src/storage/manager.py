@@ -62,19 +62,23 @@ def _restore_env_refs(new: Any, loaded: Any, raw: Any) -> Any:
     if isinstance(new, dict) and isinstance(loaded, dict) and isinstance(raw, dict):
         return {k: _restore_env_refs(v, loaded.get(k), raw.get(k)) for k, v in new.items()}
     if isinstance(new, list) and isinstance(loaded, list) and isinstance(raw, list):
-        return [_restore_list_item(v, loaded, raw) for v in new]
+        return [_restore_list_item(v, loaded, raw, i) for i, v in enumerate(new)]
     if new == loaded and isinstance(raw, str) and _ENV_VAR_PATTERN.search(raw):
         return raw
     return new
 
 
-def _restore_list_item(item: Any, loaded: list, raw: list) -> Any:
+def _restore_list_item(item: Any, loaded: list, raw: list, index: int) -> Any:
     """Restore references in a list item, which may have moved or been edited."""
     for old, old_raw in zip(loaded, raw):
         if old == item:
             return _restore_env_refs(item, old, old_raw)
     # An edited item equals no old one, so compare its fields with each of them.
-    for old, old_raw in zip(loaded, raw):
+    # Same position first, so an item sharing a value with another keeps its own reference.
+    pairs = list(zip(loaded, raw))
+    if index < len(pairs):
+        pairs.insert(0, pairs.pop(index))
+    for old, old_raw in pairs:
         item = _restore_env_refs(item, old, old_raw)
     return item
 
