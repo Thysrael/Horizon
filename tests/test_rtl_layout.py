@@ -18,7 +18,7 @@ PROFILES = Path(__file__).resolve().parents[1] / "profiles"
 
 @pytest.mark.parametrize("language,expected", [
     ("ar", True), ("ar-SA", True), ("ar_EG", True), ("fa", True), ("he", True), ("ur", True),
-    ("en", False), ("zh", False), ("ru", False), ("arc", False),
+    ("en", False), ("zh", False), ("ru", False), ("fr", False), ("arc", False),
 ])
 def test_is_rtl(language, expected) -> None:
     assert is_rtl(language) is expected
@@ -37,7 +37,7 @@ def test_pages_post_is_wrapped_in_a_right_to_left_markdown_block(tmp_path, monke
     assert body.endswith("{% endraw %}\n\n</div>\n")
 
 
-@pytest.mark.parametrize("language", ["en", "zh", "ru"])
+@pytest.mark.parametrize("language", ["en", "zh", "ru", "fr"])
 def test_left_to_right_pages_post_is_unchanged(tmp_path, monkeypatch, language) -> None:
     assert _post_body(tmp_path, monkeypatch, language) == "{% raw %}\n## عنوان\n\n- بند\n{% endraw %}\n"
 

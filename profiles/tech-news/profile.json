@@ -4,7 +4,8 @@
   "display_names": {
     "zh": "科技新闻",
     "ru": "Новости технологий",
-    "ar": "أخبار التقنية"
+    "ar": "أخبار التقنية",
+    "fr": "Actualités technologiques"
   },
   "match": "match.md",
   "analysis": "analysis.md",
