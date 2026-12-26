@@ -128,7 +128,7 @@
 | **RSS / Atom** | 任意 RSS 或 Atom 订阅源（支持全文提取） | — |
 | **Reddit** | Subreddit 帖子 + 用户动态 | 支持（前 N 条评论） |
 | **Telegram** | 公开频道消息 | — |
-| **Twitter / X** | 用户推文 + 关键词搜索（Apify，或免费 Playwright + Cookie 抓取用户推文——[指南](docs/twitter-cookies.md)） | 支持（前 N 条回复） |
+| **Twitter / X** | 用户推文（Apify 或 [Playwright](docs/twitter-cookies.md)）；关键词搜索（仅 Apify） | 前 N 条回复（仅 Apify） |
 | **GitHub** | 用户动态 & 仓库 Release | — |
 | **OpenBB** | 按观察列表 / Provider 抓取金融公司新闻 | — |
 | **GDELT** | 按查询词搜索新闻 | — |
@@ -305,7 +305,7 @@ cp data/config.example.json data/config.json  # 自定义信息源
 | [升级到 2.0](docs/upgrading.md) | 从旧版（`1.x`）配置升级到 Horizon 2.0 的迁移步骤 |
 | [评分机制](docs/scoring.md) | Horizon 如何按 0–10 分评估和排序内容 |
 | [抓取器](docs/scrapers.md) | 信息源抓取器实现与扩展说明 |
-| [Twitter / X Cookie 配置指南](docs/twitter-cookies.md) | 免费 Playwright + Cookie 模式抓取 Twitter/X 用户推文（替代 Apify） |
+| [Twitter / X Cookie 配置指南](docs/twitter-cookies.md) | 使用 Playwright 和已登录的 X 账号获取用户推文，无需支付 Apify 费用 |
 | [内容提取器](docs/extractors.md) | RSS 全文提取（`trafilatura`、Firecrawl、Outcrawl、SpecStream） |
 | [MCP 工具](src/mcp/README.md) | MCP 客户端可调用的工具说明 |
 | [Agent Skill](docs/agent-skill.md) | 让 AI 助手配置、运行、定制、定时投递和扩展 Horizon |

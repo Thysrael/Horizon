@@ -233,7 +233,12 @@ Behavior:
 
 **File**: `src/scrapers/twitter.py`
 
-Uses the [Apify](https://apify.com) platform to bypass Twitter's anti-scraping measures. The actor `altimis~scweet` is called via the Apify REST API.
+Both modes fetch user timelines. Only Apify supports keyword searches and fetching reply text.
+
+- **Apify** (default): set `APIFY_TOKEN` in your `.env`. Get a token at [console.apify.com](https://console.apify.com/account/integrations).
+- **Playwright**: requires a logged-in X account, but no Apify account or fees. See the [Twitter / X Cookie Guide](twitter-cookies.md).
+
+In Apify mode, Horizon calls the `altimis~scweet` actor via the Apify REST API.
 
 Flow:
 1. POST to `/v2/acts/{actor_id}/runs` to trigger a run
@@ -274,9 +279,5 @@ When users are configured, a single profile run fetches their timelines together
 - `mode` — `"apify"` (default) or `"playwright"`
 - `cookie_dir` — directory holding exported cookie JSON files (Playwright mode; default: `data`)
 - `cookie_file_pattern` — glob matched inside `cookie_dir` for cookie files (default: `x_cookies_*.json`)
-
-**Playwright mode (free)**: set `mode: "playwright"` to fetch user timelines with Playwright and a logged-in browser cookie session instead of the paid Apify actor. Keyword searches stay Apify-only. See the [Twitter / X Cookie Guide](twitter-cookies.md) for cookie export, multi-account rotation, proxy setup, and troubleshooting.
-
-**Authentication**: Set `APIFY_TOKEN` in your `.env`. Get a token at [console.apify.com](https://console.apify.com/account/integrations).
 
 **Extracted data**: tweet text in `content`, URL, author, publish time, likes, retweets, replies, views, category, and (optionally) typed reply comments in `comments`.
