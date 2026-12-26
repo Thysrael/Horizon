@@ -99,8 +99,8 @@ def test_build_config_hackernews_follows_selection_and_count():
 
     assert rss_config.sources.hackernews.enabled is False
     assert wizard._count_sources(rss_config) == 1
-    assert default_config.sources.hackernews.enabled is True
-    assert wizard._count_sources(default_config) == 1
+    assert default_config.sources.hackernews.enabled is False
+    assert wizard._count_sources(default_config) == 0
     assert default_config.processing.profile_settings["tech-news"].threshold == 7.0
     assert default_config.processing.profile_settings["tech-blog"].topic_dedup is False
     assert default_config.digest.profile_order == [
@@ -345,31 +345,31 @@ def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch):
     assert logging_calls == ["DEBUG"]
 
 
-def test_merge_empty_selection_keeps_existing_disabled_hackernews():
-    existing = Config.model_validate({
-        "ai": {"provider": "ollama", "model": "old", "api_key_env": ""},
-        "sources": {"hackernews": {"enabled": False}},
-    })
-    new = wizard.build_config(
-        AIConfig(provider=AIProvider.OLLAMA, model="new", api_key_env=""),
-        [],
-    )
+@pytest.mark.parametrize(
+    "previous, merge, selected, expected",
+    [
+        pytest.param(None, False, [], True, id="fresh-default"),
+        pytest.param(False, False, [], True, id="replace-default"),
+        pytest.param(False, True, [], False, id="keep-disabled"),
+        pytest.param(True, True, [], True, id="keep-enabled"),
+        pytest.param(False, True, [{"type": "hackernews"}], True, id="explicit-selection"),
+    ],
+)
+def test_wizard_saves_hackernews_setting(monkeypatch, tmp_path, previous, merge, selected, expected):
+    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+    storage = wizard.StorageManager(data_dir=str(tmp_path))
+    if previous is not None:
+        storage.save_config(Config(ai=ai, sources={"hackernews": {"enabled": previous}}))
 
-    merged = wizard.merge_configs(new, existing, hackernews_selected=False)
+    monkeypatch.setattr("sys.argv", ["horizon-wizard", "--data-dir", str(tmp_path)])
+    monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
+    monkeypatch.setattr(wizard, "configure_ai", lambda: ai)
+    monkeypatch.setattr(wizard, "get_interests", lambda: "test")
+    monkeypatch.setattr(wizard, "load_presets", lambda **kwargs: {"domains": []})
+    monkeypatch.setattr(wizard, "_ai_recommendations_available", lambda config: False)
+    monkeypatch.setattr(wizard, "select_sources", lambda *args: selected)
+    monkeypatch.setattr(wizard.Confirm, "ask", lambda *args, **kwargs: merge)
 
-    assert merged.sources.hackernews.enabled is False
+    wizard.main()
 
-
-def test_merge_explicit_hackernews_selection_enables_it():
-    existing = Config.model_validate({
-        "ai": {"provider": "ollama", "model": "old", "api_key_env": ""},
-        "sources": {"hackernews": {"enabled": False}},
-    })
-    new = wizard.build_config(
-        AIConfig(provider=AIProvider.OLLAMA, model="new", api_key_env=""),
-        [{"type": "hackernews", "config": {}}],
-    )
-
-    merged = wizard.merge_configs(new, existing, hackernews_selected=True)
-
-    assert merged.sources.hackernews.enabled is True
+    assert storage.load_config().sources.hackernews.enabled is expected

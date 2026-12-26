@@ -299,13 +299,6 @@ def build_config(
         elif src_type == "hackernews":
             hn_enabled = True
 
-    # Keep HackerNews as the fallback when no recommendation was selected.
-    hn_config = HackerNewsConfig(
-        enabled=hn_enabled or not selected_sources,
-        fetch_top_stories=30,
-        min_score=100,
-    )
-
     reddit_config = RedditConfig(
         enabled=bool(reddit_subreddits or reddit_users),
         subreddits=reddit_subreddits,
@@ -320,7 +313,7 @@ def build_config(
 
     sources = SourcesConfig(
         github=github_sources,
-        hackernews=hn_config,
+        hackernews=HackerNewsConfig(enabled=hn_enabled),
         rss=rss_sources,
         reddit=reddit_config,
         telegram=telegram_config,
@@ -347,12 +340,7 @@ def build_config(
     )
 
 
-def merge_configs(
-    new_config: Config,
-    existing_config: Config,
-    *,
-    hackernews_selected: bool | None = None,
-) -> Config:
+def merge_configs(new_config: Config, existing_config: Config) -> Config:
     """Merge new config into existing config, deduplicating sources.
 
     Rules:
@@ -363,11 +351,6 @@ def merge_configs(
     Args:
         new_config: Newly generated config.
         existing_config: Existing config to merge into.
-
-        hackernews_selected: Whether the user explicitly picked HackerNews.
-            When False, the fallback HackerNews setting from build_config()
-            is ignored and the existing setting is kept. None uses the
-            incoming setting as-is.
 
     Returns:
         Merged Config object.
@@ -387,8 +370,8 @@ def merge_configs(
     telegram_added = _append_new(
         target.telegram.channels, incoming.telegram.channels, lambda channel: channel.channel
     )
-    incoming_hn = incoming.hackernews.enabled if hackernews_selected is None else hackernews_selected
-    target.hackernews.enabled = target.hackernews.enabled or (incoming_hn and incoming.hackernews.enabled)
+    if incoming.hackernews.enabled:
+        target.hackernews.enabled = True
     if (reddit_subreddits_added or reddit_users_added) and incoming.reddit.enabled:
         target.reddit.enabled = True
     if telegram_added and incoming.telegram.enabled:
@@ -492,32 +475,27 @@ def main():
 
     # Step 5: Interactive source selection
     selected = select_sources(preset_sources, ai_sources)
-    hackernews_selected = any(src.get("type") == "hackernews" for src in selected)
 
     # Step 6: Build config
     config = build_config(ai_config, selected)
 
     # Merge with existing config if present
-    keeps_existing_hackernews = False
     try:
         existing = storage.load_config()
-        if Confirm.ask(
-            "\nExisting config.json found. Merge new sources into it?",
-            default=True,
-            console=console,
-        ):
-            config = merge_configs(
-                config, existing, hackernews_selected=hackernews_selected
-            )
-            keeps_existing_hackernews = not selected
     except FileNotFoundError:
-        pass
+        existing = None
 
-    if not selected:
-        if keeps_existing_hackernews:
+    if existing is not None and Confirm.ask(
+        "\nExisting config.json found. Merge new sources into it?",
+        default=True,
+        console=console,
+    ):
+        config = merge_configs(config, existing)
+        if not selected:
             console.print("[yellow]No sources selected. Keeping the existing HackerNews setting.[/yellow]")
-        else:
-            console.print("[yellow]No sources selected. Adding HackerNews as default.[/yellow]")
+    elif not selected:
+        config.sources.hackernews.enabled = True
+        console.print("[yellow]No sources selected. Adding HackerNews as default.[/yellow]")
 
     # Save
     path = storage.save_config(config, backup=True)
