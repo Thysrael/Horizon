@@ -625,6 +625,8 @@ For example, the configuration above starts three discovery runs: one for both u
 
 The scraper uses the `altimis/scweet` actor by default. You can override it with `actor_id` if needed.
 
+**Playwright mode (free)**: set `mode: "playwright"` to fetch user timelines with Playwright and a logged-in cookie session instead of Apify. Point `cookie_dir` (default: `data`) and `cookie_file_pattern` (default: `x_cookies_*.json`) at your exported cookie JSON files. Keyword queries stay Apify-only. Full setup, including multi-account rotation and proxies: [Twitter / X Cookie Guide](twitter-cookies.md).
+
 ### OpenBB Financial News
 
 OpenBB is useful when you want equity or macro news from providers such as yfinance, Benzinga, FMP, Intrinio, Tiingo, SEC, or Federal Reserve through one SDK.

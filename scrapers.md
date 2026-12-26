@@ -271,6 +271,11 @@ When users are configured, a single profile run fetches their timelines together
 - `reply_min_likes` — minimum likes required for a reply to be included
 - `actor_id` — Apify actor ID (default: `altimis~scweet`)
 - `apify_token_env` — environment variable name containing the Apify API token
+- `mode` — `"apify"` (default) or `"playwright"`
+- `cookie_dir` — directory holding exported cookie JSON files (Playwright mode; default: `data`)
+- `cookie_file_pattern` — glob matched inside `cookie_dir` for cookie files (default: `x_cookies_*.json`)
+
+**Playwright mode (free)**: set `mode: "playwright"` to fetch user timelines with Playwright and a logged-in browser cookie session instead of the paid Apify actor. Keyword searches stay Apify-only. See the [Twitter / X Cookie Guide](twitter-cookies.md) for cookie export, multi-account rotation, proxy setup, and troubleshooting.
 
 **Authentication**: Set `APIFY_TOKEN` in your `.env`. Get a token at [console.apify.com](https://console.apify.com/account/integrations).
 
