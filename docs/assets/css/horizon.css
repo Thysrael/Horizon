@@ -180,6 +180,7 @@ h1, h2, h3, h4, h5, h6 {
   font-size: 0.8em;
   line-height: 1.4;
   backdrop-filter: blur(4px);
+  cursor: pointer;
 }
 
 .lang-toggle svg {
@@ -187,12 +188,12 @@ h1, h2, h3, h4, h5, h6 {
   width: 1.15em;
   height: 1.15em;
   flex: none;
+  pointer-events: none;
 }
 
 .lang-toggle .lang-chevron {
   width: 0.85em;
   height: 0.85em;
-  pointer-events: none;
 }
 
 .lang-select {

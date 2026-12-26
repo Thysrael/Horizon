@@ -14,9 +14,7 @@ title: Home
 {% assign known = site.data.languages | map: "code" %}
 {% for lang in site.data.languages %}
 {% assign group = groups | where: "name", lang.code | first %}
-{% if group %}
 {% include home-section.html code=lang.code meta=lang posts=group.items %}
-{% endif %}
 {% endfor %}
 {% for group in groups %}
 {% unless known contains group.name %}

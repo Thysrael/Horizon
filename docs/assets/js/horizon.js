@@ -57,18 +57,28 @@
       .catch(function () { /* leave the page as it is */ });
   }
 
+  function showSection(sections, code) {
+    sections.forEach(function (section) {
+      section.classList.toggle('hidden', section.id !== 'lang-' + code);
+    });
+  }
+
   function buildLanguageSwitcher(index, sections, pageLang) {
     var choices;
     var current;
     if (sections.length) {
-      // Home page: every language that has a published post; the saved
-      // preference picks one of them.
+      // Home page: the switcher lists every language that has a published
+      // post, and the saved preference picks one of them. Sections without
+      // posts stay hidden.
       var posted = {};
       index.posts.forEach(function (row) { posted[row[1]] = true; });
       choices = index.languages.filter(function (lang) { return posted[lang.code]; });
       var saved = null;
       try { saved = localStorage.getItem('horizon-lang'); } catch (e) { /* noop */ }
       current = posted[saved] ? saved : (choices[0] || {}).code;
+      if (!current) current = sections[0].id.replace('lang-', '');
+      showSection(sections, current);
+      if (choices.length < 2) return;
     } else {
       // Digest page: the versions of this date, as the posts give them; the
       // article on screen decides which one is shown.
@@ -78,15 +88,15 @@
       index.posts.forEach(function (row) { if (row[0] === day) versions[row[1]] = row[2]; });
       choices = index.languages.filter(function (lang) { return versions[lang.code]; })
         .map(function (lang) { return { code: lang.code, name: lang.name, switcher: lang.switcher, url: versions[lang.code] }; });
+      if (choices.length < 2) return;
     }
-    if (choices.length < 2) return;
     if (!choices.some(function (choice) { return choice.code === current; })) current = choices[0].code;
 
     function find(code) {
       return choices.filter(function (choice) { return choice.code === code; })[0];
     }
 
-    var box = document.createElement('div');
+    var box = document.createElement('label');
     box.className = 'lang-toggle';
     box.innerHTML =
       '<svg class="lang-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' +
@@ -108,12 +118,6 @@
         '<path d="M6 9l6 6 6-6"/></svg>');
     document.body.insertBefore(box, document.body.firstChild);
 
-    function showSection(code) {
-      sections.forEach(function (section) {
-        section.classList.toggle('hidden', section.id !== 'lang-' + code);
-      });
-    }
-
     function apply(code) {
       var choice = find(code) || choices[0];
       select.value = choice.code;
@@ -127,14 +131,13 @@
       try { localStorage.setItem('horizon-lang', choice.code); } catch (e) { /* noop */ }
       apply(choice.code);
       if (sections.length) {
-        showSection(choice.code);
+        showSection(sections, choice.code);
       } else if (choice.url && choice.url !== window.location.pathname) {
         window.location.href = choice.url;
       }
     });
 
     apply(current);
-    if (sections.length) showSection(current);
   }
 
   document.addEventListener('DOMContentLoaded', function () {

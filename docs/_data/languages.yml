@@ -20,6 +20,7 @@
     docs: 文档
     digest: 每日速递
     subscribe: 订阅中文
+    empty: 暂无内容
     links:
       - title: 配置指南
         url: configuration
@@ -40,6 +41,7 @@
     docs: Documentation
     digest: Daily Digest
     subscribe: Subscribe English
+    empty: No posts yet
     links:
       - title: Configuration Guide
         url: configuration
@@ -60,6 +62,7 @@
     docs: أدلة الاستخدام (بالإنجليزية فقط)
     digest: النشرة اليومية
     subscribe: اشترك بالعربية
+    empty: لا توجد نشرات بعد
     links:
       - title: دليل الإعداد
         url: configuration

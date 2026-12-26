@@ -25,6 +25,8 @@
 <ul>
 {%- for post in include.posts limit:20 %}
   <li><a href="{{ post.url | relative_url }}">{{ post.date | date: "%Y-%m-%d" }}</a></li>
+{%- else %}
+  <li><em>{{ meta.home.empty | default: "—" }}</em></li>
 {%- endfor %}
 </ul>
 
