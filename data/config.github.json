@@ -60,6 +60,12 @@
         "repo": "triton",
         "enabled": true,
         "profile": "tech-news"
+      },
+      {
+        "type": "trending",
+        "enabled": true,
+        "category": "github-trending",
+        "profile": "tech-news"
       }
     ],
     "hackernews": {
@@ -99,13 +105,6 @@
         "category": "finance",
         "profile": "finance-news",
         "content_extractor": "trafilatura"
-      },
-      {
-        "name": "GitHub Trending - Daily",
-        "url": "https://mshibanami.github.io/GitHubTrendingRSS/daily/all.xml",
-        "enabled": true,
-        "category": "github-trending",
-        "profile": "tech-news"
       },
       {
         "name": "Semianalysis",

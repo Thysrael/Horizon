@@ -230,11 +230,11 @@
       "keywords": ["open source", "开源", "devtools", "开发工具", "cli", "terminal", "终端", "editor", "编辑器", "vim", "neovim", "emacs", "vscode", "git", "ci/cd", "devops"],
       "sources": [
         {
-          "type": "rss",
+          "type": "github_trending",
           "description": "GitHub Trending — daily popular repositories",
           "description_zh": "GitHub Trending — 每日热门仓库",
           "tags": ["github", "trending"],
-          "config": { "name": "GitHub Trending - Daily", "url": "https://mshibanami.github.io/GitHubTrendingRSS/daily/all.xml", "category": "github-trending" }
+          "config": { "category": "github-trending" }
         },
         {
           "type": "reddit_subreddit",
