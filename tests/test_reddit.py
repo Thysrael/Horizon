@@ -176,6 +176,32 @@ def _old_comments_html() -> str:
     """
 
 
+def test_old_reddit_comments_skip_moderator_comments_but_not_their_neighbours():
+    def comment(author, score, tagline, replies=""):
+        return f"""
+        <div class="thing comment" data-fullname="t1_{author}" data-author="{author}" data-score="{score}">
+          <div class="entry"><p class="tagline">{tagline}</p>
+            <div class="usertext-body"><div class="md">comment by {author}</div></div></div>
+          <div class="child">{replies}</div>
+        </div>"""
+
+    moderator = (
+        '<a class="author moderator">AutoModerator</a>'
+        '<span class="userattrs">[<a class="moderator">M</a>]</span>'
+    )
+    page = comment("AutoModerator", 100, moderator) + comment(
+        "alice", 20, '<a class="author">alice</a>', replies=comment("mod", 5, moderator)
+    )
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, text=page))
+    client = httpx.AsyncClient(transport=transport)
+    scraper = RedditScraper(_make_config(fetch_comments=3), client)
+
+    comments = asyncio.run(scraper._fetch_comments_html("LocalLLaMA", "p1", 3))
+    asyncio.run(client.aclose())
+
+    assert [c["author"] for c in comments] == ["alice"]
+
+
 def test_reddit_fetch_uses_browser_like_headers():
     requests = []
 
