@@ -188,3 +188,18 @@ def test_valid_cookie_file_after_malformed_one_keeps_original_numbering(
     assert "with cookie #2" in caplog.text
     assert "with cookie #1" not in caplog.text
     browser.close.assert_awaited_once()
+
+
+def test_escaped_post_text_is_decoded_in_title_and_content(tmp_path):
+    item = _make_scraper(tmp_path)._parse_tweet(
+        {
+            "tweet_id": "1",
+            "text": "AT&amp;T Q&amp;A: latency &lt; 10ms, was &gt; 50ms in the old build",
+            "datetime": "2026-11-01T00:00:00+00:00",
+        },
+        "alice",
+    )
+
+    assert item is not None
+    assert item.content == "AT&T Q&A: latency < 10ms, was > 50ms in the old build"
+    assert item.title == "@alice: AT&T Q&A: latency < 10ms, was > 50ms in the old bu..."

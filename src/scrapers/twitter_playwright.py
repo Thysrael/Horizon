@@ -8,6 +8,7 @@ import logging
 import os
 import random
 from datetime import datetime, timezone
+from html import unescape
 from pathlib import Path
 from typing import List, Optional
 
@@ -409,7 +410,7 @@ class TwitterPlaywrightScraper(BaseScraper):
             if not tweet_id:
                 return None
 
-            text = tweet.get("text", "")
+            text = unescape(tweet.get("text") or "")  # X escapes &, < and > in post text
             if not text:
                 return None
 
