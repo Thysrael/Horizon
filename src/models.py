@@ -746,6 +746,21 @@ class DigestConfig(BaseModel):
         return value
 
 
+class TranslationConfigModel(BaseModel):
+    """Optional Google Translate settings for digest output beyond built-in locales."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    provider: Literal["none", "google_cloud", "google_web"] = "none"
+    api_key_env: str = "GOOGLE_TRANSLATE_API_KEY"
+    source_language: str = "en"
+    cache_path: Optional[str] = "data/translation_cache.json"
+    max_chunk_chars: int = 4500
+    timeout_sec: float = 15.0
+    fallback_to_source: bool = True
+
+
 class Config(BaseModel):
     """Main configuration model."""
 
@@ -758,6 +773,7 @@ class Config(BaseModel):
     digest: DigestConfig = Field(default_factory=DigestConfig)
     processing: ProcessingConfig = Field(default_factory=ProcessingConfig)
     display: DisplayConfig = Field(default_factory=DisplayConfig)
+    translation: TranslationConfigModel = Field(default_factory=TranslationConfigModel)
     extractors: Dict[str, ExtractorConfig] = Field(default_factory=dict)
     email: Optional[EmailConfig] = None
     webhook: Optional[WebhookConfig] = None

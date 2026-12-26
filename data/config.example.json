@@ -30,6 +30,16 @@
   "display": {
     "icon_style": "emoji"
   },
+  "translation": {
+    "enabled": false,
+    "provider": "google_cloud",
+    "api_key_env": "GOOGLE_TRANSLATE_API_KEY",
+    "source_language": "en",
+    "cache_path": "data/translation_cache.json",
+    "max_chunk_chars": 4500,
+    "timeout_sec": 15,
+    "fallback_to_source": true
+  },
   "email": {
     "enabled": false,
     "smtp_server": "smtp.qq.com",
