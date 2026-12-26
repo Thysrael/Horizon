@@ -207,6 +207,31 @@ def test_deduplicates_translations_and_excludes_current_url_before_limit(tmp_pat
     assert all("/atlas" not in entry["url"] for entry in excluded)
 
 
+def test_treats_tracking_and_slash_variants_as_the_same_story(tmp_path):
+    for day, url in enumerate(
+        [
+            "https://example.com/atlas/?edition=uk",
+            "https://example.com/atlas?utm_source=feed&edition=uk",
+            "https://example.com/atlas?edition=us",
+            "https://example.com:bad/atlas",
+        ],
+        start=1,
+    ):
+        (tmp_path / f"horizon-2026-03-0{day}-en.md").write_text(
+            story("Atlas preview", "Atlas preview.", url), encoding="utf-8"
+        )
+    tool = HistorySearchTool(tmp_path)
+
+    results = search(tool, "Atlas", exclude_url="https://example.com/atlas?edition=uk")
+
+    assert {entry["url"] for entry in results} == {
+        "https://example.com/atlas?edition=us",
+        "https://example.com:bad/atlas",
+    }
+    malformed = search(tool, "Atlas", exclude_url="https://example.com:bad/atlas/#section")
+    assert "https://example.com:bad/atlas" not in {entry["url"] for entry in malformed}
+
+
 def test_bounds_returned_summary_and_handles_missing_archive(tmp_path):
     tool = HistorySearchTool(tmp_path / "missing")
     assert search(tool, "Atlas") == []
