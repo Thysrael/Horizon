@@ -8,6 +8,7 @@ import math
 import re
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from html import unescape
 from typing import Any, List, Optional, cast
 from urllib.parse import urljoin, urlsplit
 
@@ -478,6 +479,8 @@ class RedditScraper(BaseScraper):
     @staticmethod
     def _strip_html(value: str) -> str:
         text = re.sub(r"<[^>]+>", " ", value)
+        # Decode after removing tags, so escaped "<...>" in a post stays text.
+        text = unescape(text)
         return re.sub(r"\s+", " ", text).strip()
 
     async def _fetch_comments(self, subreddit: str, post_id: str) -> List[dict]:

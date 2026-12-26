@@ -598,6 +598,27 @@ def test_rss_fallback_passes_time_filter(sort, expected):
     assert requests[0].url.params.get("t") == expected
 
 
+def test_rss_fallback_decodes_html_entities_in_the_body():
+    # Atom content is HTML, so entities survive the XML decoding.
+    feed = _RSS_FEED.replace(
+        "RSS body",
+        "&lt;div&gt;I&amp;#39;m on R&amp;amp;D: &amp;quot;a &amp;lt;b&amp;gt; c&amp;quot;"
+        "&lt;/div&gt; &amp;#32; submitted by &amp;#32; /u/alice",
+    )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, text=feed))) as client:
+            config = _make_config(fetch_comments=0)
+            scraper = RedditScraper(config, client)
+            return await scraper._fetch_subreddit_rss(
+                config.subreddits[0], datetime(2029, 12, 31, tzinfo=timezone.utc)
+            )
+
+    items = asyncio.run(run())
+
+    assert items[0].content == 'I\'m on R&D: "a <b> c" submitted by /u/alice'
+
+
 def test_old_reddit_crosspost_relative_url_keeps_the_listing():
     timestamp_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     html = _old_listing_html() + f"""
