@@ -2,6 +2,7 @@
 
 import os
 import re
+from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 from typing import List, Optional
 from urllib.parse import quote
@@ -56,7 +57,13 @@ class GitHubScraper(BaseScraper):
                 continue
 
             if source.type == "user_events" and source.username:
-                await result.collect(source.username, self._fetch_user_events(source, since))
+                try:
+                    async for items in self._user_event_pages(source, since):
+                        result.items.extend(items)
+                except Exception as exc:
+                    result.fail(source.username, exc)
+                else:
+                    result.successful += 1
             elif source.type == "repo_releases" and source.owner and source.repo:
                 await result.collect(f"{source.owner}/{source.repo}", self._fetch_repo_releases(source, since))
             elif source.type == "trending":
@@ -149,23 +156,13 @@ class GitHubScraper(BaseScraper):
             )
         return items
 
-    async def _fetch_user_events(
+    async def _user_event_pages(
         self,
         source: GitHubSourceConfig,
         since: datetime,
-    ) -> List[ContentItem]:
-        """Fetch public events for a user.
-
-        Args:
-            source: GitHub source configuration
-            since: Only fetch events after this time
-
-        Returns:
-            List[ContentItem]: Event content items
-        """
+    ) -> AsyncIterator[list[ContentItem]]:
+        """Yield completed pages so a later failure cannot discard earlier events."""
         url = f"{self.base_url}/users/{source.username}/events/public"
-        items = []
-
         seen_ids: set[str] = set()
         # GitHub's events timeline exposes at most 300 events (100 per page).
         # Keep the same API endpoint and only use Link to decide whether to continue.
@@ -175,12 +172,16 @@ class GitHubScraper(BaseScraper):
                 params={"per_page": 100, "page": page},
             )
             response.raise_for_status()
+            items = []
+            has_recent_events = False
             for event in response.json():
                 created_at = datetime.fromisoformat(
                     event["created_at"].replace("Z", "+00:00")
                 )
                 if created_at < since:
                     continue
+                # Even untracked event types tell us the page is still in the window.
+                has_recent_events = True
                 if event["type"] not in {
                     "PushEvent", "CreateEvent", "ReleaseEvent", "PublicEvent", "WatchEvent"
                 }:
@@ -189,10 +190,9 @@ class GitHubScraper(BaseScraper):
                 if item and item.id not in seen_ids:
                     seen_ids.add(item.id)
                     items.append(item)
-            if "next" not in response.links:
+            yield items
+            if not has_recent_events or "next" not in response.links:
                 break
-
-        return items
 
     def _parse_event(self, event: dict, source: GitHubSourceConfig) -> Optional[ContentItem]:
         """Parse GitHub event into ContentItem.

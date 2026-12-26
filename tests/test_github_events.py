@@ -2,21 +2,24 @@ import asyncio
 from datetime import datetime, timezone
 
 import httpx
+import pytest
 
 from src.models import GitHubSourceConfig
 from src.scrapers.github import GitHubScraper
 
 
-def _fetch_events(events):
+def _fetch_pages(handle):
     async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(
-            lambda _: httpx.Response(200, json=events)
-        )) as client:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
             source = GitHubSourceConfig(type="user_events", username="torvalds")
             scraper = GitHubScraper([source], client)
             return await scraper.fetch(datetime(2026, 11, 1, tzinfo=timezone.utc))
 
     return asyncio.run(run())
+
+
+def _fetch_events(events):
+    return _fetch_pages(lambda _: httpx.Response(200, json=events))
 
 
 def _push_event(payload):
@@ -73,12 +76,7 @@ def test_user_events_include_following_pages_within_window():
         headers = {"Link": '<https://api.github.com/users/torvalds/events/public?page=2&per_page=100>; rel="next"'} if page == 1 else {}
         return httpx.Response(200, json=pages[page], headers=headers)
 
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-            scraper = GitHubScraper([GitHubSourceConfig(type="user_events", username="torvalds")], client)
-            return await scraper.fetch(datetime(2026, 11, 1, tzinfo=timezone.utc))
-
-    result = asyncio.run(run())
+    result = _fetch_pages(handle)
     assert result.status == "success"
     assert [item.id for item in result.items] == ["github:event:1", "github:event:2"]
     assert requested == [(1, "100"), (2, "100")]
@@ -95,30 +93,39 @@ def test_user_event_page_limit():
         headers = {"Link": f'<https://api.github.com/users/torvalds/events/public?page={page + 1}&per_page=100>; rel="next"'}
         return httpx.Response(200, json=[{**_push_event({}), "id": str(page)}], headers=headers)
 
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-            scraper = GitHubScraper([GitHubSourceConfig(type="user_events", username="torvalds")], client)
-            return await scraper.fetch(datetime(2026, 11, 1, tzinfo=timezone.utc))
-
-    result = asyncio.run(run())
+    result = _fetch_pages(handle)
     assert [item.id for item in result.items] == ["github:event:1", "github:event:2", "github:event:3"]
     assert requested == [1, 2, 3]
 
 
-def test_user_event_later_page_failure_is_reported():
+def test_user_events_stop_only_after_a_whole_page_is_stale():
+    stale = {**_push_event({}), "created_at": "2026-10-31T23:59:59Z"}
+    boundary = {**_push_event({}), "type": "IssuesEvent", "created_at": "2026-11-01T00:00:00Z"}
+    pages = {1: [stale, boundary], 2: [stale]}
+    requested = []
+
     def handle(request):
-        if request.url.params.get("page") == "2":
+        page = int(request.url.params["page"])
+        requested.append(page)
+        return httpx.Response(200, json=pages[page], headers={
+            "Link": f'<https://api.github.com/users/torvalds/events/public?page={page + 1}>; rel="next"',
+        })
+
+    result = _fetch_pages(handle)
+    assert result.status == "empty"
+    assert requested == [1, 2]
+
+
+@pytest.mark.parametrize("failed_page", [1, 2])
+def test_user_event_failure_preserves_completed_pages(failed_page):
+    def handle(request):
+        if int(request.url.params["page"]) == failed_page:
             return httpx.Response(503)
         return httpx.Response(200, json=[_push_event({})], headers={
             "Link": '<https://api.github.com/users/torvalds/events/public?page=2>; rel="next"',
         })
 
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-            scraper = GitHubScraper([GitHubSourceConfig(type="user_events", username="torvalds")], client)
-            return await scraper.fetch(datetime(2026, 11, 1, tzinfo=timezone.utc))
-
-    result = asyncio.run(run())
-    assert result.status == "failure"
+    result = _fetch_pages(handle)
+    assert result.status == ("failure" if failed_page == 1 else "partial_failure")
     assert "503" in result.failures["torvalds"]
-    assert result.items == []
+    assert [item.id for item in result.items] == ([] if failed_page == 1 else ["github:event:1"])
