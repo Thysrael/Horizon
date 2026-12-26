@@ -178,6 +178,36 @@ def test_russian_summary_uses_localized_labels_and_artifact():
     assert "**Теги**: `#AI`, `#News`" in result
 
 
+def test_french_summary_uses_localized_labels_and_artifact():
+    profiles = ProfileRegistry.load(Path(__file__).resolve().parents[1] / "profiles", "tech-news")
+    summarizer = DailySummarizer(profile_names=profiles.names)
+    item = _make_item(1)
+    item.processing.artifacts["fr"] = ContentArtifact(
+        language="fr",
+        title="Actualités technologiques",
+        blocks=[
+            ContentBlock(
+                id="summary", title="Résumé", content="Description de la nouvelle.", primary=True
+            )
+        ],
+        sources=[
+            ArtifactSource(id="source-1", title="Source originale", url="https://example.com/source")
+        ],
+    )
+    item.metadata["discussion_url"] = "https://example.com/discussion"
+
+    result = _run_async(summarizer.generate_summary([item], "2026-04-25", 10, language="fr"))
+
+    assert result.startswith("# Briefing quotidien Horizon - 2026-04-25")
+    assert "> Contenus importants sélectionnés : 1 sur 10 éléments." in result
+    assert "## Actualités technologiques\n" in result
+    assert "[Actualités technologiques](https://example.com/items/1)" in result
+    assert "Description de la nouvelle." in result
+    assert "25/04/2026 08:00 · [Discussion](https://example.com/discussion)" in result
+    assert "<summary>Références</summary>" in result
+    assert "**Étiquettes**: `#AI`, `#News`" in result
+
+
 def _with_background_block(item: ContentItem, language: str, title: str, content: str) -> None:
     item.processing.artifacts[language] = ContentArtifact(
         language=language,
@@ -255,7 +285,7 @@ def test_arabic_summary_isolates_an_english_block():
     assert "**\u2066Context\u2069:** \u2066Not translated?\u2069" in result
 
 
-@pytest.mark.parametrize("language", ["en", "zh", "ru"])
+@pytest.mark.parametrize("language", ["en", "zh", "ru", "fr"])
 def test_left_to_right_digests_get_no_isolation_marks(language):
     item = _make_item(1)
     _with_background_block(item, language, "Context", "Body.")
@@ -265,7 +295,7 @@ def test_left_to_right_digests_get_no_isolation_marks(language):
     assert "\u2066" not in result and "\u2069" not in result
 
 
-@pytest.mark.parametrize("language", ["en", "zh", "ru"])
+@pytest.mark.parametrize("language", ["en", "zh", "ru", "fr"])
 def test_block_titles_keep_corner_brackets_outside_arabic(language):
     item = _make_item(1)
     _with_background_block(item, language, "Context", "Body.")
@@ -308,6 +338,14 @@ def test_russian_empty_summary_is_localized():
     assert "Сегодня нет важных новостей." in result
 
 
+def test_french_empty_summary_is_localized():
+    summarizer = DailySummarizer()
+    result = _run_async(summarizer.generate_summary([], "2026-04-25", 10, language="fr"))
+
+    assert "10 éléments analysés, mais aucun n'a atteint le seuil d'importance." in result
+    assert "Aucune évolution importante aujourd'hui." in result
+
+
 def test_russian_webhook_overview_and_item_are_localized():
     summarizer = DailySummarizer()
     item = _make_item(1)
@@ -318,6 +356,18 @@ def test_russian_webhook_overview_and_item_are_localized():
     assert "> Отобрано 1 из 10 материалов." in overview
     assert "Подробности будут отправлены отдельными сообщениями." in overview
     assert detail.startswith("Материал 1/1\n\n")
+
+
+def test_french_webhook_overview_and_item_are_localized():
+    summarizer = DailySummarizer()
+    item = _make_item(1)
+
+    overview = summarizer.generate_webhook_overview([item], "2026-04-25", 10, language="fr")
+    detail = summarizer.generate_webhook_item(item, language="fr", index=1, total=1)
+
+    assert "> Éléments importants sélectionnés : 1 sur 10 éléments récupérés." in overview
+    assert "Les détails vous seront envoyés élément par élément" in overview
+    assert detail.startswith("Élément 1/1\n\n")
 
 
 def test_generate_summary_groups_items_by_profile_with_heading_hierarchy():
