@@ -227,3 +227,30 @@ def test_lang_defaults_to_first_configured_language(monkeypatch):
     webhook_cli.main()
 
     assert run_calls == ["zh"]
+
+
+def test_config_error_escapes_rich_markup(monkeypatch):
+    import io
+    from rich.console import Console
+    from src.storage.manager import ConfigError
+
+    buf = io.StringIO()
+
+    class BrokenStorage:
+        def __init__(self, data_dir, config_path):
+            pass
+
+        def load_config(self):
+            raise ConfigError("invalid [/bold red] config")
+
+    monkeypatch.setattr(webhook_cli, "configure_logging", lambda console, level=None: None)
+    monkeypatch.setattr(webhook_cli, "load_dotenv", lambda: None)
+    monkeypatch.setattr(webhook_cli, "StorageManager", BrokenStorage)
+    monkeypatch.setattr(webhook_cli, "console", Console(file=buf, force_terminal=False))
+    monkeypatch.setattr("sys.argv", ["horizon-webhook"])
+
+    with pytest.raises(SystemExit) as exc_info:
+        webhook_cli.main()
+
+    assert exc_info.value.code == 1
+    assert "invalid [/bold red] config" in buf.getvalue()

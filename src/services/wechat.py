@@ -14,6 +14,7 @@ from typing import Any, Optional
 
 import httpx
 from rich.console import Console
+from rich.markup import escape
 
 from .. import __version__
 from ..ai.localization import get_labels
@@ -387,7 +388,7 @@ class WeChatNotifier:
         else:
             return WeChatDeliveryResult(WeChatDeliveryStatus.SUCCESS, chunks_sent=sent)
         logger.error("WeChat delivery failed after %d messages: %s", sent, detail)
-        self.console.print(f"[red]WeChat delivery failed: {detail}[/red]")
+        self.console.print(f"[red]WeChat delivery failed: {escape(detail)}[/red]")
         return WeChatDeliveryResult(status, detail, sent)
 
     async def send_daily_summary(self, summary: str, lang: str) -> WeChatDeliveryResult:

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from rich.console import Console
+from rich.markup import escape
 
 from . import __version__
 from .cli.arguments import add_data_dir_arguments, add_log_level_argument
@@ -75,7 +76,7 @@ def main():
             console.print(
                 f"[bold red]{icons['error']} Configuration file not found![/bold red]\n"
             )
-            console.print(f"Expected config: [cyan]{storage.config_path}[/cyan]\n")
+            console.print(f"Expected config: [cyan]{escape(str(storage.config_path))}[/cyan]\n")
 
             example_path = data_dir / "config.example.json"
             if not example_path.exists():
@@ -85,12 +86,12 @@ def main():
                 if target_parent != Path("."):
                     console.print(
                         f"Create the destination directory:\n"
-                        f"  [cyan]mkdir -p {shlex.quote(str(target_parent))}[/cyan]\n"
+                        f"  [cyan]mkdir -p {escape(shlex.quote(str(target_parent)))}[/cyan]\n"
                     )
                 console.print(
                     f"Copy the example config and edit it:\n"
-                    f"  [cyan]cp {shlex.quote(str(example_path))} "
-                    f"{shlex.quote(str(storage.config_path))}[/cyan]\n"
+                    f"  [cyan]cp {escape(shlex.quote(str(example_path)))} "
+                    f"{escape(shlex.quote(str(storage.config_path)))}[/cyan]\n"
                 )
             if args.config is None and data_dir == Path("data"):
                 console.print(
@@ -99,7 +100,7 @@ def main():
             sys.exit(1)
         except (ConfigError, OSError, UnicodeError) as e:
             console.print(
-                f"[bold red]{icons['error']} Error loading configuration: {e}[/bold red]"
+                f"[bold red]{icons['error']} Error loading configuration: {escape(str(e))}[/bold red]"
             )
             sys.exit(1)
 
@@ -112,7 +113,7 @@ def main():
         try:
             window = collection_hours(config.collection.time_window_hours, args.hours)
         except ValueError as exc:
-            console.print(f"[bold red]{icons['error']} {exc}[/bold red]")
+            console.print(f"[bold red]{icons['error']} {escape(str(exc))}[/bold red]")
             sys.exit(2)
 
         orchestrator = HorizonOrchestrator(config, storage, console=console)
@@ -122,7 +123,7 @@ def main():
         console.print(f"\n[yellow]{icons['warning']} Interrupted by user[/yellow]")
         sys.exit(0)
     except Exception as e:
-        console.print(f"\n[bold red]{icons['error']} Fatal error: {e}[/bold red]")
+        console.print(f"\n[bold red]{icons['error']} Fatal error: {escape(str(e))}[/bold red]")
         console.print_exception()
         sys.exit(1)
 
