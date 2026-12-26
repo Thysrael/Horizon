@@ -157,3 +157,27 @@ def test_collection_window_error_escapes_rich_markup(monkeypatch):
 
     assert exc_info.value.code == 2
     assert "bad [/bold red] value" in buf.getvalue()
+
+
+def test_missing_config_path_with_brackets_is_shown_verbatim(monkeypatch, tmp_path):
+    import io
+
+    from rich.console import Console
+
+    # Rich treats "[name]" as markup and drops it unless the path is escaped.
+    config_path = tmp_path / "[name]" / "horizon.json"
+    buf = io.StringIO()
+    monkeypatch.setattr(
+        main_module,
+        "console",
+        Console(file=buf, width=500, force_terminal=False, highlight=False),
+    )
+    monkeypatch.setattr(main_module, "configure_logging", lambda console, level=None: None)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["horizon", "--config", str(config_path)])
+
+    with pytest.raises(SystemExit) as exc_info:
+        main_module.main()
+
+    assert exc_info.value.code == 1
+    assert str(config_path) in buf.getvalue()
