@@ -110,6 +110,27 @@ def test_build_config_hackernews_follows_selection_and_count():
     ]
 
 
+def test_merge_keeps_distinct_trending_charts():
+    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+    existing = wizard.build_config(ai, [{"type": "github_trending", "config": {}}])
+    filters = [
+        {"since": "daily"},
+        {"since": "weekly"},
+        {"since": "weekly", "language": "python"},
+        {"since": " WEEKLY ", "language": "Python"},
+        {"since": "weekly", "language": "python", "spoken_language": "zh"},
+    ]
+    new = wizard.build_config(ai, [{"type": "github_trending", "config": cfg} for cfg in filters])
+
+    charts = wizard.merge_configs(new, existing).sources.github
+    assert [(c.since, c.language, c.spoken_language) for c in charts] == [
+        (None, None, None),
+        ("weekly", None, None),
+        ("weekly", "python", None),
+        ("weekly", "python", "zh"),
+    ]
+
+
 def test_merge_only_deduplicates_additions_and_preserves_existing_routes():
     existing = Config.model_validate({
         "ai": {"provider": "ollama", "model": "test", "api_key_env": ""},

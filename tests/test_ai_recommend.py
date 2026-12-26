@@ -41,10 +41,12 @@ def test_valid_recommendations_survive_malformed_entries(monkeypatch):
         "description": "AI research",
         "config": {"name": "Example", "url": "https://example.com/feed"},
     }
+    trending = {"type": "github_trending", "config": {"since": "weekly", "language": "python"}}
     response = json.dumps(
         {
             "sources": [
                 valid,
+                trending,
                 {"type": "unknown", "description": "bad", "config": {}},
                 {"type": [], "description": "bad", "config": {}},
                 {"type": "rss", "description": "bad", "config": []},
@@ -53,4 +55,7 @@ def test_valid_recommendations_survive_malformed_entries(monkeypatch):
         }
     )
 
-    assert _recommend(monkeypatch, response) == [{**valid, "origin": "ai"}]
+    assert _recommend(monkeypatch, response) == [
+        {**valid, "origin": "ai"},
+        {**trending, "origin": "ai"},
+    ]

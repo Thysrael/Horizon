@@ -83,17 +83,13 @@ class GitHubScraper(BaseScraper):
         days re-enters the digest each day. The ``since`` fetch window does
         not apply: the page is a live snapshot.
         """
-        period = (source.since or "daily").strip().lower()
-        if period not in {"daily", "weekly", "monthly"}:
-            period = "daily"
+        period, language, spoken = source.trending_filters()
         url = "https://github.com/trending"
-        if source.language:
-            url += "/" + quote(source.language.strip().lower().replace(" ", "-"))
+        if language:
+            url += "/" + quote(language)
         params = [f"since={period}"]
-        if source.spoken_language:
-            params.append(
-                f"spoken_language_code={quote(source.spoken_language.strip().lower())}"
-            )
+        if spoken:
+            params.append(f"spoken_language_code={quote(spoken)}")
         url += "?" + "&".join(params)
         headers = {
             "User-Agent": (

@@ -332,6 +332,15 @@ class GitHubSourceConfig(BaseModel):
     category: Optional[str] = None
     profile: ProfileRoute = None
 
+    def trending_filters(self) -> tuple[str, str, str]:
+        """Return the effective chart filters for both fetching and deduplication."""
+        period = (self.since or "").strip().lower()
+        if period not in {"daily", "weekly", "monthly"}:
+            period = "daily"
+        language = (self.language or "").strip().lower().replace(" ", "-")
+        spoken = (self.spoken_language or "").strip().lower()
+        return period, language, spoken
+
 
 class HackerNewsConfig(BaseModel):
     """Hacker News configuration."""

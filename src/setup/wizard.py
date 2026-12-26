@@ -401,11 +401,13 @@ def _append_new(existing, additions, key) -> bool:
     return added
 
 
-def _gh_key(src: GitHubSourceConfig) -> str:
+def _gh_key(src: GitHubSourceConfig) -> tuple[str | None, ...]:
     """Generate unique key for a GitHub source."""
     if src.type == "user_events":
-        return f"user:{src.username}"
-    return f"repo:{src.owner}/{src.repo}"
+        return src.type, src.username
+    if src.type == "trending":
+        return src.type, *src.trending_filters()
+    return src.type, src.owner, src.repo
 
 
 def main():

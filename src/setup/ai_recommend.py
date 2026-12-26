@@ -14,6 +14,7 @@ _SUPPORTED_SOURCE_TYPES = {
     "reddit_subreddit",
     "github_user",
     "github_repo",
+    "github_trending",
     "telegram",
 }
 
