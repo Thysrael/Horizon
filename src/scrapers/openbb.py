@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 from typing import Any, Iterable, List, Optional
 
 import httpx
@@ -98,6 +98,14 @@ class OpenBBScraper(BaseScraper):
             if not watchlist.enabled or not watchlist.symbols:
                 continue
             await result.collect(watchlist.name, self._fetch_watchlist(watchlist, since_utc))
+            if self.openbb_config.fetch_filings:
+                # The filings endpoint takes one symbol. Keep failures independent
+                # so a missing ticker cannot discard news or another ticker's filings.
+                for symbol in self._parse_symbols(watchlist.symbols):
+                    await result.collect(
+                        f"{watchlist.name}/filings/{symbol}",
+                        self._fetch_filings(watchlist, symbol, since_utc),
+                    )
         unique = []
         for item in result.items:
             # Match cross-source deduplication: distinct editorial routes must survive.
@@ -131,6 +139,46 @@ class OpenBBScraper(BaseScraper):
             item = self._raw_to_item(raw, watchlist, since_utc)
             if item is not None:
                 items.append(item)
+        return items
+
+    async def _fetch_filings(
+        self, watchlist: OpenBBWatchlist, symbol: str, since_utc: datetime
+    ) -> List[ContentItem]:
+        provider = self.openbb_config.filings_provider
+        response = await asyncio.to_thread(
+            self._obb.equity.fundamental.filings,
+            symbol=symbol,
+            provider=provider,
+            limit=watchlist.fetch_limit,
+        )
+        items = []
+        for row in getattr(response, "results", None) or []:
+            url = self._coerce_url(getattr(row, "report_url", None))
+            # report_date is the fiscal period end, often months before publication.
+            filed = getattr(row, "filing_date", None)
+            if isinstance(filed, date) and not isinstance(filed, datetime):
+                filed = datetime.combine(filed, time.min, tzinfo=timezone.utc)
+            published = self._coerce_datetime(filed)
+            if not url or published is None or published <= since_utc:
+                continue
+            form = getattr(row, "report_type", None) or "filing"
+            metadata = {"watchlist": watchlist.name, "provider": provider, "symbols": [symbol]}
+            if watchlist.category is not None:
+                metadata["category"] = watchlist.category
+            try:
+                items.append(ContentItem(
+                    id=self._generate_id("openbb", "filing", self._derive_native_id(url, published)),
+                    source_type=self.SOURCE_TYPE,
+                    title=f"{symbol} {form} ({published.date()})",
+                    url=url,
+                    content=getattr(row, "primary_doc_description", None),
+                    author=symbol,
+                    published_at=published,
+                    profile=watchlist.profile,
+                    metadata=metadata,
+                ))
+            except ValidationError as exc:
+                logger.warning("Skipping invalid OpenBB filing %s: %s", url, exc)
         return items
 
     def _raw_to_item(

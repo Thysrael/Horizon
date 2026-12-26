@@ -190,7 +190,7 @@ Subreddits and users are fetched sequentially. Comments are sorted by score, lim
 
 **File**: `src/scrapers/openbb.py`
 
-Uses the [OpenBB Platform](https://www.openbb.co/platform) Python SDK via `obb.news.company()` to fetch company news for one or more ticker watchlists.
+Uses the [OpenBB Platform](https://www.openbb.co/platform) Python SDK to fetch company news and optional filings for one or more ticker watchlists.
 
 The scraper imports `openbb` lazily. If the optional dependency is not installed, it reports a source failure. Other healthy sources can still produce a digest; the CLI fails when every attempted source fails.
 
@@ -199,6 +199,8 @@ The scraper imports `openbb` lazily. If the optional dependency is not installed
 ```json
 {
   "enabled": true,
+  "fetch_filings": false,
+  "filings_provider": "sec",
   "watchlists": [
     {
       "name": "megacaps",
@@ -215,13 +217,16 @@ The scraper imports `openbb` lazily. If the optional dependency is not installed
 - `watchlists` — each enabled watchlist triggers one `news.company()` call per run
 - `provider` — OpenBB provider name for that watchlist
 - `symbols` — tickers fetched together for the same provider
-- `fetch_limit` — maximum rows requested from the provider
+- `fetch_limit` — maximum news rows per watchlist and filing rows per symbol
+- `fetch_filings` — when enabled, also call `obb.equity.fundamental.filings()` once per distinct symbol in each enabled watchlist. Off by default.
+- `filings_provider` — provider for filing requests, independent of the news provider. Defaults to `sec`.
 - `category` — optional metadata tag stored on each item
 
 Behavior:
 
 - Wraps the synchronous OpenBB SDK in `asyncio.to_thread` so the event loop stays responsive
-- Deduplicates duplicate news across watchlists by article URL
+- Deduplicates news and filings by URL within each processing profile
+- Uses the filing date for the time window. Date-only values count as midnight UTC. A failed filing request leaves news and other symbols available.
 - Skips malformed rows, rows without URL/title/date, and items older than the current time window
 - Keeps fetching other watchlists if one provider call fails
 
