@@ -694,11 +694,16 @@ def test_old_reddit_crosspost_relative_url_keeps_the_listing():
             "https://www.reddit.com/r/MachineLearning/comments/orig99/original_post/",
         ),
         ("https://example.com/article?x=1", "https://example.com/article?x=1"),
+        ("https://example.com/" + "a" * 2100, "https://www.reddit.com/r/tester/comments/post1/title/"),
+        ("https://example.com:bad/", "https://www.reddit.com/r/tester/comments/post1/title/"),
+        ("http://[invalid", "https://www.reddit.com/r/tester/comments/post1/title/"),
     ],
 )
 def test_reddit_json_link_post_url_is_absolute(url, expected):
     payload = _listing_payload()
-    payload["data"]["children"][0]["data"].update(is_self=False, url=url)
+    payload["data"]["children"][0]["data"].update(
+        is_self=False, url=url, permalink="/r/tester/comments/post1/title/"
+    )
     config = RedditConfig(
         enabled=True,
         subreddits=[],
