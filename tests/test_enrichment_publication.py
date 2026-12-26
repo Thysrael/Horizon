@@ -30,7 +30,7 @@ from src.scrapers.collector import FetchReport, SourceFetchOutcome
 from src.services.pages import _escape_jekyll_liquid
 from src.services.webhook import WebhookDeliveryResult, WebhookDeliveryStatus
 from src.services.wechat import WeChatDeliveryResult, WeChatDeliveryStatus, WeChatNotifier
-from src.storage.manager import StorageManager
+from src.storage.manager import ConfigError, StorageManager
 
 
 @pytest.fixture
@@ -99,11 +99,15 @@ def test_run_counts_current_tokens_and_skips_filtered_languages(pipeline, reques
 
 @pytest.mark.parametrize("channel, expected", [
     ("Email", "Email 1/2"),
+    ("Invalid subscribers", "Delivery ZH Email 0/1, Webhook 1/1, WeChat 1/1"),
+    ("Unreadable subscribers", "Delivery ZH Email 0/1, Webhook 1/1, WeChat 1/1"),
     ("Webhook", "Webhook 1/2"),
     ("WeChat", "WeChat 0/1"),
     ("Pages", "Pages copy failed: ZH, EN"),
 ])
-def test_run_warns_on_incomplete_delivery_without_failing_the_digest(pipeline, tmp_path, channel, expected):
+def test_run_warns_on_incomplete_delivery_without_failing_the_digest(
+    pipeline, tmp_path, monkeypatch, channel, expected
+):
     orchestrator, _ = pipeline
     orchestrator.select_digest_items.return_value.items = []
     publisher = orchestrator.publisher
@@ -113,6 +117,10 @@ def test_run_warns_on_incomplete_delivery_without_failing_the_digest(pipeline, t
     for address in ("a@example.com", "b@example.com"):
         orchestrator.storage.add_subscriber(address)
     publisher.email.send_daily_summary.side_effect = [1 if channel == "Email" else 2, 2]
+    if channel.endswith("subscribers"):
+        error = ConfigError("Invalid subscriber file") if channel.startswith("Invalid") else PermissionError()
+        load = Mock(side_effect=[error, ["a@example.com", "b@example.com"]])
+        monkeypatch.setattr(orchestrator.storage, "load_subscribers", load)
     if channel == "Webhook":
         sent = WebhookDeliveryResult(WebhookDeliveryStatus.SUCCESS)
         publisher.webhook.send_daily_summary.side_effect = [

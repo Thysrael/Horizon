@@ -8,7 +8,7 @@ from rich.console import Console
 from ..ai.summarizer import DailySummarizer
 from ..models import Config, ContentItem
 from ..processing import ProfileRegistry
-from ..storage.manager import StorageManager
+from ..storage.manager import ConfigError, StorageManager
 from .email import EmailManager
 from .pages import save_pages_post
 from .webhook import WebhookNotifier
@@ -84,9 +84,17 @@ class DigestPublisher:
             if self.email:
                 self.console.print(f"{self.icons['email']} Sending {lang.upper()} email summary...", markup=False)
                 subject = f"Horizon Summary ({lang.upper()}) - {date}"
-                subscribers = self.storage.load_subscribers()
-                sent = self.email.send_daily_summary(summary, subject, subscribers, language=lang)
-                digest.deliveries["Email"] = DeliveryCount(sent, len(subscribers))
+                try:
+                    subscribers = self.storage.load_subscribers()
+                except (ConfigError, OSError) as exc:
+                    self.console.print(
+                        f"{self.icons['warning']} Failed to load email subscribers: {exc}\n",
+                        style="yellow", markup=False,
+                    )
+                    digest.deliveries["Email"] = DeliveryCount(0, 1)
+                else:
+                    sent = self.email.send_daily_summary(summary, subject, subscribers, language=lang)
+                    digest.deliveries["Email"] = DeliveryCount(sent, len(subscribers))
             if self.webhook:
                 messages = await self.webhook.send_daily_summary(
                     summary=summary,

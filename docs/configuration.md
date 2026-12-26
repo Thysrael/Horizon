@@ -70,7 +70,7 @@ and webhook message content are unchanged.
 
 ## Run Summary
 
-At the end of `horizon`, `Publication` lists the languages saved locally. Check `Delivery` separately: `Webhook 2/3` means two of three messages succeeded. Email counts recipients accepted by the SMTP server, and WeChat counts complete digests, even when sent in chunks. `skipped` means a language was filtered out or the email list was empty.
+At the end of `horizon`, `Publication` lists the languages saved locally. Check `Delivery` separately: `Webhook 2/3` means two of three messages succeeded. Email counts recipients accepted by the SMTP server, or `0/1` if `subscribers.json` cannot be read, and WeChat counts complete digests, even when sent in chunks. `skipped` means a language was filtered out or the email list was empty.
 
 `Completed with warnings` keeps exit code 0. For example, a failed delivery or Pages copy does not invalidate the local digest. A fatal error, such as every active source failing, still exits with a nonzero code.
 
