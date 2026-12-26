@@ -85,11 +85,12 @@ jobs:
           title="chore(release): $tag"
           note=""
           if [[ "$BUMP" != "patch" && -z "${TITLE// /}" ]]; then
-            note="@${GITHUB_REPOSITORY_OWNER} — What's New title in \`README*.md\` was auto-drafted from commits; keep it or edit it on this branch before merging."
+            note="@${GITHUB_REPOSITORY_OWNER} — What's New title in the READMEs was auto-drafted from commits; keep it or edit it on this branch before merging."
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add pyproject.toml uv.lock CHANGELOG.md README.md README_zh.md README_ja.md
+          shopt -s nullglob
+          git add pyproject.toml uv.lock CHANGELOG.md README.md docs/i18n/README.*.md
           git diff --cached --check
           git commit -m "$title"
           gh auth setup-git

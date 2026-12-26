@@ -32,7 +32,9 @@
 
 📡 Your own AI-powered news radar. Generates daily briefings in English & Chinese. | 构建你专属的 AI 新闻雷达
 
-[📖 Live Demo](https://thysrael.github.io/Horizon/) · [✨ What's New](#whats-new) · [📋 Configuration Guide](https://thysrael.github.io/Horizon/configuration) · [💬 QQ Group](#community) · [简体中文](README_zh.md) · [日本語](README_ja.md) · [Français](README_fr.md)
+[📖 Live Demo](https://thysrael.github.io/Horizon/) · [✨ What's New](#whats-new) · [📋 Configuration Guide](https://thysrael.github.io/Horizon/configuration) · [💬 QQ Group](#community)
+
+**English** · [简体中文](docs/i18n/README.zh.md) · [日本語](docs/i18n/README.ja.md) · [Français](docs/i18n/README.fr.md)
 
 </div>
 

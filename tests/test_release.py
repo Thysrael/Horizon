@@ -18,7 +18,9 @@ def project(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_REPOSITORY", "owner/Horizon")
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "horizon"\nversion = "2.0.0"\n')
     release.CHANGELOG.write_text("# Changelog\n\n## 2.0.0 - 2026-12-25\n\nPrevious notes.\n")
-    for readme in release.READMES:
+    translations = tmp_path / "docs/i18n"
+    translations.mkdir(parents=True)
+    for readme in (release.README, translations / "README.fr.md", translations / "README.es.md"):
         readme.write_text(
             "## What's New\n\n<!-- whats-new:start -->\n"
             "- **[v2.0.0: Custom Profiles](https://github.com/owner/Horizon/releases/tag/v2.0.0)**\n"
@@ -86,9 +88,19 @@ def test_prepare_updates_project_lock_changelog_and_whats_new(project, monkeypat
     assert text.index("## 2.1.0") < text.index("### Added") < text.index("### Fixed") < text.index("## 2.0.0")
     title = release.release_title("v2.1.0")
     assert title == "v2.1.0: Add weekly review"
-    for readme in release.READMES:
+    for readme in release.readmes():
         whats_new = readme.read_text()
         assert whats_new.index(title) < whats_new.index("v2.0.0: Custom Profiles")
+
+
+def test_sync_only_updates_missing_translations(project):
+    translation = project / "docs/i18n/README.pt-BR.md"
+    translation.write_text("<!-- whats-new:start -->\n<!-- whats-new:end -->\n")
+    original = release.README.read_text()
+    assert release.write_whats_new("v2.0.0", "Translated headline")
+    assert "v2.0.0: Translated headline" in translation.read_text()
+    assert release.README.read_text() == original
+    assert not release.write_whats_new("v2.0.0", "Translated headline")
 
 
 @pytest.mark.parametrize("title", [
@@ -113,7 +125,7 @@ def test_sync_whats_new_from_manual_github_release(project, monkeypatch, title):
     # Manual minor release with explicit subtitle syncs title and opens a PR.
     event_file.write_text(json.dumps({"release": {"tag_name": "v2.1.0", "name": title}}))
     release.sync_whats_new()
-    for readme in release.READMES:
+    for readme in release.readmes():
         assert "v2.1.0: Weekly Review" in readme.read_text()
     pr_args = outputs.call_args.args
     assert pr_args[:3] == ("gh", "pr", "create")
@@ -131,13 +143,13 @@ def test_prepare_patch_skips_whats_new(project, monkeypatch):
     monkeypatch.setenv("UV_OFFLINE", "1")
     subprocess.run(["uv", "lock"], check=True)
     real_output = release.output
-    before = {readme: readme.read_text() for readme in release.READMES}
+    before = {readme: readme.read_text() for readme in release.readmes()}
     git = Mock(side_effect=["v2.0.0", "fix: parse dates\0", ""])
     monkeypatch.setattr(release, "output", lambda *args: git(*args) if args[0] == "git" else real_output(*args))
     release.prepare("patch")
     assert release.project_version() == "2.0.1"
     assert release.release_title("v2.0.1") == "v2.0.1"
-    assert {readme: readme.read_text() for readme in release.READMES} == before
+    assert {readme: readme.read_text() for readme in release.readmes()} == before
 
 
 def test_publish_only_reviewed_release_at_tested_commit(project, monkeypatch):

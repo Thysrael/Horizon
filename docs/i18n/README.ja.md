@@ -14,7 +14,7 @@
 <br>
 
 [![最新リリース](https://img.shields.io/github/v/release/Thysrael/Horizon?label=Version&style=for-the-badge&logo=github&logoColor=white)](https://github.com/Thysrael/Horizon/releases/latest)
-[![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](../../LICENSE)
 [![Tool uv](https://img.shields.io/badge/Tool-uv-4B275F?style=for-the-badge&logo=uv&logoColor=white)](https://github.com/astral-sh/uv)
 [![Website](https://img.shields.io/badge/Website-Horizon-263238?style=for-the-badge&logo=homepage&logoColor=white)](https://www.horizon1123.top/)
 [![Daily](https://img.shields.io/github/actions/workflow/status/Thysrael/Horizon/deploy-docs.yml?branch=main&label=Daily&style=for-the-badge&logo=date-fns&logoColor=white)](https://thysrael.github.io/Horizon/)
@@ -33,7 +33,9 @@
 
 📡 あなた専用のAI搭載ニュースレーダー。英語と中国語で日次ブリーフィングを生成します。 | 构建你专属的 AI 新闻雷达
 
-[📖 ライブデモ](https://thysrael.github.io/Horizon/) · [✨ 新着情報](#新着情報) · [📋 設定ガイド](https://thysrael.github.io/Horizon/configuration) · [💬 QQグループ](#コミュニティ) · [English](README.md) · [简体中文](README_zh.md)
+[📖 ライブデモ](https://thysrael.github.io/Horizon/) · [✨ 新着情報](#新着情報) · [📋 設定ガイド](https://thysrael.github.io/Horizon/configuration) · [💬 QQグループ](#コミュニティ)
+
+[English](../../README.md) · [简体中文](README.zh.md) · **日本語** · [Français](README.fr.md)
 
 </div>
 
@@ -43,11 +45,11 @@
 <tr>
 <td width="50%">
 <p align="center"><strong>ランク付けされた日次ブリーフィング</strong></p>
-<img src="docs/assets/overview_en.png" alt="Daily Overview" />
+<img src="../assets/overview_en.png" alt="Daily Overview" />
 </td>
 <td width="50%">
 <p align="center"><strong>背景・要約・ディスカッション</strong></p>
-<img src="docs/assets/one_news_en.png" alt="News Detail" />
+<img src="../assets/one_news_en.png" alt="News Detail" />
 </td>
 </tr>
 </table>
@@ -59,21 +61,21 @@
 <tr>
 <td width="50%" valign="top">
 <p align="center"><strong>ターミナル出力</strong></p>
-<img src="docs/assets/terminal_log.png" alt="Terminal Output" />
+<img src="../assets/terminal_log.png" alt="Terminal Output" />
 </td>
 <td width="50%" valign="top">
 <p align="center"><strong>Feishu通知</strong></p>
-<img src="docs/assets/feishu_en.png" alt="Feishu Notification" />
+<img src="../assets/feishu_en.png" alt="Feishu Notification" />
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 <p align="center"><strong>メール配信</strong></p>
-<img src="docs/assets/email.png" alt="Email Delivery" />
+<img src="../assets/email.png" alt="Email Delivery" />
 </td>
 <td width="50%" valign="top">
 <p align="center"><strong>WeChat配信</strong></p>
-<img src="docs/assets/wechat.jpg" alt="WeChatで表示した日報のヘッダー、概要、本文" />
+<img src="../assets/wechat.jpg" alt="WeChatで表示した日報のヘッダー、概要、本文" />
 </td>
 </tr>
 </table>
@@ -85,7 +87,7 @@
 - **[v2.0.0: Custom Profiles](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->
 
-[すべてのリリース →](https://github.com/Thysrael/Horizon/releases) · [変更履歴](CHANGELOG.md)
+[すべてのリリース →](https://github.com/Thysrael/Horizon/releases) · [変更履歴](../../CHANGELOG.md)
 
 ## なぜHorizonなのか？
 
@@ -112,13 +114,13 @@
 | AI関連の創作素材 | `ai-creator` | 要約、必要に応じて今取り上げる理由や企画の切り口 |
 | フライトシム情報 | `flightsim-news` | リリースと背景、シマーにとっての意味とコミュニティの議論 |
 
-情報源にプロファイルを固定することも、候補リストを渡すことも、AIに自動選択させることもできます。自分好みに変えるなら既存のプロファイルをコピーしてMarkdownを編集するだけ。Pythonの変更は不要です。[プロファイルをカスタマイズ →](docs/profiles.md)
+情報源にプロファイルを固定することも、候補リストを渡すことも、AIに自動選択させることもできます。自分好みに変えるなら既存のプロファイルをコピーしてMarkdownを編集するだけ。Pythonの変更は不要です。[プロファイルをカスタマイズ →](../profiles.md)
 
 ## 仕組み
 
-![Horizonの構成：10種類の情報源をプロファイル駆動の処理に集約し、ブロック別に履歴・Web検索を利用。Markdown・Pages・メール・WeChat・Webhookで届けます。](docs/assets/architecture.svg)
+![Horizonの構成：10種類の情報源をプロファイル駆動の処理に集約し、ブロック別に履歴・Web検索を利用。Markdown・Pages・メール・WeChat・Webhookで届けます。](../assets/architecture.svg)
 
-**プロファイルが編集ルールを、`config.json`が個人の好みを担います。** 各記事はひとつのプロファイルに振り分けられ、スコアリング・しきい値選別・重複排除・枠調整を経た記事に多言語ブロックが生成され、プロファイル別に日報として出力されます。CLIから全体を実行できるほか、[MCP](src/mcp/README.md)（[クライアント設定](src/mcp/integration.md)）経由でAIアシスタントから各段階を呼び出せます。
+**プロファイルが編集ルールを、`config.json`が個人の好みを担います。** 各記事はひとつのプロファイルに振り分けられ、スコアリング・しきい値選別・重複排除・枠調整を経た記事に多言語ブロックが生成され、プロファイル別に日報として出力されます。CLIから全体を実行できるほか、[MCP](../../src/mcp/README.md)（[クライアント設定](../../src/mcp/integration.md)）経由でAIアシスタントから各段階を呼び出せます。
 
 ### サポートされている情報源
 
@@ -128,7 +130,7 @@
 | **RSS / Atom** | 任意のRSSまたはAtomフィード（全文抽出に対応） | — |
 | **Reddit** | サブレディット + ユーザー投稿 | あり（上位N件のコメント） |
 | **Telegram** | 公開チャンネルのメッセージ | — |
-| **Twitter / X** | ユーザーの投稿（Apify または [Playwright](docs/twitter-cookies.md)）、キーワード検索（Apify のみ） | 上位 N 件の返信（Apify のみ） |
+| **Twitter / X** | ユーザーの投稿（Apify または [Playwright](../twitter-cookies.md)）、キーワード検索（Apify のみ） | 上位 N 件の返信（Apify のみ） |
 | **GitHub** | ユーザーイベント & リポジトリのリリース | — |
 | **OpenBB** | ウォッチリスト/プロバイダー別の企業金融ニュース | — |
 | **GDELT** | クエリに一致するニュース | — |
@@ -154,7 +156,7 @@ Node.js 22.20+ 環境で、Claude Code、Codex、OpenCode、OpenClaw向けにHor
 npx skills add Thysrael/Horizon --skill horizon -g
 ```
 
-[インストールと使い方](docs/agent-skill.md) · [Skill ZIPをダウンロード](https://thysrael.github.io/Horizon/downloads/horizon-skill.zip)
+[インストールと使い方](../agent-skill.md) · [Skill ZIPをダウンロード](https://thysrael.github.io/Horizon/downloads/horizon-skill.zip)
 
 追加後は、AIアシスタントにHorizonのインストールや設定、カスタムプロファイルの作成をそのまま依頼できます。
 
@@ -174,7 +176,7 @@ uv sync
 uv run horizon-wizard
 ```
 
-対話式ウィザードが興味のある分野（例: `"LLM inference"`、`"嵌入式"`、`"web security"`）を尋ね、`data/config.json`を自動生成します。対象のChatGPTプラン契約者は`openai-chatgpt`を選び、[公式ログイン認証](docs/chatgpt.md)でAPIキーなしに利用できます。詳細は[対話式ウィザード](docs/configuration.md#interactive-wizard)を参照してください。
+対話式ウィザードが興味のある分野（例: `"LLM inference"`、`"嵌入式"`、`"web security"`）を尋ね、`data/config.json`を自動生成します。対象のChatGPTプラン契約者は`openai-chatgpt`を選び、[公式ログイン認証](../chatgpt.md)でAPIキーなしに利用できます。詳細は[対話式ウィザード](../configuration.md#interactive-wizard)を参照してください。
 
 **3. 実行**
 
@@ -189,7 +191,7 @@ uv run horizon [OPTIONS]
 | `-c`, `--config PATH` | `<data-dir>/config.json` | 状態ディレクトリを変更せずに設定ファイルのみ指定 |
 | `-l`, `--log-level LEVEL` | `WARNING` | ログレベル（`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`） |
 
-生成された日報は`data/summaries/`（または`<data-dir>/summaries/`）に保存されます。パスの使い分けは[設定パス](docs/configuration.md#configuration-paths)を参照してください。**GitHub Actions**で定期実行する場合は、[`.github/workflows/daily-summary.yml.disabled`](.github/workflows/daily-summary.yml.disabled)を設定して`daily-summary.yml`にリネームします。
+生成された日報は`data/summaries/`（または`<data-dir>/summaries/`）に保存されます。パスの使い分けは[設定パス](../configuration.md#configuration-paths)を参照してください。**GitHub Actions**で定期実行する場合は、[`.github/workflows/daily-summary.yml.disabled`](../../.github/workflows/daily-summary.yml.disabled)を設定して`daily-summary.yml`にリネームします。
 
 <details>
 <summary><strong>Docker・オプション依存関係（OpenBB、pip、開発用）</strong></summary>
@@ -292,7 +294,7 @@ cp data/config.example.json data/config.json  # 情報源をカスタマイズ
 }
 ```
 
-完全なリファレンスは[設定ガイド](docs/configuration.md)を参照してください。
+完全なリファレンスは[設定ガイド](../configuration.md)を参照してください。
 
 </details>
 
@@ -300,15 +302,15 @@ cp data/config.example.json data/config.json  # 情報源をカスタマイズ
 
 | ガイド | 説明 |
 |-------|-------------|
-| [設定](docs/configuration.md) | AIプロバイダー、モデルフォールバック、情報源、プロファイル、枠制限、メール、webhook、WeChat、Pages、MCPのセットアップ |
-| [処理プロファイル](docs/profiles.md) | 組み込みプロファイル、カスタムプロンプト、振り分けルール、エンリッチブロック、ツール |
-| [2.0へのアップグレード](docs/upgrading.md) | 旧バージョン（`1.x`）の設定からHorizon 2.0へ移行する手順 |
-| [スコアリング](docs/scoring.md) | Horizonが0–10スケールで記事を評価・ランク付けする方法 |
-| [スクレイパー](docs/scrapers.md) | 情報源スクレイパーの詳細と拡張ノート |
-| [Twitter / X Cookie ガイド](docs/twitter-cookies.md) | Playwright とログイン済みの X アカウントでユーザーの投稿を取得（Apify の利用料は不要） |
-| [コンテンツエクストラクター](docs/extractors.md) | RSS情報源の全文抽出（`trafilatura`、Firecrawl、Outcrawl、SpecStream） |
-| [MCPツール](src/mcp/README.md) | MCP互換クライアント向けのツールリファレンス |
-| [Agent Skill](docs/agent-skill.md) | AIアシスタントによるHorizonの設定、実行、カスタマイズ、定期配信、拡張 |
+| [設定](../configuration.md) | AIプロバイダー、モデルフォールバック、情報源、プロファイル、枠制限、メール、webhook、WeChat、Pages、MCPのセットアップ |
+| [処理プロファイル](../profiles.md) | 組み込みプロファイル、カスタムプロンプト、振り分けルール、エンリッチブロック、ツール |
+| [2.0へのアップグレード](../upgrading.md) | 旧バージョン（`1.x`）の設定からHorizon 2.0へ移行する手順 |
+| [スコアリング](../scoring.md) | Horizonが0–10スケールで記事を評価・ランク付けする方法 |
+| [スクレイパー](../scrapers.md) | 情報源スクレイパーの詳細と拡張ノート |
+| [Twitter / X Cookie ガイド](../twitter-cookies.md) | Playwright とログイン済みの X アカウントでユーザーの投稿を取得（Apify の利用料は不要） |
+| [コンテンツエクストラクター](../extractors.md) | RSS情報源の全文抽出（`trafilatura`、Firecrawl、Outcrawl、SpecStream） |
+| [MCPツール](../../src/mcp/README.md) | MCP互換クライアント向けのツールリファレンス |
+| [Agent Skill](../agent-skill.md) | AIアシスタントによるHorizonの設定、実行、カスタマイズ、定期配信、拡張 |
 
 ## サポーター
 
@@ -316,19 +318,19 @@ Horizonは余暇に運営されているオープンソースプロジェクト�
 
 | サポーター | 詳細 |
 |-----------|---------|
-| [<img src="docs/assets/modelflare-logo.png" alt="Modelflare" width="220" />](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon) | 本プロジェクトをご支援いただいているModelflareに感謝します！Modelflareは、性能を落とさず、安定した品質で、世界最先端のモデルをより低コストで提供します。米国のHavenbyte LLCが運営し、一般的な互換プロトコルを通じてGPT、Claude、Gemini、Grokなどの主要モデルに対応するほか、40以上の画像・動画モデルも利用できます。<br><br>キャッシュ補償が特長です。対象のOpenAIグループ（価格優先・安定・プレミアム）では、日次キャッシュヒット率65%、75%、85%をそれぞれ保証します。条件を満たすリクエストが基準に届かない場合、Modelflareが差額を返金し、精算後に利用状況ダッシュボードで確認できます。<br><br>特別オファー：1回で20米ドルをチャージすると価格倍率0.015xのGPT割引グループが、1回で50米ドルをチャージすると価格倍率0.03xのClaude割引グループが利用可能になります。[こちらの専用リンク](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon)から登録してご利用ください。 |
-| [<img src="docs/assets/compshare-logo.png" alt="Compshare / 优云智算" width="220" />](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon) | Compshareは現在Horizonをサポートしています。CompshareはUCloudのAIクラウドプラットフォームで、月額49人民元から始まるコスト効率の良い月額・従量課金の国内モデルエージェントプランや、安定した公式リレーの海外モデルを提供しています。Claude Code、Codex、APIの利用に対応し、エンタープライズグレードの高同時実行、24時間365日の技術サポート、セルフサービスの請求書発行を備えています。<br><br>彼らの[リンク](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon)から登録すると、無料で5人民元のトライアルクレジットを受け取れます。 |
-| [<img src="docs/assets/ofoxai-logo.svg" alt="OfoxAI" width="220" />](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) | OfoxAIは、複数のプロバイダーのテキスト・画像・動画モデルを集約した統合AI APIプラットフォームです。OpenAI互換インターフェースに加え、AnthropicとGeminiのネイティブインターフェースにも対応しています。開発者はひとつのプラットフォームを通じて、AIアプリケーション、エージェント、コンテンツ制作にモデルを組み込み、タスクに適した機能を選択できます。<br><br>[OfoxAIのモデルとAPIを見る →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) |
-| [<img src="docs/assets/astraflow-logo.png" alt="AstraFlow" width="100" />](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon) | Horizonをご支援いただいているAstraFlowに感謝します！AstraFlowはUCloudが提供するモデルプラットフォームで、200以上の主要AIモデルや動画生成モデルを集約し、テキストと動画の生成をひとつのプラットフォームで利用できます。キー単位の課金と詳細な利用履歴の確認に対応しています。<br><br>Horizonユーザー向け特典：[専用リンクから50人民元分のコンピューティングクレジットを受け取る](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon)。モデルAPIやコンテンツ制作をお試しいただけます。 |
-| <a href="https://apixo.ai/ja?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention" target="_blank"><img src="docs/assets/apixo-ai-stacked-on-black.png" width="90" alt="APIXO AI: オールインワン AI 動画生成・マルチモーダル創作プラットフォーム"></a> | **[APIXO AI](https://apixo.ai/ja?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention): オールインワン AI 動画生成・マルチモーダル創作プラットフォーム**<br>高品質な4K動画・画像をWebで素早く生成。エンタープライズAPI経由の自動化ワークフローにも対応。<br>🔥 **[Seedream 5.5](https://apixo.ai/ja/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=seedream_5_5) 画像生成API 公式価格の30%OFF、1枚わずか $0.014 から！**<br>👉 **[APIXO ブラックフライデー特別セールを見る →](https://apixo.ai/ja/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_content=black_friday)** |
-| [<img src="docs/assets/apinebula-logo.png" alt="APINEBULA" width="220" />](https://apinebula.cc/ref/2135f66b60761eb2) | Horizonをご支援いただいているAPINEBULAに感謝します！APINEBULAは、galaxydvdが運営する企業向けAIプラットフォームです。開発者、チーム、企業は、ひとつのAPIでClaude、GPT、Geminiなどの主要モデルをフルスペックで利用できます。料金は定価の6%からで、6.3Astraは期間限定で定価の4.7%です。多数の同時リクエストに対応し、法人契約、法人名義での銀行振込、請求書発行も可能です。<br><br>[こちらのリンク](https://apinebula.cc/ref/2135f66b60761eb2)から登録し、チャージ時にクーポンコード `Horizon` を入力すると**10%オフ**になります。 |
+| [<img src="../assets/modelflare-logo.png" alt="Modelflare" width="220" />](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon) | 本プロジェクトをご支援いただいているModelflareに感謝します！Modelflareは、性能を落とさず、安定した品質で、世界最先端のモデルをより低コストで提供します。米国のHavenbyte LLCが運営し、一般的な互換プロトコルを通じてGPT、Claude、Gemini、Grokなどの主要モデルに対応するほか、40以上の画像・動画モデルも利用できます。<br><br>キャッシュ補償が特長です。対象のOpenAIグループ（価格優先・安定・プレミアム）では、日次キャッシュヒット率65%、75%、85%をそれぞれ保証します。条件を満たすリクエストが基準に届かない場合、Modelflareが差額を返金し、精算後に利用状況ダッシュボードで確認できます。<br><br>特別オファー：1回で20米ドルをチャージすると価格倍率0.015xのGPT割引グループが、1回で50米ドルをチャージすると価格倍率0.03xのClaude割引グループが利用可能になります。[こちらの専用リンク](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon)から登録してご利用ください。 |
+| [<img src="../assets/compshare-logo.png" alt="Compshare / 优云智算" width="220" />](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon) | Compshareは現在Horizonをサポートしています。CompshareはUCloudのAIクラウドプラットフォームで、月額49人民元から始まるコスト効率の良い月額・従量課金の国内モデルエージェントプランや、安定した公式リレーの海外モデルを提供しています。Claude Code、Codex、APIの利用に対応し、エンタープライズグレードの高同時実行、24時間365日の技術サポート、セルフサービスの請求書発行を備えています。<br><br>彼らの[リンク](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon)から登録すると、無料で5人民元のトライアルクレジットを受け取れます。 |
+| [<img src="../assets/ofoxai-logo.svg" alt="OfoxAI" width="220" />](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) | OfoxAIは、複数のプロバイダーのテキスト・画像・動画モデルを集約した統合AI APIプラットフォームです。OpenAI互換インターフェースに加え、AnthropicとGeminiのネイティブインターフェースにも対応しています。開発者はひとつのプラットフォームを通じて、AIアプリケーション、エージェント、コンテンツ制作にモデルを組み込み、タスクに適した機能を選択できます。<br><br>[OfoxAIのモデルとAPIを見る →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) |
+| [<img src="../assets/astraflow-logo.png" alt="AstraFlow" width="100" />](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon) | Horizonをご支援いただいているAstraFlowに感謝します！AstraFlowはUCloudが提供するモデルプラットフォームで、200以上の主要AIモデルや動画生成モデルを集約し、テキストと動画の生成をひとつのプラットフォームで利用できます。キー単位の課金と詳細な利用履歴の確認に対応しています。<br><br>Horizonユーザー向け特典：[専用リンクから50人民元分のコンピューティングクレジットを受け取る](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon)。モデルAPIやコンテンツ制作をお試しいただけます。 |
+| <a href="https://apixo.ai/ja?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention" target="_blank"><img src="../assets/apixo-ai-stacked-on-black.png" width="90" alt="APIXO AI: オールインワン AI 動画生成・マルチモーダル創作プラットフォーム"></a> | **[APIXO AI](https://apixo.ai/ja?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention): オールインワン AI 動画生成・マルチモーダル創作プラットフォーム**<br>高品質な4K動画・画像をWebで素早く生成。エンタープライズAPI経由の自動化ワークフローにも対応。<br>🔥 **[Seedream 5.5](https://apixo.ai/ja/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=seedream_5_5) 画像生成API 公式価格の30%OFF、1枚わずか $0.014 から！**<br>👉 **[APIXO ブラックフライデー特別セールを見る →](https://apixo.ai/ja/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_content=black_friday)** |
+| [<img src="../assets/apinebula-logo.png" alt="APINEBULA" width="220" />](https://apinebula.cc/ref/2135f66b60761eb2) | Horizonをご支援いただいているAPINEBULAに感謝します！APINEBULAは、galaxydvdが運営する企業向けAIプラットフォームです。開発者、チーム、企業は、ひとつのAPIでClaude、GPT、Geminiなどの主要モデルをフルスペックで利用できます。料金は定価の6%からで、6.3Astraは期間限定で定価の4.7%です。多数の同時リクエストに対応し、法人契約、法人名義での銀行振込、請求書発行も可能です。<br><br>[こちらのリンク](https://apinebula.cc/ref/2135f66b60761eb2)から登録し、チャージ時にクーポンコード `Horizon` を入力すると**10%オフ**になります。 |
 
 ## コミュニティ
 
 Horizonのユーザー・開発者向けQQグループで、情報源やプロファイル、導入のヒントを共有しましょう。
 
 <p align="center">
-  <img src="docs/assets/qq-group.png" alt="Horizon QQグループ 1106121909 の参加用QRコード" width="240" height="240" />
+  <img src="../assets/qq-group.png" alt="Horizon QQグループ 1106121909 の参加用QRコード" width="240" height="240" />
   <br />
   <strong>QQグループ番号：1106121909</strong><br />
   QQでスキャンするか、グループ番号を検索して参加できます。
@@ -347,7 +349,7 @@ Horizon のユーザーが Horizon を中心に作ったプロジェクトです
 
 ## コントリビューション
 
-カスタムプロファイル、スクレイパー、エクストラクター、バグ修正などのコントリビューションを歓迎します。ガイドラインは[CONTRIBUTING.md](CONTRIBUTING.md)を参照してください。
+カスタムプロファイル、スクレイパー、エクストラクター、バグ修正などのコントリビューションを歓迎します。ガイドラインは[CONTRIBUTING.md](../../CONTRIBUTING.md)を参照してください。
 
 ## 謝辞
 
@@ -357,4 +359,4 @@ Horizon のユーザーが Horizon を中心に作ったプロジェクトです
 
 ## ライセンス
 
-[MIT](LICENSE)
+[MIT](../../LICENSE)

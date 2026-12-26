@@ -14,7 +14,7 @@
 <br>
 
 [![最新版本](https://img.shields.io/github/v/release/Thysrael/Horizon?label=Version&style=for-the-badge&logo=github&logoColor=white)](https://github.com/Thysrael/Horizon/releases/latest)
-[![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](../../LICENSE)
 [![Tool uv](https://img.shields.io/badge/Tool-uv-4B275F?style=for-the-badge&logo=uv&logoColor=white)](https://github.com/astral-sh/uv)
 [![Website](https://img.shields.io/badge/Website-Horizon-263238?style=for-the-badge&logo=homepage&logoColor=white)](https://www.horizon1123.top/)
 [![Daily](https://img.shields.io/github/actions/workflow/status/Thysrael/Horizon/deploy-docs.yml?branch=main&label=Daily&style=for-the-badge&logo=date-fns&logoColor=white)](https://thysrael.github.io/Horizon/)
@@ -33,7 +33,9 @@
 
 📡 构建你专属的 AI 新闻雷达，生成中英双语日报。 | Your own AI-powered news radar.
 
-[📖 在线演示](https://thysrael.github.io/Horizon/) · [✨ 版本亮点](#版本亮点) · [📋 配置指南](https://thysrael.github.io/Horizon/configuration) · [💬 QQ 群](#交流群) · [English](README.md) · [日本語](README_ja.md)
+[📖 在线演示](https://thysrael.github.io/Horizon/) · [✨ 版本亮点](#版本亮点) · [📋 配置指南](https://thysrael.github.io/Horizon/configuration) · [💬 QQ 群](#交流群)
+
+[English](../../README.md) · **简体中文** · [日本語](README.ja.md) · [Français](README.fr.md)
 
 </div>
 
@@ -43,11 +45,11 @@
 <tr>
 <td width="50%">
 <p align="center"><strong>按优先级排序的日报</strong></p>
-<img src="docs/assets/overview_zh.png" alt="日报总览" />
+<img src="../assets/overview_zh.png" alt="日报总览" />
 </td>
 <td width="50%">
 <p align="center"><strong>背景、总结与评论</strong></p>
-<img src="docs/assets/one_news_zh.png" alt="新闻详情" />
+<img src="../assets/one_news_zh.png" alt="新闻详情" />
 </td>
 </tr>
 </table>
@@ -59,21 +61,21 @@
 <tr>
 <td width="50%" valign="top">
 <p align="center"><strong>终端输出</strong></p>
-<img src="docs/assets/terminal_log.png" alt="终端输出" />
+<img src="../assets/terminal_log.png" alt="终端输出" />
 </td>
 <td width="50%" valign="top">
 <p align="center"><strong>飞书通知</strong></p>
-<img src="docs/assets/feishu_zh.png" alt="飞书通知" />
+<img src="../assets/feishu_zh.png" alt="飞书通知" />
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 <p align="center"><strong>邮件推送</strong></p>
-<img src="docs/assets/email.png" alt="邮件推送" />
+<img src="../assets/email.png" alt="邮件推送" />
 </td>
 <td width="50%" valign="top">
 <p align="center"><strong>微信推送</strong></p>
-<img src="docs/assets/wechat.jpg" alt="微信中的日报头部、总览和正文" />
+<img src="../assets/wechat.jpg" alt="微信中的日报头部、总览和正文" />
 </td>
 </tr>
 </table>
@@ -85,7 +87,7 @@
 - **[v2.0.0: Custom Profiles](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->
 
-[全部版本 →](https://github.com/Thysrael/Horizon/releases) · [更新日志](CHANGELOG.md)
+[全部版本 →](https://github.com/Thysrael/Horizon/releases) · [更新日志](../../CHANGELOG.md)
 
 ## 为什么需要 Horizon？
 
@@ -112,13 +114,13 @@
 | AI 创作素材 | `ai-creator` | 内容摘要，按需提炼时效意义与创作切入点 |
 | 飞行模拟动态 | `flightsim-news` | 版本与硬件动态、背景，以及对模拟飞行玩家的实际影响 |
 
-为信息源固定指定 Profile、给定候选列表，或交给 AI 自动匹配。想换成自己的选稿标准？复制一份现有 Profile 修改 Markdown 即可，无需改动 Python。[定制你的 Profile →](docs/profiles.md)
+为信息源固定指定 Profile、给定候选列表，或交给 AI 自动匹配。想换成自己的选稿标准？复制一份现有 Profile 修改 Markdown 即可，无需改动 Python。[定制你的 Profile →](../profiles.md)
 
 ## 工作原理
 
-![Horizon 架构：十类信息源汇入 Profile 驱动的处理流程，按区块启用历史与网络搜索，再通过 Markdown、Pages、邮件、微信和 Webhook 分发。](docs/assets/architecture.svg)
+![Horizon 架构：十类信息源汇入 Profile 驱动的处理流程，按区块启用历史与网络搜索，再通过 Markdown、Pages、邮件、微信和 Webhook 分发。](../assets/architecture.svg)
 
-**Profile 定义处理规则，`config.json` 掌握个人偏好。** 每条采集到的内容先路由到一个 Profile，完成打分、阈值筛选、主题去重和配额均衡后，再为入选内容生成多语言区块，按 Profile 分组渲染成日报。既可通过 CLI 运行完整流程，也可通过 [MCP](src/mcp/README.md)（[客户端接入](src/mcp/integration.md)）让 AI 助手按阶段调用。
+**Profile 定义处理规则，`config.json` 掌握个人偏好。** 每条采集到的内容先路由到一个 Profile，完成打分、阈值筛选、主题去重和配额均衡后，再为入选内容生成多语言区块，按 Profile 分组渲染成日报。既可通过 CLI 运行完整流程，也可通过 [MCP](../../src/mcp/README.md)（[客户端接入](../../src/mcp/integration.md)）让 AI 助手按阶段调用。
 
 ### 支持的信息源
 
@@ -128,7 +130,7 @@
 | **RSS / Atom** | 任意 RSS 或 Atom 订阅源（支持全文提取） | — |
 | **Reddit** | Subreddit 帖子 + 用户动态 | 支持（前 N 条评论） |
 | **Telegram** | 公开频道消息 | — |
-| **Twitter / X** | 用户推文（Apify 或 [Playwright](docs/twitter-cookies.md)）；关键词搜索（仅 Apify） | 前 N 条回复（仅 Apify） |
+| **Twitter / X** | 用户推文（Apify 或 [Playwright](../twitter-cookies.md)）；关键词搜索（仅 Apify） | 前 N 条回复（仅 Apify） |
 | **GitHub** | 用户动态 & 仓库 Release | — |
 | **OpenBB** | 按观察列表 / Provider 抓取金融公司新闻 | — |
 | **GDELT** | 按查询词搜索新闻 | — |
@@ -154,7 +156,7 @@
 npx skills add Thysrael/Horizon --skill horizon -g
 ```
 
-[安装与使用](docs/agent-skill.md) · [下载 Skill ZIP](https://thysrael.github.io/Horizon/downloads/horizon-skill.zip)
+[安装与使用](../agent-skill.md) · [下载 Skill ZIP](https://thysrael.github.io/Horizon/downloads/horizon-skill.zip)
 
 装好后直接对 AI 助手说“帮我安装并配置 Horizon”，或让它帮你定制新的 Profile。
 
@@ -174,7 +176,7 @@ uv sync
 uv run horizon-wizard
 ```
 
-交互式向导会询问你的关注方向（如 `"LLM 推理"`、`"嵌入式"`、`"web 安全"`），自动推荐信息源并生成 `data/config.json`。符合条件的 ChatGPT 订阅用户可选择 `openai-chatgpt`，通过[官方登录授权](docs/chatgpt.md)直接使用订阅额度，无需 OpenAI API Key。更多参数见[交互式向导](docs/configuration.md#interactive-wizard)。
+交互式向导会询问你的关注方向（如 `"LLM 推理"`、`"嵌入式"`、`"web 安全"`），自动推荐信息源并生成 `data/config.json`。符合条件的 ChatGPT 订阅用户可选择 `openai-chatgpt`，通过[官方登录授权](../chatgpt.md)直接使用订阅额度，无需 OpenAI API Key。更多参数见[交互式向导](../configuration.md#interactive-wizard)。
 
 **3. 运行**
 
@@ -189,7 +191,7 @@ uv run horizon [OPTIONS]
 | `-c`, `--config PATH` | `<data-dir>/config.json` | 仅指定配置文件路径，不改变状态目录 |
 | `-l`, `--log-level LEVEL` | `WARNING` | 日志级别（`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`） |
 
-生成的日报默认保存在 `data/summaries/`（或 `<data-dir>/summaries/`），路径组合说明见[配置路径](docs/configuration.md#configuration-paths)。如需通过 **GitHub Actions** 定时运行，配置并将 [`.github/workflows/daily-summary.yml.disabled`](.github/workflows/daily-summary.yml.disabled) 重命名为 `daily-summary.yml` 即可启用。
+生成的日报默认保存在 `data/summaries/`（或 `<data-dir>/summaries/`），路径组合说明见[配置路径](../configuration.md#configuration-paths)。如需通过 **GitHub Actions** 定时运行，配置并将 [`.github/workflows/daily-summary.yml.disabled`](../../.github/workflows/daily-summary.yml.disabled) 重命名为 `daily-summary.yml` 即可启用。
 
 <details>
 <summary><strong>Docker 部署与可选依赖（OpenBB、pip、开发测试）</strong></summary>
@@ -292,7 +294,7 @@ cp data/config.example.json data/config.json  # 自定义信息源
 }
 ```
 
-完整字段说明请查看[配置指南](docs/configuration.md)。
+完整字段说明请查看[配置指南](../configuration.md)。
 
 </details>
 
@@ -300,15 +302,15 @@ cp data/config.example.json data/config.json  # 自定义信息源
 
 | 文档 | 内容 |
 |------|------|
-| [配置指南](docs/configuration.md) | AI 模型、模型回退链、信息源、Profile、配额、邮件、Webhook、微信、Pages 与 MCP 配置 |
-| [Profile 指南](docs/profiles.md) | 内置读法、自定义评分与内容区块、路由规则与工具权限 |
-| [升级到 2.0](docs/upgrading.md) | 从旧版（`1.x`）配置升级到 Horizon 2.0 的迁移步骤 |
-| [评分机制](docs/scoring.md) | Horizon 如何按 0–10 分评估和排序内容 |
-| [抓取器](docs/scrapers.md) | 信息源抓取器实现与扩展说明 |
-| [Twitter / X Cookie 配置指南](docs/twitter-cookies.md) | 使用 Playwright 和已登录的 X 账号获取用户推文，无需支付 Apify 费用 |
-| [内容提取器](docs/extractors.md) | RSS 全文提取（`trafilatura`、Firecrawl、Outcrawl、SpecStream） |
-| [MCP 工具](src/mcp/README.md) | MCP 客户端可调用的工具说明 |
-| [Agent Skill](docs/agent-skill.md) | 让 AI 助手配置、运行、定制、定时投递和扩展 Horizon |
+| [配置指南](../configuration.md) | AI 模型、模型回退链、信息源、Profile、配额、邮件、Webhook、微信、Pages 与 MCP 配置 |
+| [Profile 指南](../profiles.md) | 内置读法、自定义评分与内容区块、路由规则与工具权限 |
+| [升级到 2.0](../upgrading.md) | 从旧版（`1.x`）配置升级到 Horizon 2.0 的迁移步骤 |
+| [评分机制](../scoring.md) | Horizon 如何按 0–10 分评估和排序内容 |
+| [抓取器](../scrapers.md) | 信息源抓取器实现与扩展说明 |
+| [Twitter / X Cookie 配置指南](../twitter-cookies.md) | 使用 Playwright 和已登录的 X 账号获取用户推文，无需支付 Apify 费用 |
+| [内容提取器](../extractors.md) | RSS 全文提取（`trafilatura`、Firecrawl、Outcrawl、SpecStream） |
+| [MCP 工具](../../src/mcp/README.md) | MCP 客户端可调用的工具说明 |
+| [Agent Skill](../agent-skill.md) | 让 AI 助手配置、运行、定制、定时投递和扩展 Horizon |
 
 ## 赞助
 
@@ -316,19 +318,19 @@ Horizon 是一个业余时间维护的开源项目。如果你愿意支持这个
 
 | 支持方 | 说明 |
 |--------|------|
-| [<img src="docs/assets/modelflare-logo.png" alt="Modelflare" width="220" />](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon) | 感谢 Modelflare 赞助本项目！Modelflare：满血、稳定、不掺水，以更低成本使用全球 SOTA 模型。平台由美国 Havenbyte LLC 运营，通过常见兼容协议支持 GPT、Claude、Gemini、Grok 等领先模型，并提供 40+ 图片和视频模型。<br><br>缓存补偿是一大亮点：指定 OpenAI 分组（价格优先、稳定、优质）分别保障每日 65%、75% 或 85% 的缓存命中率；符合条件的请求若未达标，Modelflare 将退还差额，结算后可在用量看板查看。<br><br>特别优惠：单笔充值 20 美元即可解锁价格倍率为 0.015x 的 GPT 优惠分组，单笔充值 50 美元即可解锁价格倍率为 0.03x 的 Claude 优惠分组。通过[此专属链接](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon)注册即可开始使用。 |
-| [<img src="docs/assets/compshare-logo.png" alt="Compshare / 优云智算" width="220" />](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon) | 优云智算目前正在支持 Horizon。优云智算是 UCloud 旗下 AI 云平台，主打包月、按次的高性价比国模 Agent Plan 套餐，低至 49 元/月起，同时提供官转稳定海外模型。支持接入 Claude Code、Codex 及 API 调用，支持企业高并发、7*24 技术支持和自助开票。<br><br>通过其[链接](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon)注册，可获得 5 元平台体验金。 |
-| [<img src="docs/assets/ofoxai-logo.svg" alt="OfoxAI" width="220" />](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) | OfoxAI 是统一的 AI API 平台，汇集多家文本、图像和视频模型，支持 OpenAI 兼容接口及 Anthropic、Gemini 原生接口。开发者可通过一个平台为 AI 应用、智能体和内容创作接入模型，按任务选择合适的能力。<br><br>[探索 OfoxAI 模型与 API →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) |
-| [<img src="docs/assets/astraflow-logo.png" alt="星图 AstraFlow" width="100" />](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon) | 感谢星图 AstraFlow 赞助 Horizon！AstraFlow 是 UCloud 推出的模型服务平台，汇集 200+ 主流大模型及视频生成模型，在一个平台完成文本与视频生成。支持按 Key 级别计费，调用明细可查。<br><br>企业接入｜完成企业认证后，如有前沿模型的需求接入需求，可联系平台咨询具体事项。<br><br>Horizon 用户专属福利：通过[专属链接领取 50 元算力金](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon)，体验模型调用与内容创作。 |
-| <a href="https://apixo.ai/zh?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention" target="_blank"><img src="docs/assets/apixo-ai-stacked-on-black.png" width="90" alt="APIXO AI: 一站式 AI 视频制作与多模态创作平台"></a> | **[APIXO AI](https://apixo.ai/zh?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention)：一站式 AI 视频制作与多模态创作平台**<br>在网页端畅快生成 4K 超清视频与高质量图像，亦可通过企业级 API 轻松集成。<br>🔥 **[Seedream 5.5](https://apixo.ai/zh/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=seedream_5_5) 旗舰文生图 API 官价七折，低至 $0.014/张起！**<br>中国开发者免海外信用卡、支持银联即开即用，注册即赠免费体验额度。<br>👉 **[查看 APIXO 黑五特惠活动，最高立省 40% →](https://apixo.ai/zh/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=black_friday)** |
-| [<img src="docs/assets/apinebula-logo.png" alt="APINEBULA" width="220" />](https://apinebula.cc/ref/2135f66b60761eb2) | 感谢 APINEBULA 赞助本项目！APINEBULA 是银河录像局旗下的企业级 AI 聚合平台，背靠大平台资源，面向开发者、团队与企业用户提供稳定、高性价比的大模型 API 接入服务。平台聚合 Claude、GPT、Gemini 等主流满血模型，一个接口，接入全球顶尖 AI 大模型，各大模型价格低至 0.6 折起，6.3Astra 限时 0.47 折，支持企业级高并发、正式合同、对公打款与开票服务！<br><br>使用[此链接](https://apinebula.cc/ref/2135f66b60761eb2)注册并在充值时填写 `Horizon` 优惠码可享**九折优惠**！ |
+| [<img src="../assets/modelflare-logo.png" alt="Modelflare" width="220" />](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon) | 感谢 Modelflare 赞助本项目！Modelflare：满血、稳定、不掺水，以更低成本使用全球 SOTA 模型。平台由美国 Havenbyte LLC 运营，通过常见兼容协议支持 GPT、Claude、Gemini、Grok 等领先模型，并提供 40+ 图片和视频模型。<br><br>缓存补偿是一大亮点：指定 OpenAI 分组（价格优先、稳定、优质）分别保障每日 65%、75% 或 85% 的缓存命中率；符合条件的请求若未达标，Modelflare 将退还差额，结算后可在用量看板查看。<br><br>特别优惠：单笔充值 20 美元即可解锁价格倍率为 0.015x 的 GPT 优惠分组，单笔充值 50 美元即可解锁价格倍率为 0.03x 的 Claude 优惠分组。通过[此专属链接](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon)注册即可开始使用。 |
+| [<img src="../assets/compshare-logo.png" alt="Compshare / 优云智算" width="220" />](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon) | 优云智算目前正在支持 Horizon。优云智算是 UCloud 旗下 AI 云平台，主打包月、按次的高性价比国模 Agent Plan 套餐，低至 49 元/月起，同时提供官转稳定海外模型。支持接入 Claude Code、Codex 及 API 调用，支持企业高并发、7*24 技术支持和自助开票。<br><br>通过其[链接](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon)注册，可获得 5 元平台体验金。 |
+| [<img src="../assets/ofoxai-logo.svg" alt="OfoxAI" width="220" />](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) | OfoxAI 是统一的 AI API 平台，汇集多家文本、图像和视频模型，支持 OpenAI 兼容接口及 Anthropic、Gemini 原生接口。开发者可通过一个平台为 AI 应用、智能体和内容创作接入模型，按任务选择合适的能力。<br><br>[探索 OfoxAI 模型与 API →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) |
+| [<img src="../assets/astraflow-logo.png" alt="星图 AstraFlow" width="100" />](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon) | 感谢星图 AstraFlow 赞助 Horizon！AstraFlow 是 UCloud 推出的模型服务平台，汇集 200+ 主流大模型及视频生成模型，在一个平台完成文本与视频生成。支持按 Key 级别计费，调用明细可查。<br><br>企业接入｜完成企业认证后，如有前沿模型的需求接入需求，可联系平台咨询具体事项。<br><br>Horizon 用户专属福利：通过[专属链接领取 50 元算力金](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon)，体验模型调用与内容创作。 |
+| <a href="https://apixo.ai/zh?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention" target="_blank"><img src="../assets/apixo-ai-stacked-on-black.png" width="90" alt="APIXO AI: 一站式 AI 视频制作与多模态创作平台"></a> | **[APIXO AI](https://apixo.ai/zh?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention)：一站式 AI 视频制作与多模态创作平台**<br>在网页端畅快生成 4K 超清视频与高质量图像，亦可通过企业级 API 轻松集成。<br>🔥 **[Seedream 5.5](https://apixo.ai/zh/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=seedream_5_5) 旗舰文生图 API 官价七折，低至 $0.014/张起！**<br>中国开发者免海外信用卡、支持银联即开即用，注册即赠免费体验额度。<br>👉 **[查看 APIXO 黑五特惠活动，最高立省 40% →](https://apixo.ai/zh/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=black_friday)** |
+| [<img src="../assets/apinebula-logo.png" alt="APINEBULA" width="220" />](https://apinebula.cc/ref/2135f66b60761eb2) | 感谢 APINEBULA 赞助本项目！APINEBULA 是银河录像局旗下的企业级 AI 聚合平台，背靠大平台资源，面向开发者、团队与企业用户提供稳定、高性价比的大模型 API 接入服务。平台聚合 Claude、GPT、Gemini 等主流满血模型，一个接口，接入全球顶尖 AI 大模型，各大模型价格低至 0.6 折起，6.3Astra 限时 0.47 折，支持企业级高并发、正式合同、对公打款与开票服务！<br><br>使用[此链接](https://apinebula.cc/ref/2135f66b60761eb2)注册并在充值时填写 `Horizon` 优惠码可享**九折优惠**！ |
 
 ## 交流群
 
 欢迎加入 Horizon 用户与开发交流群，分享信息源、交流 Profile，或讨论部署和开发。
 
 <p align="center">
-  <img src="docs/assets/qq-group.png" alt="Horizon QQ 群 1106121909 的入群二维码" width="240" height="240" />
+  <img src="../assets/qq-group.png" alt="Horizon QQ 群 1106121909 的入群二维码" width="240" height="240" />
   <br />
   <strong>QQ 群号：1106121909</strong><br />
   使用 QQ 扫码，或搜索群号加入。
@@ -347,7 +349,7 @@ Horizon 是一个业余时间维护的开源项目。如果你愿意支持这个
 
 ## 贡献
 
-欢迎提交自定义 Profile、抓取器、内容提取器、文档改进或问题修复！请查看 [CONTRIBUTING.md](CONTRIBUTING.md) 了解规范。
+欢迎提交自定义 Profile、抓取器、内容提取器、文档改进或问题修复！请查看 [CONTRIBUTING.md](../../CONTRIBUTING.md) 了解规范。
 
 ## 鸣谢
 
@@ -357,4 +359,4 @@ Horizon 是一个业余时间维护的开源项目。如果你愿意支持这个
 
 ## 许可证
 
-[MIT](LICENSE)
+[MIT](../../LICENSE)

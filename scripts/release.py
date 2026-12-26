@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 CHANGELOG = Path("CHANGELOG.md")
-READMES = (Path("README.md"), Path("README_zh.md"), Path("README_ja.md"))
+README = Path("README.md")
 WHATS_NEW_START = "<!-- whats-new:start -->"
 WHATS_NEW_END = "<!-- whats-new:end -->"
 MAX_WHATS_NEW = 5
@@ -130,31 +130,42 @@ def release_label(tag: str, headline: str) -> str:
 
 def release_title(tag: str) -> str:
     """Reuse the What's New headline for major/minor releases; patches use the tag."""
-    if not tag.endswith(".0") or not READMES[0].exists():
+    if not tag.endswith(".0") or not README.exists():
         return tag
-    _, _, rest = READMES[0].read_text(encoding="utf-8").partition(WHATS_NEW_START)
+    _, _, rest = README.read_text(encoding="utf-8").partition(WHATS_NEW_START)
     middle, _, _ = rest.partition(WHATS_NEW_END)
     match = re.search(rf"^- \*\*\[{re.escape(tag)}\s*[:—]\s+([^\]]+)\]\(", middle, re.M)
     return release_label(tag, match.group(1)) if match else tag
 
 
-def write_whats_new(tag: str, headline: str) -> bool:
-    for readme in READMES:
-        _, start, readme_rest = readme.read_text(encoding="utf-8").partition(WHATS_NEW_START)
-        middle, end, _ = readme_rest.partition(WHATS_NEW_END)
+def readmes() -> list[Path]:
+    return [README, *sorted(Path("docs/i18n").glob("README.*.md"))]
+
+
+def whats_new_sections() -> dict[Path, tuple[str, str, str]]:
+    """Validate every README before updating any release files."""
+    sections = {}
+    for readme in readmes():
+        before, start, rest = readme.read_text(encoding="utf-8").partition(WHATS_NEW_START)
+        middle, end, after = rest.partition(WHATS_NEW_END)
         if not start or not end:
             raise SystemExit(f"Missing What's New markers in {readme}.")
-        if re.search(rf"\[{re.escape(tag)}(?:\s|:|—|\])", middle):
-            return False
+        sections[readme] = (before + start, middle, end + after)
+    return sections
+
+
+def write_whats_new(tag: str, headline: str) -> bool:
     repo = os.environ.get("GITHUB_REPOSITORY", "Thysrael/Horizon")
     entry = f"- **[{release_label(tag, headline)}](https://github.com/{repo}/releases/tag/{tag})**"
-    for readme in READMES:
-        before, start, readme_rest = readme.read_text(encoding="utf-8").partition(WHATS_NEW_START)
-        middle, end, after = readme_rest.partition(WHATS_NEW_END)
+    changed = False
+    for readme, (before, middle, after) in whats_new_sections().items():
+        if re.search(rf"\[{re.escape(tag)}(?:\s|:|—|\])", middle):
+            continue
         existing = [line for line in middle.strip().splitlines() if line.strip()]
         items = [entry, *existing][:MAX_WHATS_NEW]
-        readme.write_text(f"{before}{start}\n" + "\n".join(items) + f"\n{end}{after}", encoding="utf-8")
-    return True
+        readme.write_text(f"{before}\n" + "\n".join(items) + f"\n{after}", encoding="utf-8")
+        changed = True
+    return changed
 
 
 def prepare(bump: str, title: str = "") -> None:
@@ -173,11 +184,7 @@ def prepare(bump: str, title: str = "") -> None:
     if output("git", "tag", "--list", f"v{target}"):
         raise SystemExit(f"Tag v{target} already exists.")
     if bump in ("minor", "major"):
-        for readme in READMES:
-            _, start, readme_rest = readme.read_text(encoding="utf-8").partition(WHATS_NEW_START)
-            _, end, _ = readme_rest.partition(WHATS_NEW_END)
-            if not start or not end:
-                raise SystemExit(f"Missing What's New markers in {readme}.")
+        whats_new_sections()
     subprocess.run(["uv", "lock", "--check"], check=True)
     subprocess.run(["uv", "version", "--no-sync", target], check=True)
     subprocess.run(["uv", "lock", "--check"], check=True)
@@ -250,16 +257,16 @@ def sync_whats_new() -> None:
         return
     subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
     subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
-    subprocess.run(["git", "add", *(str(p) for p in READMES)], check=True)
+    subprocess.run(["git", "add", *map(str, readmes())], check=True)
     subprocess.run(["git", "diff", "--cached", "--check"], check=True)
     subprocess.run(["git", "commit", "-m", f"docs(readme): add {tag} to What's New"], check=True)
     subprocess.run(["gh", "auth", "setup-git"], check=True)
     subprocess.run(["git", "push", "--force-with-lease", "origin", f"HEAD:refs/heads/{branch}"], check=True)
     prompt = (
         f"@{owner} — `{tag}` was published without a subtitle, so a placeholder title was used. "
-        "Edit `README*.md` on this branch if you want a custom phrasing, then squash and merge."
+        "Edit the READMEs on this branch if you want a custom phrasing, then squash and merge."
         if not raw_headline
-        else f"@{owner} — synced `{release_label(tag, headline)}` from the published GitHub Release into `README*.md`. Squash and merge, or edit the wording first."
+        else f"@{owner} — synced `{release_label(tag, headline)}` from the published GitHub Release into the READMEs. Squash and merge, or edit the wording first."
     )
     output("gh", "pr", "create", "--base", "main", "--head", branch,
            "--title", f"docs(readme): add {tag} to What's New",

@@ -22,6 +22,22 @@ If you want to contribute code or docs:
 
 Please keep pull requests focused and easy to review.
 
+### README translations
+
+The [English README](README.md) is the source of truth. Community translations
+may lag behind it. Feature PRs only need to update the English version.
+
+To add a language:
+
+1. Create `docs/i18n/README.<language-code>.md` (for example, `README.fr.md`).
+   Use `../` for other files in `docs/` and `../../` for repository-root links.
+2. Update the language row in the English README and [all translations](docs/i18n/).
+   Use each language's native name and bold the current language.
+3. Keep the `<!-- whats-new:start -->` and `<!-- whats-new:end -->` markers
+   intact. Release automation discovers these files and adds major and minor
+   release headlines automatically. You can translate the headlines without
+   changing their version tags or links.
+
 ### Where to put code
 
 - Give each module a clear responsibility. For example, the orchestrator decides when to publish; the publisher decides how to deliver a digest.

@@ -8,7 +8,7 @@
 <br>
 
 [![Latest release](https://img.shields.io/github/v/release/Thysrael/Horizon?label=Version&style=for-the-badge&logo=github&logoColor=white)](https://github.com/Thysrael/Horizon/releases/latest)
-[![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](../../LICENSE)
 [![Tool uv](https://img.shields.io/badge/Tool-uv-4B275F?style=for-the-badge&logo=uv&logoColor=white)](https://github.com/astral-sh/uv)
 [![Website](https://img.shields.io/badge/Website-Horizon-263238?style=for-the-badge&logo=homepage&logoColor=white)](https://www.horizon1123.top/)
 [![Daily](https://img.shields.io/github/actions/workflow/status/Thysrael/Horizon/deploy-docs.yml?branch=main&label=Daily&style=for-the-badge&logo=date-fns&logoColor=white)](https://thysrael.github.io/Horizon/)
@@ -27,7 +27,9 @@
 
 📡 Votre propre radar d'actualités piloté par l'IA. Génère des briefings quotidiens en anglais et en chinois. | 构建你专属的 AI 新闻雷达
 
-[📖 Démo en direct](https://thysrael.github.io/Horizon/) · [✨ Quoi de neuf](#quoi-de-neuf) · [📋 Guide de configuration](https://thysrael.github.io/Horizon/configuration) · [💬 Groupe QQ](#communauté) · [English](README.md) · [简体中文](README_zh.md) · [日本語](README_ja.md)
+[📖 Démo en direct](https://thysrael.github.io/Horizon/) · [✨ Quoi de neuf](#quoi-de-neuf) · [📋 Guide de configuration](https://thysrael.github.io/Horizon/configuration) · [💬 Groupe QQ](#communauté)
+
+[English](../../README.md) · [简体中文](README.zh.md) · [日本語](README.ja.md) · **Français**
 
 </div>
 
@@ -37,11 +39,11 @@
 <tr>
 <td width="50%">
 <p align="center"><strong>Briefing quotidien classé</strong></p>
-<img src="docs/assets/overview_en.png" alt="Vue d'ensemble quotidienne" />
+<img src="../assets/overview_en.png" alt="Vue d'ensemble quotidienne" />
 </td>
 <td width="50%">
 <p align="center"><strong>Contexte, résumé et discussion</strong></p>
-<img src="docs/assets/one_news_en.png" alt="Détail de l'actualité" />
+<img src="../assets/one_news_en.png" alt="Détail de l'actualité" />
 </td>
 </tr>
 </table>
@@ -53,21 +55,21 @@
 <tr>
 <td width="50%" valign="top">
 <p align="center"><strong>Sortie terminal</strong></p>
-<img src="docs/assets/terminal_log.png" alt="Sortie terminal" />
+<img src="../assets/terminal_log.png" alt="Sortie terminal" />
 </td>
 <td width="50%" valign="top">
 <p align="center"><strong>Notification Feishu</strong></p>
-<img src="docs/assets/feishu_en.png" alt="Notification Feishu" />
+<img src="../assets/feishu_en.png" alt="Notification Feishu" />
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
 <p align="center"><strong>Envoi par e-mail</strong></p>
-<img src="docs/assets/email.png" alt="Envoi par e-mail" />
+<img src="../assets/email.png" alt="Envoi par e-mail" />
 </td>
 <td width="50%" valign="top">
 <p align="center"><strong>Envoi par WeChat</strong></p>
-<img src="docs/assets/wechat.jpg" alt="En-tête, aperçu et détails du briefing Horizon dans WeChat" />
+<img src="../assets/wechat.jpg" alt="En-tête, aperçu et détails du briefing Horizon dans WeChat" />
 </td>
 </tr>
 </table>
@@ -79,7 +81,7 @@
 - **[v2.0.0 : Profils personnalisés](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->
 
-[Toutes les versions →](https://github.com/Thysrael/Horizon/releases) · [Journal des modifications](CHANGELOG.md)
+[Toutes les versions →](https://github.com/Thysrael/Horizon/releases) · [Journal des modifications](../../CHANGELOG.md)
 
 ## Pourquoi Horizon ?
 
@@ -106,13 +108,13 @@ Un profil est un ensemble réutilisable de règles éditoriales : **ce qui appar
 | Contenu créateur IA | `ai-creator` | Résumé, avec accroches temporelles et angles de contenu quand utile |
 | Simulation de vol | `flightsim-news` | Sorties et contexte, avec la signification pour les passionnés et discussion communautaire |
 
-Épinglez un profil à une source, passez une liste de candidats ou laissez l'IA choisir automatiquement. Vous voulez vos propres critères ? Copiez un dossier de profil et modifiez le Markdown—aucun changement Python requis. [Personnaliser un profil →](docs/profiles.md)
+Épinglez un profil à une source, passez une liste de candidats ou laissez l'IA choisir automatiquement. Vous voulez vos propres critères ? Copiez un dossier de profil et modifiez le Markdown—aucun changement Python requis. [Personnaliser un profil →](../profiles.md)
 
 ## Comment ça marche
 
-![Architecture d'Horizon : dix sources alimentent un pipeline piloté par profil avec des outils d'historique et de recherche Web, livrant vers Markdown, Pages, email, WeChat et des webhooks.](docs/assets/architecture.svg)
+![Architecture d'Horizon : dix sources alimentent un pipeline piloté par profil avec des outils d'historique et de recherche Web, livrant vers Markdown, Pages, email, WeChat et des webhooks.](../assets/architecture.svg)
 
-**Les profils définissent le traitement éditorial ; `config.json` contient vos préférences personnelles.** Chaque élément collecté est acheminé vers un profil, passe par une notation, un filtrage par seuil, une déduplication de sujet et un équilibrage de quota, puis est enrichi en blocs localisés regroupés par profil. Exécutez le pipeline complet via la CLI, ou invoquez des étapes individuelles depuis un assistant IA via [MCP](src/mcp/README.md) ([configuration client](src/mcp/integration.md)).
+**Les profils définissent le traitement éditorial ; `config.json` contient vos préférences personnelles.** Chaque élément collecté est acheminé vers un profil, passe par une notation, un filtrage par seuil, une déduplication de sujet et un équilibrage de quota, puis est enrichi en blocs localisés regroupés par profil. Exécutez le pipeline complet via la CLI, ou invoquez des étapes individuelles depuis un assistant IA via [MCP](../../src/mcp/README.md) ([configuration client](../../src/mcp/integration.md)).
 
 ### Sources prises en charge
 
@@ -148,7 +150,7 @@ Avec Node.js 22.20+, installez la skill Horizon pour Claude Code, Codex, OpenCod
 npx skills add Thysrael/Horizon --skill horizon -g
 ```
 
-[Configuration et utilisation](docs/agent-skill.md) · [Télécharger le ZIP de la skill](https://thysrael.github.io/Horizon/downloads/horizon-skill.zip)
+[Configuration et utilisation](../agent-skill.md) · [Télécharger le ZIP de la skill](https://thysrael.github.io/Horizon/downloads/horizon-skill.zip)
 
 Demandez ensuite à votre assistant d'installer Horizon, de configurer vos sources ou de rédiger un profil personnalisé.
 
@@ -168,7 +170,7 @@ uv sync
 uv run horizon-wizard
 ```
 
-L'assistant interactif vous interroge sur vos intérêts (ex : `"LLM inference"`, `"嵌入式"`, `"web security"`) et génère `data/config.json`. Les abonnés ChatGPT éligibles peuvent choisir `openai-chatgpt` via [Connexion avec ChatGPT](docs/chatgpt.md) sans clé API OpenAI. Voir [Assistant interactif](docs/configuration.md#interactive-wizard) pour les options.
+L'assistant interactif vous interroge sur vos intérêts (ex : `"LLM inference"`, `"嵌入式"`, `"web security"`) et génère `data/config.json`. Les abonnés ChatGPT éligibles peuvent choisir `openai-chatgpt` via [Connexion avec ChatGPT](../chatgpt.md) sans clé API OpenAI. Voir [Assistant interactif](../configuration.md#interactive-wizard) pour les options.
 
 **3. Exécution**
 
@@ -183,7 +185,7 @@ uv run horizon [OPTIONS]
 | `-c`, `--config PATH` | `<data-dir>/config.json` | Chemin du fichier de configuration (sans changer le répertoire d'état) |
 | `-l`, `--log-level LEVEL` | `WARNING` | Niveau de journalisation (`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`) |
 
-Les briefings générés sont enregistrés dans `data/summaries/` (ou `<data-dir>/summaries/`). Voir [Chemins de configuration](docs/configuration.md#configuration-paths) pour des configurations de chemins personnalisés. Pour planifier des exécutions automatiques avec GitHub Actions, configurez et renommez [`.github/workflows/daily-summary.yml.disabled`](.github/workflows/daily-summary.yml.disabled) en `daily-summary.yml`.
+Les briefings générés sont enregistrés dans `data/summaries/` (ou `<data-dir>/summaries/`). Voir [Chemins de configuration](../configuration.md#configuration-paths) pour des configurations de chemins personnalisés. Pour planifier des exécutions automatiques avec GitHub Actions, configurez et renommez [`.github/workflows/daily-summary.yml.disabled`](../../.github/workflows/daily-summary.yml.disabled) en `daily-summary.yml`.
 
 <details>
 <summary><strong>Docker et extras optionnels (OpenBB, pip, Dev)</strong></summary>
@@ -286,7 +288,7 @@ cp data/config.example.json data/config.json  # Personnalisez vos sources
 }
 ```
 
-Pour la référence complète, voir le [Guide de configuration](docs/configuration.md).
+Pour la référence complète, voir le [Guide de configuration](../configuration.md).
 
 </details>
 
@@ -294,14 +296,14 @@ Pour la référence complète, voir le [Guide de configuration](docs/configurati
 
 | Guide | Description |
 |-------|-------------|
-| [Configuration](docs/configuration.md) | Fournisseurs IA, modèle de secours, sources, profils, quotas, e-mail, webhook, WeChat, Pages et configuration MCP |
-| [Profils de traitement](docs/profiles.md) | Profils intégrés, prompts personnalisés, règles d'acheminement, préférences d'exécution, blocs et outils |
-| [Mise à jour vers la 2.0](docs/upgrading.md) | Guide de migration étape par étape depuis les configurations pré-profil (`1.x`) |
-| [Notation](docs/scoring.md) | Comment Horizon évalue et classe les éléments sur une échelle de 0 à 10 |
-| [Scrapers](docs/scrapers.md) | Détails des scrapers de sources et notes d'extension |
-| [Extracteurs](docs/extractors.md) | Extraction d'articles plein texte (`trafilatura`, Firecrawl, Outcrawl, SpecStream) |
-| [Outils MCP](src/mcp/README.md) | Référence des outils pour les clients compatibles MCP |
-| [Agent Skill](docs/agent-skill.md) | Utilisez un assistant IA pour configurer, exécuter, personnaliser, planifier et étendre Horizon |
+| [Configuration](../configuration.md) | Fournisseurs IA, modèle de secours, sources, profils, quotas, e-mail, webhook, WeChat, Pages et configuration MCP |
+| [Profils de traitement](../profiles.md) | Profils intégrés, prompts personnalisés, règles d'acheminement, préférences d'exécution, blocs et outils |
+| [Mise à jour vers la 2.0](../upgrading.md) | Guide de migration étape par étape depuis les configurations pré-profil (`1.x`) |
+| [Notation](../scoring.md) | Comment Horizon évalue et classe les éléments sur une échelle de 0 à 10 |
+| [Scrapers](../scrapers.md) | Détails des scrapers de sources et notes d'extension |
+| [Extracteurs](../extractors.md) | Extraction d'articles plein texte (`trafilatura`, Firecrawl, Outcrawl, SpecStream) |
+| [Outils MCP](../../src/mcp/README.md) | Référence des outils pour les clients compatibles MCP |
+| [Agent Skill](../agent-skill.md) | Utilisez un assistant IA pour configurer, exécuter, personnaliser, planifier et étendre Horizon |
 
 ## Soutiens
 
@@ -309,19 +311,19 @@ Horizon est un projet open-source maintenu sur mon temps libre. Si vous souhaite
 
 | Soutien | Détails |
 |-----------|---------|
-| [<img src="docs/assets/modelflare-logo.png" alt="Modelflare" width="220" />](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon) | Merci à Modelflare pour le parrainage de ce projet ! Modelflare : pleine puissance, stable, rien n'est dilué. Modèles mondiaux SOTA à moindre coût. Exploité par Havenbyte LLC basée aux États-Unis, Modelflare prend en charge GPT, Claude, Gemini, Grok et d'autres modèles de premier plan via des protocoles compatibles courants, plus 40+ modèles d'images et de vidéo.<br><br>La compensation de cache est un point fort : les groupes OpenAI sélectionnés (priorité prix, stable et premium) garantissent des taux de succès de cache quotidiens de 65 %, 75 % ou 85 %, et si les requêtes éligibles sont en dessous, Modelflare rembourse la différence, visible sur le tableau de bord après règlement.<br><br>Offres spéciales : une seule recharge de 20 USD débloque le groupe de remise GPT à un multiplicateur de prix de 0,015x, et une seule recharge de 50 USD débloque le groupe de remise Claude à un multiplicateur de 0,03x. Inscrivez-vous via [ce lien exclusif](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon) pour commencer. |
-| [<img src="docs/assets/compshare-logo.png" alt="Compshare / 优云智算" width="220" />](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon) | Compshare prend actuellement en charge Horizon. Compshare est la plateforme cloud IA de UCloud, proposant des plans d'agents de modèles domestiques économiques au mois et à l'usage commençant à 49 RMB/mois, ainsi que des modèles étrangers relayés officiellement et stables. Elle prend en charge Claude Code, Codex et l'utilisation d'API, avec une haute concurrence de niveau entreprise, un support technique 24/7 et la facturation en libre-service.<br><br>Inscrivez-vous via leur [lien](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon) pour recevoir un crédit d'essai gratuit de 5 RMB. |
-| [<img src="docs/assets/ofoxai-logo.svg" alt="OfoxAI" width="220" />](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) | OfoxAI est une plateforme d'API IA unifiée regroupant des modèles de texte, d'image et de vidéo de plusieurs fournisseurs. Avec des endpoints compatibles OpenAI et des interfaces natives Anthropic et Gemini, les développeurs peuvent accéder à des modèles pour des applications IA, des agents et la création de contenu via une seule plateforme.<br><br>[Explorez les modèles et API d'OfoxAI →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) |
-| [<img src="docs/assets/astraflow-logo.png" alt="AstraFlow" width="100" />](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon) | Merci à AstraFlow pour le parrainage d'Horizon ! AstraFlow est la plateforme de modèles de UCloud, rassemblant 200+ modèles d'IA de premier plan et modèles de génération vidéo pour la création de texte et de vidéo en un seul endroit. Elle propose une facturation par clé et des enregistrements d'utilisation détaillés.<br><br>Offre exclusive pour les utilisateurs d'Horizon : [réclamez 50 RMB de crédits de calcul](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon) pour essayer les API de modèles et la création de contenu. |
-| <a href="https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention" target="_blank"><img src="docs/assets/apixo-ai-stacked-on-black.png" width="90" alt="APIXO AI : plateforme de création multimodale et de création vidéo IA tout-en-un"></a> | **[APIXO AI](https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention) : plateforme de création multimodale et de création vidéo IA tout-en-un**<br>Créez facilement des vidéos cinématographiques 4K et des visuels haute fidélité sur le Web, ou passez à l'échelle via des API d'entreprise robustes.<br>🔥 **[API Text-to-Image Seedream 5.5](https://apixo.ai/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=seedream_5_5) : 30 % de RÉDUCTION sur le tarif officiel, à partir de 0,014 $/image !**<br>Intégration transparente avec la génération vidéo Seedance 2.5.<br>👉 **[Découvrez les offres Black Friday d'APIXO & crédits gratuits →](https://apixo.ai/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_content=black_friday)** |
-| [<img src="docs/assets/apinebula-logo.png" alt="APINEBULA" width="220" />](https://apinebula.cc/ref/2135f66b60761eb2) | Merci à APINEBULA pour le parrainage d'Horizon ! APINEBULA est une plateforme d'IA d'entreprise de galaxydvd. Les développeurs, les équipes et les entreprises peuvent accéder aux versions complètes de Claude, GPT, Gemini et d'autres modèles de premier plan via une seule API. Les tarifs commencent à 6 % du prix catalogue, avec un tarif limité dans le temps de 4,7 % du prix catalogue pour 6.3Astra. APINEBULA prend en charge la haute concurrence, les contrats d'entreprise, les virements bancaires d'entreprise et la facturation.<br><br>[Inscrivez-vous via ce lien](https://apinebula.cc/ref/2135f66b60761eb2) et entrez le code `Horizon` lors de votre recharge pour obtenir **10 % de réduction**. |
+| [<img src="../assets/modelflare-logo.png" alt="Modelflare" width="220" />](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon) | Merci à Modelflare pour le parrainage de ce projet ! Modelflare : pleine puissance, stable, rien n'est dilué. Modèles mondiaux SOTA à moindre coût. Exploité par Havenbyte LLC basée aux États-Unis, Modelflare prend en charge GPT, Claude, Gemini, Grok et d'autres modèles de premier plan via des protocoles compatibles courants, plus 40+ modèles d'images et de vidéo.<br><br>La compensation de cache est un point fort : les groupes OpenAI sélectionnés (priorité prix, stable et premium) garantissent des taux de succès de cache quotidiens de 65 %, 75 % ou 85 %, et si les requêtes éligibles sont en dessous, Modelflare rembourse la différence, visible sur le tableau de bord après règlement.<br><br>Offres spéciales : une seule recharge de 20 USD débloque le groupe de remise GPT à un multiplicateur de prix de 0,015x, et une seule recharge de 50 USD débloque le groupe de remise Claude à un multiplicateur de 0,03x. Inscrivez-vous via [ce lien exclusif](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=horizon) pour commencer. |
+| [<img src="../assets/compshare-logo.png" alt="Compshare / 优云智算" width="220" />](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon) | Compshare prend actuellement en charge Horizon. Compshare est la plateforme cloud IA de UCloud, proposant des plans d'agents de modèles domestiques économiques au mois et à l'usage commençant à 49 RMB/mois, ainsi que des modèles étrangers relayés officiellement et stables. Elle prend en charge Claude Code, Codex et l'utilisation d'API, avec une haute concurrence de niveau entreprise, un support technique 24/7 et la facturation en libre-service.<br><br>Inscrivez-vous via leur [lien](https://www.compshare.cn/?ytag=GPU_YY_git_Horizon) pour recevoir un crédit d'essai gratuit de 5 RMB. |
+| [<img src="../assets/ofoxai-logo.svg" alt="OfoxAI" width="220" />](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) | OfoxAI est une plateforme d'API IA unifiée regroupant des modèles de texte, d'image et de vidéo de plusieurs fournisseurs. Avec des endpoints compatibles OpenAI et des interfaces natives Anthropic et Gemini, les développeurs peuvent accéder à des modèles pour des applications IA, des agents et la création de contenu via une seule plateforme.<br><br>[Explorez les modèles et API d'OfoxAI →](https://ofox.ai/?utm_source=github&utm_medium=sponsorship&utm_content=horizon) |
+| [<img src="../assets/astraflow-logo.png" alt="AstraFlow" width="100" />](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon) | Merci à AstraFlow pour le parrainage d'Horizon ! AstraFlow est la plateforme de modèles de UCloud, rassemblant 200+ modèles d'IA de premier plan et modèles de génération vidéo pour la création de texte et de vidéo en un seul endroit. Elle propose une facturation par clé et des enregistrements d'utilisation détaillés.<br><br>Offre exclusive pour les utilisateurs d'Horizon : [réclamez 50 RMB de crédits de calcul](https://www.ucloud.cn/site/active/astraflow-credit?ytag=geo_waituo_Horizon) pour essayer les API de modèles et la création de contenu. |
+| <a href="https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention" target="_blank"><img src="../assets/apixo-ai-stacked-on-black.png" width="90" alt="APIXO AI : plateforme de création multimodale et de création vidéo IA tout-en-un"></a> | **[APIXO AI](https://apixo.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=brand_mention) : plateforme de création multimodale et de création vidéo IA tout-en-un**<br>Créez facilement des vidéos cinématographiques 4K et des visuels haute fidélité sur le Web, ou passez à l'échelle via des API d'entreprise robustes.<br>🔥 **[API Text-to-Image Seedream 5.5](https://apixo.ai/models/seedream-5-5?utm_source=github&utm_medium=sponsorship&utm_campaign=horizon&utm_content=seedream_5_5) : 30 % de RÉDUCTION sur le tarif officiel, à partir de 0,014 $/image !**<br>Intégration transparente avec la génération vidéo Seedance 2.5.<br>👉 **[Découvrez les offres Black Friday d'APIXO & crédits gratuits →](https://apixo.ai/deals/black-friday?utm_source=github&utm_medium=sponsorship&utm_content=black_friday)** |
+| [<img src="../assets/apinebula-logo.png" alt="APINEBULA" width="220" />](https://apinebula.cc/ref/2135f66b60761eb2) | Merci à APINEBULA pour le parrainage d'Horizon ! APINEBULA est une plateforme d'IA d'entreprise de galaxydvd. Les développeurs, les équipes et les entreprises peuvent accéder aux versions complètes de Claude, GPT, Gemini et d'autres modèles de premier plan via une seule API. Les tarifs commencent à 6 % du prix catalogue, avec un tarif limité dans le temps de 4,7 % du prix catalogue pour 6.3Astra. APINEBULA prend en charge la haute concurrence, les contrats d'entreprise, les virements bancaires d'entreprise et la facturation.<br><br>[Inscrivez-vous via ce lien](https://apinebula.cc/ref/2135f66b60761eb2) et entrez le code `Horizon` lors de votre recharge pour obtenir **10 % de réduction**. |
 
 ## Communauté
 
 Rejoignez le groupe QQ des utilisateurs et développeurs d'Horizon pour partager des sources, des profils et des astuces de déploiement.
 
 <p align="center">
-  <img src="docs/assets/qq-group.png" alt="QR code pour le groupe QQ Horizon 1106121909" width="240" height="240" />
+  <img src="../assets/qq-group.png" alt="QR code pour le groupe QQ Horizon 1106121909" width="240" height="240" />
   <br />
   <strong>Groupe QQ : 1106121909</strong><br />
   Scannez avec QQ ou recherchez le numéro de groupe pour rejoindre.
@@ -340,7 +342,7 @@ Vous avez trouvé un flux RSS, un subreddit, un dépôt GitHub ou une chaîne Te
 
 ## Contribution
 
-Les contributions—incluant les profils personnalisés, scrapers, extracteurs et correctifs de bugs—sont les bienvenues. Voir [CONTRIBUTING.md](CONTRIBUTING.md) pour les directives.
+Les contributions—incluant les profils personnalisés, scrapers, extracteurs et correctifs de bugs—sont les bienvenues. Voir [CONTRIBUTING.md](../../CONTRIBUTING.md) pour les directives.
 
 ## Remerciements
 
@@ -350,4 +352,4 @@ Les contributions—incluant les profils personnalisés, scrapers, extracteurs e
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](../../LICENSE)
