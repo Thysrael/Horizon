@@ -110,6 +110,8 @@ def configure_ai() -> Optional[AIConfig]:
             base_url_prompt = "Ollama base URL (leave empty for http://localhost:11434)"
         elif provider_enum == AIProvider.LITELLM:
             base_url_prompt = "LiteLLM proxy URL (leave empty to call the provider directly)"
+        elif provider_enum == AIProvider.OPENROUTER:
+            base_url_prompt = "OpenRouter base URL (leave empty for https://openrouter.ai/api/v1)"
         else:
             base_url_prompt = "Base URL (leave empty for default)"
         base_url = Prompt.ask(base_url_prompt, default="", console=console)

@@ -149,6 +149,7 @@ class AIProvider(str, Enum):
     MINIMAX = "minimax"
     DEEPSEEK = "deepseek"
     ATLASCLOUD = "atlascloud"
+    OPENROUTER = "openrouter"
     OLLAMA = "ollama"
     LITELLM = "litellm"
 
@@ -206,6 +207,11 @@ AI_PROVIDER_DEFAULTS = {
         "model": "deepseek-ai/deepseek-v4-flash",
         "api_key_env": "ATLASCLOUD_API_KEY",
         "base_url": "https://api.atlascloud.ai/v1",
+    },
+    AIProvider.OPENROUTER: {
+        "model": "openai/gpt-4o-mini",
+        "api_key_env": "OPENROUTER_API_KEY",
+        "base_url": "https://openrouter.ai/api/v1",
     },
     AIProvider.OLLAMA: {
         "model": "llama3.1",

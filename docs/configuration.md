@@ -164,6 +164,7 @@ Common API key variable names:
 | Doubao | `DOUBAO_API_KEY` |
 | DeepSeek | `DEEPSEEK_API_KEY` |
 | Atlas Cloud | `ATLASCLOUD_API_KEY` |
+| OpenRouter | `OPENROUTER_API_KEY` |
 
 **Ordered model fallback**:
 
@@ -355,6 +356,21 @@ Use the [DashScope compatible-mode](https://help.aliyun.com/zh/dashscope/develop
 ```
 
 Create a key in the [Atlas Cloud console](https://console.atlascloud.ai/api-keys?utm_source=github&utm_medium=link&utm_campaign=Horizon) and set `ATLASCLOUD_API_KEY` in your `.env`. The default `base_url` is `https://api.atlascloud.ai/v1`. Model ids use the `vendor/model` form; list the current ones with `GET https://api.atlascloud.ai/v1/models`.
+
+**OpenRouter** (OpenAI-compatible gateway):
+
+```json
+{
+  "ai": {
+    "provider": "openrouter",
+    "model": "openai/gpt-4o-mini",
+    "api_key_env": "OPENROUTER_API_KEY",
+    "throttle_sec": 0
+  }
+}
+```
+
+Create a key at [OpenRouter](https://openrouter.ai/keys) and set `OPENROUTER_API_KEY` in your `.env`. The default `base_url` is `https://openrouter.ai/api/v1`. Model ids use the `vendor/model` form; list available models at [openrouter.ai/models](https://openrouter.ai/models). Horizon sends OpenRouter attribution headers (`HTTP-Referer` and `X-Title`) automatically. Optional: set `base_url` to override the default endpoint, and use [`ai.extra_body`](#extra-request-fields) for OpenRouter-specific request fields.
 
 **Ollama**:
 

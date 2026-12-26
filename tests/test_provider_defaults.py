@@ -21,3 +21,11 @@ def test_gemini_default_avoids_retired_1_5_and_2_0_families():
     model = AI_PROVIDER_DEFAULTS[AIProvider.GEMINI]["model"]
     assert model.startswith("gemini-")
     assert not model.startswith(("gemini-1.5-", "gemini-2.0-"))
+
+
+def test_openrouter_defaults():
+    defaults = AI_PROVIDER_DEFAULTS[AIProvider.OPENROUTER]
+    assert AIProvider.OPENROUTER.value == "openrouter"
+    assert defaults["model"] == "openai/gpt-4o-mini"
+    assert defaults["api_key_env"] == "OPENROUTER_API_KEY"
+    assert defaults["base_url"] == "https://openrouter.ai/api/v1"

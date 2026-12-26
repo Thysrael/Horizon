@@ -48,6 +48,12 @@ _DEFAULT_API_KEY_ENVS = {
     AIProvider.MINIMAX: "MINIMAX_API_KEY",
     AIProvider.DEEPSEEK: "DEEPSEEK_API_KEY",
     AIProvider.ATLASCLOUD: "ATLASCLOUD_API_KEY",
+    AIProvider.OPENROUTER: "OPENROUTER_API_KEY",
+}
+
+_OPENROUTER_ATTRIBUTION_HEADERS = {
+    "HTTP-Referer": "https://github.com/Thysrael/Horizon",
+    "X-Title": "Horizon",
 }
 
 
@@ -375,6 +381,8 @@ class OpenAIClient(_OpenAIChatClient):
         base_url = self._resolve_base_url(config)
         if base_url:
             kwargs["base_url"] = base_url
+        if config.provider == AIProvider.OPENROUTER:
+            kwargs["default_headers"] = dict(_OPENROUTER_ATTRIBUTION_HEADERS)
         super().__init__(config, AsyncOpenAI(**kwargs))
 
     @classmethod
@@ -621,6 +629,7 @@ def _create_single_client(config: AIConfig) -> AIClient:
         AIProvider.MINIMAX,
         AIProvider.DEEPSEEK,
         AIProvider.ATLASCLOUD,
+        AIProvider.OPENROUTER,
         AIProvider.OLLAMA,
     }:
         return OpenAIClient(config)
