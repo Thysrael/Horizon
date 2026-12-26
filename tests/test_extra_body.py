@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from google.genai import types
 from pydantic import ValidationError
 
 from src.ai.client import (
@@ -116,6 +117,17 @@ def test_anthropic_client_skips_thinking_blocks(monkeypatch) -> None:
     )
 
     assert asyncio.run(client.complete(system="s", user="u")) == '{"ok": true}'
+
+
+def test_gemini_answer_without_text_is_empty(monkeypatch) -> None:
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    client = GeminiClient(
+        AIConfig(provider=AIProvider.GEMINI, model="gemini-test", api_key_env="GOOGLE_API_KEY")
+    )
+    response = types.GenerateContentResponse(candidates=[types.Candidate(finish_reason="MAX_TOKENS")])
+    monkeypatch.setattr(client.client.aio.models, "generate_content", AsyncMock(return_value=response))
+
+    assert asyncio.run(client.complete(system="s", user="u")) == ""
 
 
 def test_gemini_client_rejects_extra_body(monkeypatch) -> None:
