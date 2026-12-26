@@ -9,6 +9,7 @@ import markdown
 import pytest
 from bs4 import BeautifulSoup
 
+from src.ai.markdown_utils import clean_app_summary_markdown
 from src.ai.summarizer import LABELS, DailySummarizer, _escape_markdown
 from src.models import (
     ArtifactSource,
@@ -763,3 +764,24 @@ def test_digest_and_webhook_messages_show_plain_quotes():
         assert "[OpenAI's \"R&amp;D\" model](" in output
     for output in (digest, detail):
         assert "It isn't small." in output
+
+
+def test_cleaned_summary_has_no_links_to_the_anchors_it_removes():
+    item = _make_item(1)
+    item.processing.artifacts["en"].title = "[Release] Python 3.14"
+    summarizer = DailySummarizer(profile_names={"tech-news": {"default": "Tech News"}})
+    summary = _run_async(
+        summarizer.generate_summary([item], date="2026-04-25", total_fetched=1, language="en")
+    )
+    assert "](#item-tech-news-1)" in summary
+
+    cleaned = BeautifulSoup(markdown.markdown(clean_app_summary_markdown(summary)), "html.parser")
+
+    assert [link["href"] for link in cleaned.find_all("a")] == ["https://example.com/items/1"]
+    assert "1. [Release] Python 3.14" in cleaned.get_text()
+
+
+def test_cleaning_leaves_links_written_in_an_article_alone():
+    text = "Write `[text](#item-1)` for a link, or:\n\n```md\n1. [text](#item-2)\n```"
+
+    assert clean_app_summary_markdown(text) == text
