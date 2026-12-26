@@ -178,6 +178,22 @@ def test_send_daily_summary_lays_out_right_to_left_languages(monkeypatch, langua
     assert soup.select_one(".footer") is not None
 
 
+@pytest.mark.parametrize("imap_enabled", [True, False])
+def test_footer_explains_unsubscribing_only_when_horizon_reads_mail(monkeypatch, imap_enabled):
+    monkeypatch.setenv("EMAIL_PASSWORD", "secret")
+    monkeypatch.setattr("src.services.email.smtplib.SMTP_SSL", FakeSMTP)
+    FakeSMTP.instances = []
+
+    config = _email_config(imap_enabled=imap_enabled, unsubscribe_keyword="LEAVE")
+    EmailManager(config).send_daily_summary("# Daily", "Digest", ["reader@example.com"])
+
+    body = FakeSMTP.instances[0].messages[0].get_payload()[1].get_payload(decode=True).decode()
+    # A reply has the subject "Re: ...", which Horizon does not treat as a request.
+    instruction = 'send a new email to noreply@example.com with the subject "LEAVE"'
+    assert (instruction in body) is imap_enabled
+    assert ("unsubscribe" in body) is imap_enabled
+
+
 def test_send_daily_summary_escapes_raw_html(monkeypatch):
     monkeypatch.setenv("EMAIL_PASSWORD", "secret")
     monkeypatch.setattr("src.services.email.smtplib.SMTP_SSL", FakeSMTP)
