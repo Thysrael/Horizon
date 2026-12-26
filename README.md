@@ -127,7 +127,7 @@ Pin a profile to a source, pass a candidate list, or let AI choose automatically
 | **RSS / Atom** | Any RSS or Atom feed (with optional full-text extraction) | — |
 | **Reddit** | Subreddits + user posts | Yes (top N comments) |
 | **Telegram** | Public channel messages | — |
-| **Twitter / X** | User timelines + keyword searches (Apify) | Yes (top N replies) |
+| **Twitter / X** | User timelines + keyword searches (Apify, or free Playwright + cookies for timelines — [guide](docs/twitter-cookies.md)) | Yes (top N replies) |
 | **GitHub** | User events & repo releases | — |
 | **OpenBB** | Financial company news by watchlist/provider | — |
 | **GDELT** | News matching a search query | — |
@@ -304,6 +304,7 @@ For the full reference, see the [Configuration Guide](docs/configuration.md).
 | [Upgrading to 2.0](docs/upgrading.md) | Step-by-step migration guide from pre-profile (`1.x`) configurations |
 | [Scoring](docs/scoring.md) | How Horizon evaluates and ranks items on a 0–10 scale |
 | [Scrapers](docs/scrapers.md) | Source scraper details and extension notes |
+| [Twitter / X Cookie Guide](docs/twitter-cookies.md) | Free Playwright + cookie mode for Twitter/X timelines (alternative to Apify) |
 | [Extractors](docs/extractors.md) | Full-text article extraction (`trafilatura`, Firecrawl, Outcrawl, SpecStream) |
 | [MCP Tools](src/mcp/README.md) | Tool reference for MCP-compatible clients |
 | [Agent Skill](docs/agent-skill.md) | Use an AI assistant to configure, run, customize, schedule, and extend Horizon |

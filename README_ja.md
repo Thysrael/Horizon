@@ -128,7 +128,7 @@
 | **RSS / Atom** | 任意のRSSまたはAtomフィード（全文抽出に対応） | — |
 | **Reddit** | サブレディット + ユーザー投稿 | あり（上位N件のコメント） |
 | **Telegram** | 公開チャンネルのメッセージ | — |
-| **Twitter / X** | ユーザーの投稿 + キーワード検索（Apify） | あり（上位N件の返信） |
+| **Twitter / X** | ユーザーの投稿 + キーワード検索（Apify、または無料の Playwright + Cookie でユーザーの投稿——[ガイド](docs/twitter-cookies.md)） | あり（上位N件の返信） |
 | **GitHub** | ユーザーイベント & リポジトリのリリース | — |
 | **OpenBB** | ウォッチリスト/プロバイダー別の企業金融ニュース | — |
 | **GDELT** | クエリに一致するニュース | — |
@@ -305,6 +305,7 @@ cp data/config.example.json data/config.json  # 情報源をカスタマイズ
 | [2.0へのアップグレード](docs/upgrading.md) | 旧バージョン（`1.x`）の設定からHorizon 2.0へ移行する手順 |
 | [スコアリング](docs/scoring.md) | Horizonが0–10スケールで記事を評価・ランク付けする方法 |
 | [スクレイパー](docs/scrapers.md) | 情報源スクレイパーの詳細と拡張ノート |
+| [Twitter / X Cookie ガイド](docs/twitter-cookies.md) | 無料の Playwright + Cookie モードで Twitter/X のユーザー投稿を取得（Apify の代替） |
 | [コンテンツエクストラクター](docs/extractors.md) | RSS情報源の全文抽出（`trafilatura`、Firecrawl、Outcrawl、SpecStream） |
 | [MCPツール](src/mcp/README.md) | MCP互換クライアント向けのツールリファレンス |
 | [Agent Skill](docs/agent-skill.md) | AIアシスタントによるHorizonの設定、実行、カスタマイズ、定期配信、拡張 |
