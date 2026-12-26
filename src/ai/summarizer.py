@@ -16,6 +16,7 @@ from ..models import ContentItem
 
 _CJK = r"[\u4e00-\u9fff\u3400-\u4dbf]"
 _ASCII = r"[A-Za-z0-9]"
+_XML_INVALID = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 _MARKDOWN_SPECIAL = re.compile(r"([\\`*_{}\[\]()<>#!|])")
 _MARKDOWN_BLOCK_START = re.compile(r"(?m)^( {0,3})(>|[-+] )")
 # A backslash before a digit is not an escape, so escape the dot instead.
@@ -33,11 +34,15 @@ _CODE_SPAN_UNSAFE = str.maketrans({
 })
 
 
+def _xml_text(value: object) -> str:
+    return _XML_INVALID.sub(lambda match: " " if match[0].isspace() else "", str(value))
+
+
 def _escape_markdown(value: object) -> str:
     """Render untrusted text literally while retaining its readable content."""
     # Leave quotes alone: this text never goes into an HTML attribute, and
     # escaping "#" below would turn "&#x27;" into a visible "&\#x27;".
-    escaped = html.escape(str(value), quote=False)
+    escaped = html.escape(_xml_text(value), quote=False)
     escaped = _MARKDOWN_SPECIAL.sub(r"\\\1", escaped)
     escaped = _MARKDOWN_BLOCK_START.sub(r"\1\\\2", escaped)
     return _MARKDOWN_ORDERED_START.sub(r"\1\\\2", escaped)
@@ -55,7 +60,7 @@ def _code_span(value: object) -> str:
     HTML, until nothing changes: the email renderer decodes code spans again, and a stable
     tag reads the same there as on GitHub Pages.
     """
-    text = str(value)
+    text = _xml_text(value)
     while True:
         cleaned = html.unescape(MARKDOWN_BACKSLASH_RE.sub(r"\1", text)).translate(_CODE_SPAN_UNSAFE)
         if cleaned == text:
@@ -409,7 +414,7 @@ class DailySummarizer:
         if sources:
             reference_items = []
             for source in sources:
-                reference_title = isolate_ltr(html.escape(source.title, quote=True), language)
+                reference_title = isolate_ltr(html.escape(_xml_text(source.title), quote=True), language)
                 reference_url = _safe_url(source.url)
                 if reference_url:
                     reference_items.append(f'<li><a href="{reference_url}">{reference_title}</a></li>\n')
