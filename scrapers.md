@@ -226,7 +226,8 @@ Behavior:
 
 - Wraps the synchronous OpenBB SDK in `asyncio.to_thread` so the event loop stays responsive
 - Deduplicates news and filings by URL within each processing profile
-- Uses the filing date for the time window. Date-only values count as midnight UTC. A failed filing request leaves news and other symbols available.
+- Includes date-only filings when their UTC day overlaps the collection window. They can recur in adjacent runs with the same ID. Exact timestamps use the normal cutoff.
+- Includes the document description, reporting period end and item numbers when available, without downloading the full filing. A failed filing request leaves news and other symbols available.
 - Skips malformed rows, rows without URL/title/date, and items older than the current time window
 - Keeps fetching other watchlists if one provider call fails
 
