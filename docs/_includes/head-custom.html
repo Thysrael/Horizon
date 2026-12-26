@@ -2,11 +2,12 @@
 <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌅</text></svg>">
 <link rel="shortcut icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌅</text></svg>">
 <link rel="alternate" type="application/rss+xml" title="Horizon Daily RSS (All)" href="{{ '/feed.xml' | relative_url }}">
-<link rel="alternate" type="application/atom+xml" title="Horizon Daily RSS (ZH)" href="{{ '/feed-zh.xml' | relative_url }}">
-<link rel="alternate" type="application/atom+xml" title="Horizon Daily RSS (EN)" href="{{ '/feed-en.xml' | relative_url }}">
+{% for lang in site.data.languages %}{% if lang.feed %}<link rel="alternate" type="application/atom+xml" title="Horizon Daily RSS ({{ lang.code | upcase }})" href="{{ lang.feed | relative_url }}">
+{% endif %}{% endfor %}{% if page.lang %}<meta name="horizon-page-lang" content="{{ page.lang }}" data-day="{{ page.date | date: "%F" }}">
+{% endif %}<meta name="horizon-lang-index" content="{{ '/lang-index.json' | relative_url }}">
 <link rel="stylesheet" href="{{ '/assets/css/horizon.css' | relative_url }}">
 <style>
-.rss-icon{opacity:.6;color:inherit;margin-left:12px;vertical-align:middle;text-decoration:none;transition:all .2s}
+.rss-icon{opacity:.6;color:inherit;margin-inline-start:12px;vertical-align:middle;text-decoration:none;transition:all .2s}
 .rss-icon:hover{opacity:1;color:#f26522}
 .rss-icon svg{width:0.9em;height:0.9em;display:inline-block}
 @media(prefers-color-scheme:dark){body{background:#1a1726!important;color:#e8e4f0!important}}
