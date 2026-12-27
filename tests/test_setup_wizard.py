@@ -114,16 +114,19 @@ def test_build_config_hackernews_follows_selection_and_count():
     assert wizard._count_sources(rss_config) == 1
     assert default_config.sources.hackernews.enabled is False
     assert wizard._count_sources(default_config) == 0
+
+
+def test_wizard_profile_defaults_match_example():
+    path = Path(__file__).resolve().parents[1] / "data/config.example.json"
+    example = Config.model_validate_json(path.read_text(encoding="utf-8"))
+    default_config = wizard.build_config(example.ai, [])
     settings = default_config.processing.profile_settings
-    assert settings["tech-news"].threshold == 7.0
-    assert set(settings) == {path.parent.name for path in Path("profiles").glob("*/profile.json")}
-    assert all(profile.threshold is not None for profile in settings.values())
-    assert default_config.processing.profile_settings["tech-blog"].topic_dedup is False
-    assert default_config.digest.profile_order == [
-        "tech-news",
-        "tech-blog",
-        "finance-news",
-    ]
+    assert settings == example.processing.profile_settings
+    assert default_config.digest.profile_order == example.digest.profile_order
+    for name in ("tech-news", "finance-news", "ai-creator", "flightsim-news"):
+        assert settings[name].threshold == 7.0
+    assert settings["tech-blog"].threshold == 4.0
+    assert settings["tech-blog"].topic_dedup is False
 
 
 def test_merge_keeps_distinct_trending_charts():
