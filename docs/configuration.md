@@ -581,6 +581,8 @@ Reddit scraping is free and does not require API keys. Subreddit posts and comme
 
 Telegram scraping uses the public web preview at `https://t.me/s/<channel>`, so no API key is required. Only public channels are supported.
 
+If Telegram returns a landing page, as it does for public groups, Horizon reports a fetch failure for that username. A channel preview with no recent posts still counts as a successful empty result.
+
 ```json
 {
   "sources": {

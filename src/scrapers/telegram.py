@@ -93,6 +93,9 @@ class TelegramScraper(BaseScraper):
     ) -> List[ContentItem]:
         soup = BeautifulSoup(html, "html.parser")
         messages = soup.select("div.tgme_widget_message[data-post]")
+        # Telegram redirects group previews to a landing page with HTTP 200.
+        if not messages and soup.select_one("div.tgme_page"):
+            raise ValueError("Telegram returned a landing page. Use a public channel with a web preview.")
 
         items = []
         for msg in messages[-cfg.fetch_limit:]:
