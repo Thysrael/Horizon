@@ -150,12 +150,16 @@ class BlueskyScraper(BaseScraper):
         if not handle:
             handle = str(author.get("did") or "unknown").strip() or "unknown"
 
-        text = str(record.get("text") or "").strip()
+        # Expand facets before stripping: their byte offsets index the raw text.
+        raw_text = str(record.get("text") or "")
+        text = self._expand_link_facets(raw_text, record.get("facets")).strip()
         embed = post.get("embed") if isinstance(post.get("embed"), dict) else record.get("embed")
         external = self._external_embed(embed) or {}
         quoted = self._quoted_text(embed)
         external_title = str(external.get("title") or "").strip()
-        title = self._make_title(text, fallback=external_title or quoted)
+        # Title from the text as written: an expanded URL's dots would
+        # otherwise read as a sentence end and cut the title mid-link.
+        title = self._make_title(raw_text.strip(), fallback=external_title or quoted)
         if not title:
             return None
 
@@ -227,9 +231,72 @@ class BlueskyScraper(BaseScraper):
         if not isinstance(value, dict):
             value = view.get("record")
         if isinstance(value, dict):
-            text = str(value.get("text") or "").strip()
+            text = BlueskyScraper._expand_link_facets(
+                str(value.get("text") or ""), value.get("facets")
+            ).strip()
             return text or None
         return None
+
+    @staticmethod
+    def _expand_link_facets(text: str, facets: Any) -> str:
+        """Replace shortened link text with the complete URI from its facet.
+
+        Bluesky clients store a long link as a stub in the post text
+        (``example.com/very/long/pa…``); only the facet's ``uri`` is the
+        complete address. Facet ranges are UTF-8 byte offsets, so the text
+        is spliced as bytes. Malformed or overlapping facets are ignored,
+        leaving the text as written.
+        """
+        if not text or not isinstance(facets, list):
+            return text
+        encoded = text.encode("utf-8")
+        replacements: list[tuple[int, int, str]] = []
+        for facet in facets:
+            if not isinstance(facet, dict):
+                continue
+            index, features = facet.get("index"), facet.get("features")
+            if not isinstance(index, dict) or not isinstance(features, list):
+                continue
+            start, end = index.get("byteStart"), index.get("byteEnd")
+            if type(start) is not int or type(end) is not int:
+                continue
+            if not 0 <= start < end <= len(encoded):
+                continue
+            uri = next(
+                (
+                    feature.get("uri")
+                    for feature in features
+                    if isinstance(feature, dict)
+                    and str(feature.get("$type") or "").endswith("#link")
+                ),
+                None,
+            )
+            if not isinstance(uri, str):
+                continue
+            uri = uri.strip()
+            if not uri.lower().startswith(("http://", "https://")) or any(
+                char.isspace() for char in uri
+            ):
+                continue
+            try:
+                visible = encoded[start:end].decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            if visible != uri:
+                replacements.append((start, end, uri))
+        if not replacements:
+            return text
+
+        parts: list[str] = []
+        cursor = 0
+        for start, end, uri in sorted(replacements):
+            if start < cursor:  # Facets must not overlap; keep the first.
+                continue
+            parts.append(encoded[cursor:start].decode("utf-8"))
+            parts.append(uri)
+            cursor = end
+        parts.append(encoded[cursor:].decode("utf-8"))
+        return "".join(parts)
 
     @staticmethod
     def _build_content(text: str, external: dict | None, quoted: str | None) -> str | None:
