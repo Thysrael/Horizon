@@ -38,7 +38,7 @@ SOURCE_REGISTRY = {
     SourceType.HACKERNEWS.value: SourceDefinition("hackernews"),
     SourceType.RSS.value: SourceDefinition("rss", config_is_list=True),
     SourceType.REDDIT.value: SourceDefinition("reddit", item_fields=("subreddits", "users")),
-    SourceType.TELEGRAM.value: SourceDefinition("telegram", item_fields=("channels",)),
+    SourceType.TELEGRAM.value: SourceDefinition("telegram", item_fields=("channels", "groups")),
     SourceType.TWITTER.value: SourceDefinition("twitter", item_fields=("users", "keywords")),
     SourceType.BLUESKY.value: SourceDefinition("bluesky", item_fields=("users", "keywords")),
     SourceType.OPENBB.value: SourceDefinition("openbb", item_fields=("watchlists",)),
@@ -458,11 +458,30 @@ class TelegramChannelConfig(BaseModel):
     profile: ProfileRoute = None
 
 
+class TelegramGroupConfig(BaseModel):
+    """A public supergroup, identified only by its username."""
+
+    group: str
+    enabled: bool = True
+    fetch_limit: int = Field(default=20, gt=0, le=1000)
+    category: Optional[str] = None
+    profile: ProfileRoute = None
+
+    @field_validator("group")
+    @classmethod
+    def public_username(cls, value: str) -> str:
+        username = value.strip().removeprefix("@").lower()
+        if not re.fullmatch(r"[a-z][a-z0-9_]{3,30}[a-z0-9]", username):
+            raise ValueError("Expected a public Telegram group username")
+        return username
+
+
 class TelegramConfig(BaseModel):
     """Telegram source configuration."""
 
     enabled: bool = True
     channels: List[TelegramChannelConfig] = Field(default_factory=list)
+    groups: List[TelegramGroupConfig] = Field(default_factory=list)
 
 
 class BlueskyUserConfig(BaseModel):

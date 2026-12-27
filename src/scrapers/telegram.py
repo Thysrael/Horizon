@@ -1,7 +1,8 @@
-"""Telegram public channel scraper implementation."""
+"""Telegram public channel previews and opt-in public group history."""
 
 import asyncio
 import logging
+import os
 import re
 from datetime import datetime
 from typing import List, Optional
@@ -13,7 +14,7 @@ from pydantic import HttpUrl, ValidationError
 from .base import BaseScraper, FetchResult
 from .. import __version__
 from ..common.retry import retry_delay_within_budget
-from ..models import ContentItem, TelegramConfig, TelegramChannelConfig, SourceType
+from ..models import ContentItem, TelegramConfig, TelegramChannelConfig, TelegramGroupConfig, SourceType
 
 logger = logging.getLogger(__name__)
 
@@ -26,8 +27,35 @@ TELEGRAM_LINK_BASE = "https://telegram.me"
 USER_AGENT = f"Mozilla/5.0 (compatible; Horizon/{__version__}; +https://github.com/thysrael/horizon)"
 
 
+class _GroupSetupError(RuntimeError):
+    """An actionable configuration error safe to include in fetch diagnostics."""
+
+
+def _group_client():
+    # StringSession is an account credential. Never pass it as a filename
+    # or use start(), which may prompt for a phone number on a scheduled run.
+    try:
+        from telethon import TelegramClient
+        from telethon.sessions import StringSession
+    except ImportError:
+        raise _GroupSetupError("Install the telegram extra to read public groups") from None
+
+    api_id = os.getenv("TELEGRAM_API_ID", "").strip()
+    api_hash = os.getenv("TELEGRAM_API_HASH", "").strip()
+    session = os.getenv("TELEGRAM_SESSION", "").strip()
+    if not api_id.isdecimal() or not api_hash or not session:
+        raise _GroupSetupError("Set TELEGRAM_API_ID, TELEGRAM_API_HASH and TELEGRAM_SESSION")
+    try:
+        return TelegramClient(
+            StringSession(session), int(api_id), api_hash,
+            receive_updates=False, connection_retries=1, request_retries=1, flood_sleep_threshold=0,
+        )
+    except Exception:
+        raise _GroupSetupError("Invalid Telegram API credentials or string session") from None
+
+
 class TelegramScraper(BaseScraper):
-    """Scraper for Telegram public channels via web preview."""
+    """Read public previews independently of authenticated group history."""
 
     def __init__(self, config: TelegramConfig, http_client: httpx.AsyncClient):
         super().__init__(config.model_dump(), http_client)
@@ -43,8 +71,79 @@ class TelegramScraper(BaseScraper):
             if channel_cfg.enabled:
                 tasks.append(result.collect(channel_cfg.channel, self._fetch_channel(channel_cfg, since)))
 
+        groups = [cfg for cfg in self.telegram_config.groups if cfg.enabled]
+        if groups:
+            tasks.append(self._fetch_groups(groups, since, result))
         await asyncio.gather(*tasks)
         return result
+
+    async def _fetch_groups(
+        self, groups: list[TelegramGroupConfig], since: datetime, result: FetchResult
+    ) -> None:
+        """Share one non-interactive account connection, without joining any chats."""
+        client = None
+        try:
+            client = _group_client()
+            async with asyncio.timeout(30):
+                await client.connect()
+                if not await client.is_user_authorized():
+                    raise _GroupSetupError("Telegram session is not authorized")
+            for cfg in groups:
+                await result.collect(cfg.group, self._fetch_group(client, cfg, since))
+        except Exception as exc:
+            # Library exceptions can contain account or request details.
+            error = exc if isinstance(exc, _GroupSetupError) else RuntimeError("Telegram connection failed")
+            for cfg in groups:
+                result.fail(cfg.group, error)
+        finally:
+            if client is not None:
+                try:
+                    await client.disconnect()
+                except Exception:
+                    logger.warning("Could not disconnect the Telegram group client")
+
+    async def _fetch_group(
+        self, client, cfg: TelegramGroupConfig, since: datetime
+    ) -> List[ContentItem]:
+        try:
+            async with asyncio.timeout(60):
+                chat = await client.get_entity(f"@{cfg.group}")
+                if (
+                    not getattr(chat, "megagroup", False)
+                    or getattr(chat, "left", False)
+                    or (getattr(chat, "username", None) or "").lower() != cfg.group
+                ):
+                    raise _GroupSetupError("Expected a public supergroup the account has already joined")
+                if getattr(chat, "noforwards", False):
+                    raise _GroupSetupError("This group restricts saving content")
+                items = []
+                async for message in client.iter_messages(chat, limit=cfg.fetch_limit):
+                    if not message.date or getattr(message, "noforwards", False):
+                        continue
+                    if message.date < since:
+                        break
+                    text = (message.raw_text or "").strip()
+                    if not text:
+                        continue
+                    url = f"https://t.me/{cfg.group}/{message.id}"
+                    items.append(ContentItem(
+                        id=self._generate_id("telegram", cfg.group, str(message.id)),
+                        source_type=SourceType.TELEGRAM,
+                        title=self._make_title(text),
+                        url=url,
+                        content=text,
+                        author=cfg.group,
+                        published_at=message.date,
+                        profile=cfg.profile,
+                        metadata={"msg_url": url, "channel": cfg.group, "category": cfg.category},
+                    ))
+                return items
+        except _GroupSetupError:
+            raise
+        except TimeoutError:
+            raise RuntimeError("Timed out reading Telegram group history") from None
+        except Exception as exc:
+            raise RuntimeError(f"Telegram group history unavailable ({type(exc).__name__})") from None
 
     async def _fetch_channel(self, cfg: TelegramChannelConfig, since: datetime) -> List[ContentItem]:
         headers = {"User-Agent": USER_AGENT}

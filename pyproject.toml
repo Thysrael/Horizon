@@ -38,6 +38,7 @@ openbb = [
     "openbb>=4.4.0",
     "openbb-benzinga>=1.6.0",
 ]
+telegram = ["telethon>=1.36,<2"]
 twitter = [
     "playwright>=1.40.0",
     "playwright-stealth>=1.0.0",
