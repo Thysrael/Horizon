@@ -469,7 +469,7 @@ Source entries also accept `profile`:
 
 An unknown profile ID is an error. For nested sources, set the field on the
 item-producing entry, such as an RSS feed, Reddit subreddit or user, Telegram
-channel, Bluesky user or keyword query, or OpenBB watchlist. See
+channel or group, Bluesky user or keyword query, or OpenBB watchlist. See
 [Source Routing](profiles.md#source-routing) for validation and fallback rules.
 
 ### GitHub
@@ -581,7 +581,7 @@ Horizon requests Reddit listings without signing in. Reddit may redirect visitor
 
 ### Telegram
 
-Telegram scraping uses the public web preview at `https://t.me/s/<channel>`, so no API key is required. Only public channels are supported.
+The `channels` list uses the public web preview at `https://t.me/s/<channel>`, so no API key is required.
 
 If Telegram returns a landing page, as it does for public groups, Horizon reports a fetch failure for that username. A channel preview with no recent posts still counts as a successful empty result.
 
@@ -608,6 +608,42 @@ If Telegram returns a landing page, as it does for public groups, Horizon report
 - `channel` — Telegram channel username only, without `@` or the full `https://t.me/` URL
 - `fetch_limit` — maximum number of recent messages to inspect per channel per run (default: `20`)
 - `category` — optional tag for balanced digest grouping (e.g., `"ai-news"`, `"finance"`)
+
+#### Public group history (optional)
+
+For a public supergroup you have already joined, use `groups` alongside or
+instead of `channels`. Replace the example with the group's primary public
+username. Do not use an invite link, phone number or numeric ID.
+
+```json
+{
+  "sources": {
+    "telegram": {
+      "enabled": true,
+      "groups": [
+        {"group": "example_group", "fetch_limit": 50, "category": "dev"}
+      ]
+    }
+  }
+}
+```
+
+1. Set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` from [your Telegram application](https://my.telegram.org).
+   Set `TELEGRAM_SESSION` to a previously authorized Telethon
+   [StringSession](https://docs.telethon.dev/en/stable/concepts/sessions.html#string-sessions).
+   Keep these in a private environment. The session grants account access.
+   Never commit it, paste it into config, or share it in logs.
+2. Run `uv run --extra telegram horizon` to include the optional client.
+   Horizon never prompts for login or joins a chat. Missing credentials or
+   a failed group do not stop public channel previews.
+
+Each enabled group inspects up to `fetch_limit` recent messages (default 20,
+range 1–1000), newest first, within the collection window. Only text and
+captions with public links are included. Protected content is skipped.
+Group entries support `enabled`, `category` and `profile` like channels.
+Horizon uses the group name as author. Message text may still identify people
+and flows to your configured AI provider and digest destinations. Only use
+groups where you have permission to process and share this content.
 
 ### Twitter
 
@@ -831,7 +867,7 @@ Group matching uses the source category stored in `ContentItem.metadata.category
 All source types support a `category` field: `sources.rss[].category`,
 `sources.github[].category`, `sources.hackernews.category`,
 `sources.reddit.subreddits[].category`, `sources.reddit.users[].category`,
-`sources.telegram.channels[].category`, `sources.twitter.category`,
+`sources.telegram.channels[].category`, `sources.telegram.groups[].category`, `sources.twitter.category`,
 `sources.openbb.watchlists[].category`,
 `sources.gdelt.category`, and `sources.google_news.category`.
 Sources without a category set enter the default group.

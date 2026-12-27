@@ -123,7 +123,7 @@ Pin a profile to a source, pass a candidate list, or let AI choose automatically
 | **Hacker News** | Top stories by score | Yes (top N comments) |
 | **RSS / Atom** | Any RSS or Atom feed (with optional full-text extraction) | — |
 | **Reddit** | Subreddits + user posts | Yes (top N comments) |
-| **Telegram** | Public channel messages | — |
+| **Telegram** | Public channel messages and [joined public groups](docs/configuration.md#telegram) | Telethon session for groups only |
 | **Twitter / X** | User timelines (Apify or [Playwright](docs/twitter-cookies.md)); keyword searches (Apify only) | Top N replies (Apify only) |
 | **Bluesky** | Public user feeds and keyword search (no login) | — |
 | **GitHub** | User events, repo releases & Trending | — |
