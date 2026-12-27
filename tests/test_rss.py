@@ -421,15 +421,20 @@ def test_full_feed_content_is_not_hidden_by_summary(feed) -> None:
     assert result.items[0].content == _FULL_TEXT
 
 
-def test_atom_decodes_html_title_but_preserves_plain_content():
+@pytest.mark.parametrize("title, expected", [
+    ("R&amp;amp;D &lt;b&gt;news&lt;/b&gt;", "R&D news"),
+    ("New AI R&amp;D", "New AI R&D"),
+    ("<![CDATA[Report on AT&T]]>", "Report on AT&T"),
+])
+def test_atom_decodes_html_title_but_preserves_plain_content(title, expected):
     literal = "Use <b> and &amp; literally in this code example."
     feed = _FULL_ATOM_FEED.replace(
-        "<title>Item 1</title>", '<title type="html">R&amp;amp;D &lt;b&gt;news&lt;/b&gt;</title>'
+        "<title>Item 1</title>", f'<title type="html">{title}</title>'
     ).replace('<content type="html">', '<content type="text">').replace(_FULL_CONTENT, literal)
     source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
     result = asyncio.run(RSSScraper([source], _make_feed_client(feed)).fetch(_SINCE))
     [item] = result.items
-    assert item.title == "R&D news"
+    assert item.title == expected
     assert item.content == literal
 
 

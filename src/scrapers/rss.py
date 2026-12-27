@@ -15,8 +15,8 @@ import httpx
 import feedparser
 
 from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
-from .feed_text import feed_field, feed_text
 from .. import __version__
+from ..common.html import feed_field, feed_text
 from ..common.retry import retry_after_seconds
 from ..extractors import ExtractorRegistry
 from ..models import ContentItem, SourceType, RSSSourceConfig

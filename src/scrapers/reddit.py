@@ -16,8 +16,8 @@ from bs4 import BeautifulSoup
 from pydantic import HttpUrl
 
 from .base import BaseScraper, FetchResult
+from ..common.html import feed_field
 from ..common.retry import retry_delay_within_budget
-from .feed_text import feed_field
 from ..models import (
     Comment,
     ContentItem,

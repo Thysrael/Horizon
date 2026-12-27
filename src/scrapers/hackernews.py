@@ -5,36 +5,13 @@ from datetime import datetime, timezone
 from typing import List, Optional
 import asyncio
 import httpx
-from bs4 import BeautifulSoup, NavigableString
 
 from .base import BaseScraper, FetchResult
+from ..common.html import html_to_text
 from ..models import Comment, ContentItem, SourceType, HackerNewsConfig
 
 # Max top-level comments to fetch per story
 TOP_COMMENTS_LIMIT = 5
-
-
-def _html_text(value: str) -> str:
-    """Decode HN HTML while retaining paragraph, line, and code boundaries."""
-    soup = BeautifulSoup(value, "html.parser")
-    blocks = ("p", "div", "li", "pre", "blockquote")
-    for block in soup.find_all(blocks):
-        previous = block.previous_sibling
-        if (
-            isinstance(previous, NavigableString)
-            and previous.isspace()
-            and getattr(previous.previous_sibling, "name", None) in blocks
-            and block.find_parent("pre") is None
-        ):
-            # The preceding block already supplies the paragraph break.
-            previous.extract()
-        elif previous is not None and previous.name not in blocks:
-            # HN often separates paragraphs with just <p>, which html.parser nests.
-            block.insert_before("\n\n")
-        block.append("\n\n")
-    for br in soup.find_all("br"):
-        br.replace_with("\n")
-    return soup.get_text().strip("\r\n")
 
 
 class HackerNewsScraper(BaseScraper):
@@ -103,11 +80,11 @@ class HackerNewsScraper(BaseScraper):
         author = story.get("by", "unknown")
         published_at = datetime.fromtimestamp(story["time"], tz=timezone.utc)
 
-        content = _html_text(story["text"]) if story.get("text") else None
+        content = html_to_text(story["text"]) if story.get("text") else None
         parsed_comments: List[Comment] = []
         for c in comments:
             # HN text is HTML; decode entities along with removing markup.
-            text = _html_text(c.get("text", ""))
+            text = html_to_text(c.get("text", ""))
             # Truncate very long comments
             if len(text) > 500:
                 text = text[:497] + "..."

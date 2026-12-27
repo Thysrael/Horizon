@@ -56,12 +56,6 @@ def test_hackernews_comment_truncation_is_kept_on_the_comment_field():
     assert item.comments[0].text.endswith("...")
 
 
-def test_hackernews_text_preserves_code_indentation_and_line_breaks():
-    from src.scrapers.hackernews import _html_text
-    text = _html_text("<p>Example<br>next line</p><pre>def f():\n    return 1</pre>")
-    assert text == "Example\nnext line\n\ndef f():\n    return 1"
-
-
 def test_hackernews_paragraphs_without_closing_tags_keep_their_boundaries():
     scraper = HackerNewsScraper(HackerNewsConfig(), AsyncMock())
     item = scraper._parse_story(
@@ -70,16 +64,3 @@ def test_hackernews_paragraphs_without_closing_tags_keep_their_boundaries():
     )
     assert item.content == "Intro\n\nFirst\n\nSecond"
     assert item.comments[0].text == "See this\n\nMore & more"
-
-
-def test_whitespace_between_closed_blocks_does_not_add_paragraph_breaks():
-    from src.scrapers.hackernews import _html_text
-
-    assert _html_text("<p>A</p>\n<p>B</p>") == "A\n\nB"
-    assert _html_text("<div>A</div>   <p>B</p>") == "A\n\nB"
-    assert _html_text("<p>A</p>\n  <pre>  x\n\n    y</pre>") == "A\n\n  x\n\n    y"
-
-
-def test_leading_preformatted_code_indentation_is_preserved():
-    from src.scrapers.hackernews import _html_text
-    assert _html_text("<pre><code>    indented\n    second</code></pre>") == "    indented\n    second"

@@ -39,7 +39,7 @@ import feedparser
 import httpx
 
 from .base import BaseScraper, FetchResult
-from .feed_text import feed_field, feed_text
+from ..common.html import feed_field, feed_text
 from ..models import ContentItem, GoogleNewsConfig, SourceType
 
 logger = logging.getLogger(__name__)
