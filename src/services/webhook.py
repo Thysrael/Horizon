@@ -8,7 +8,7 @@ import re
 from rich.console import Console
 from dataclasses import asdict, dataclass
 from enum import Enum
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 from datetime import datetime, timezone
 from typing import Any, List, Optional, Union, cast
 import httpx
@@ -306,7 +306,14 @@ class WebhookNotifier:
         self, variables: dict
     ) -> tuple[str, str | None, dict[str, str]]:
         """Render the final request URL, body, and headers for the given variables."""
-        request_url = cast(str, _render(self.url or "", variables))
+
+        def encode(match: re.Match) -> str:
+            value = cast(str, _render(match.group(), variables))
+            # Unknown placeholders stay unchanged.
+            return value if value == match.group() else quote(value, safe="")
+
+        # A "&", "#" or line break in a value would cut or break the URL.
+        request_url = _PLACEHOLDER_RE.sub(encode, self.url or "")
         headers = _extract_headers(self.config.headers)
         headers = {k: v for k, v in headers.items() if k.lower() != "content-type"}
         card = variables.get("_wecom_card")

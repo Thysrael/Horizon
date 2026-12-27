@@ -6,6 +6,7 @@ import os
 import pytest
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 from pydantic import ValidationError
@@ -519,6 +520,15 @@ class TestWebhookNotifier:
             call_url = mock_client.get.call_args[0][0]
             assert "2026-04-24" in call_url
         del os.environ[_TEST_URL_ENV]
+
+    def test_url_placeholder_values_are_encoded(self, monkeypatch):
+        monkeypatch.setenv(_TEST_URL_ENV, "https://example.com/#{date}?title=#{title}&text=#{summary?limit=20&split=---}&url=#{item_url}")
+        notifier = WebhookNotifier(WebhookConfig(enabled=True, url_env=_TEST_URL_ENV))
+        title, summary = "R&D in C# and C++, 100% new", "# Today\n\nMore---dropped by the limit"
+        url, _, _ = notifier._render_request_components({"date": "2026-04-24", "title": title, "summary": summary})
+        assert urlsplit(url).path == "/2026-04-24"
+        assert parse_qs(urlsplit(url).query) == {"title": [title], "text": ["# Today\n\nMore"]}
+        assert url.endswith("&url=#{item_url}")
 
     def test_post_request_with_json_body(self):
         os.environ[_TEST_URL_ENV] = _TEST_URL
