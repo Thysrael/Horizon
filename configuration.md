@@ -547,7 +547,7 @@ Trending items are snapshots of the live chart: item ids are date-scoped (`githu
 
 ### Reddit
 
-Reddit scraping is free and does not require API keys. Subreddit posts and comments prefer `old.reddit.com`; JSON and RSS endpoints are used as fallbacks when needed.
+Horizon requests Reddit listings without signing in. Reddit may redirect visitors to login or block requests even for public communities. If a listing fails, check the reported `r/` or `u/` entry: a login redirect followed by JSON 403 and RSS 404 indicates that anonymous access failed, not necessarily that the subreddit is missing. Check the name and public visibility, or disable the affected source if access remains unavailable.
 
 ```json
 {
@@ -580,6 +580,8 @@ Reddit scraping is free and does not require API keys. Subreddit posts and comme
 ### Telegram
 
 Telegram scraping uses the public web preview at `https://t.me/s/<channel>`, so no API key is required. Only public channels are supported.
+
+If Telegram returns a landing page, as it does for public groups, Horizon reports a fetch failure for that username. A channel preview with no recent posts still counts as a successful empty result.
 
 ```json
 {
