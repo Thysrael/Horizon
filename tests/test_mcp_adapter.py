@@ -15,6 +15,7 @@ from src.mcp.horizon_adapter import (
     get_enabled_sources,
     items_to_dicts,
     load_config,
+    load_environment,
     resolve_config_path,
     resolve_horizon_path,
 )
@@ -98,6 +99,33 @@ def test_load_mcp_secrets_loads_generic_env_keys(tmp_path: Path, monkeypatch) ->
     assert os.environ["ANTHROPIC_API_KEY"] == "sk-ant-test"
     assert os.environ["CUSTOM_TOKEN"] == "token-123"
     assert "lowercase" not in os.environ
+
+
+def test_environment_follows_edited_files_without_changing_other_workspaces(tmp_path, monkeypatch) -> None:
+    keys = ("HZ_TEST_KEY", "HZ_TEST_SECRET", "HZ_TEST_LAUNCH", "HZ_TEST_OTHER")
+    for key in keys:
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("HZ_TEST_LAUNCH", "launch")
+    monkeypatch.delenv("HORIZON_MCP_SECRETS_PATH", raising=False)
+    monkeypatch.chdir(tmp_path)
+    first, second = tmp_path / "first", tmp_path / "second"
+    (first / "data").mkdir(parents=True)
+    second.mkdir()
+
+    def load(workspace):
+        load_environment(workspace)
+        return [os.getenv(key) for key in keys]
+
+    (first / ".env").write_text("HZ_TEST_KEY=old\nHZ_TEST_LAUNCH=file\n")
+    (first / "data/mcp.secrets.json").write_text('{"HZ_TEST_SECRET": "secret"}')
+    assert load(first) == ["old", "secret", "launch", None]
+    (first / ".env").write_text("HZ_TEST_KEY=new\n")
+    assert load(first) == ["new", "secret", "launch", None]
+    # A run for the first workspace can still be using its values.
+    (second / ".env").write_text("HZ_TEST_KEY=second\nHZ_TEST_OTHER=other\n")
+    assert load(second) == ["new", "secret", "launch", "other"]
+    (first / ".env").unlink()
+    assert load(first) == [None, "secret", "launch", "other"]
 
 
 def test_load_config_expands_env_vars(tmp_path: Path, monkeypatch) -> None:

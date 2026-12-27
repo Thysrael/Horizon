@@ -56,6 +56,11 @@ The default config is `<workspace>/data/config.json`. Relative Profile paths are
 resolved from the workspace. To use another Horizon code revision, launch the
 server with that revision's environment.
 
+Changes to `.env` or the MCP secrets file apply from the next call, without a
+restart. Non-empty variables set when the server was launched take precedence over both
+files. Workspaces used by one server share its environment, so give their
+credentials different variable names.
+
 ## Run Artifacts
 
 Each run writes artifacts under `data/mcp-runs/<run_id>/`:

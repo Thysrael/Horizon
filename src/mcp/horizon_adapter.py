@@ -17,6 +17,8 @@ from .errors import HorizonMcpError
 
 VALID_SOURCES = frozenset(SOURCE_REGISTRY)
 ENV_KEY_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+# Variables load_environment() set for each workspace: name -> (value before, value set).
+_workspace_env: dict[Path, dict[str, tuple[str | None, str]]] = {}
 
 
 def resolve_horizon_path(explicit: str | None = None) -> Path:
@@ -78,9 +80,30 @@ def resolve_config_path(horizon_path: Path, config_path: str | None = None) -> P
 
 
 def load_environment(horizon_path: Path) -> None:
-    """Load workspace credentials; application code comes from this installation."""
-    load_dotenv(horizon_path / ".env", override=False)
-    _load_mcp_secrets(horizon_path, override=False)
+    """Load workspace credentials; application code comes from this installation.
+
+    Values an earlier call set for the same workspace are removed first, so that edited
+    files take effect. Values set for other workspaces stay, as a run may need them.
+    Variables the server was started with keep precedence.
+    """
+    for key, (original, value) in _workspace_env.pop(horizon_path, {}).items():
+        if os.environ.get(key) != value:
+            continue
+        if original is None:
+            del os.environ[key]
+        else:
+            os.environ[key] = original
+
+    before = dict(os.environ)
+    try:
+        load_dotenv(horizon_path / ".env", override=False)
+        _load_mcp_secrets(horizon_path, override=False)
+    finally:
+        _workspace_env[horizon_path] = {
+            key: (before.get(key), value)
+            for key, value in os.environ.items()
+            if before.get(key) != value
+        }
 
 
 def load_config(config_path: Path) -> Config:
