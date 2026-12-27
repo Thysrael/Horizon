@@ -290,13 +290,15 @@ class GitHubScraper(BaseScraper):
             )
             if published_at < since:
                 continue
+            raw_author = release.get("author")
+            author = raw_author.get("login") or None if isinstance(raw_author, dict) else None
             items.append(ContentItem(
                 id=self._generate_id("github", "release", str(release["id"])),
                 source_type=SourceType.GITHUB,
                 title=f"{owner}/{repo} released {release['tag_name']}",
                 url=release["html_url"],
                 content=release.get("body", ""),
-                author=release["author"]["login"],
+                author=author,
                 published_at=published_at,
                 profile=source.profile,
                 metadata={
