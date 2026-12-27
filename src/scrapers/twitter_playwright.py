@@ -374,7 +374,8 @@ class TwitterPlaywrightScraper(BaseScraper):
             if body_text and any(k in body_text.lower() for k in ("log in", "sign up", "create account")):
                 logger.warning("  -> @%s page shows login gate — cookie may be invalid", username)
 
-            while (asyncio.get_event_loop().time() - start_time) < 60:
+            finished = False
+            while True:
                 if graphql_tweets:
                     result = []
                     seen = set()
@@ -397,6 +398,10 @@ class TwitterPlaywrightScraper(BaseScraper):
                     logger.info("  -> @%s: intercepted %d tweets but all outside time window", username, len(graphql_tweets))
                     return []
 
+                # Checked after the posts, so that those from the last scroll still count.
+                if finished or (asyncio.get_event_loop().time() - start_time) >= 60:
+                    break
+
                 # Check for error pages
                 body_text = await page.evaluate("document.body ? document.body.innerText : ''")
                 if body_text and any(
@@ -414,10 +419,9 @@ class TwitterPlaywrightScraper(BaseScraper):
                 at_bottom = await page.evaluate(
                     "window.innerHeight + window.scrollY >= document.body.scrollHeight"
                 )
-                if at_bottom and (asyncio.get_event_loop().time() - start_time) > 20:
-                    break
+                finished = at_bottom and (asyncio.get_event_loop().time() - start_time) > 20
 
-            if not graphql_tweets and not timeline_loaded:
+            if not timeline_loaded:
                 logger.warning("  -> @%s: no GraphQL data intercepted (cookie or page issue)", username)
                 return None
             return []
