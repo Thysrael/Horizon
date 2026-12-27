@@ -116,8 +116,13 @@ def test_legacy_headings_and_chinese_search(tmp_path, level):
         ("Cafe\u0301", "News", "Café", "Cafe"),
         ("München", "News", "Mu\u0308nchen", "Munchen"),
         ("한글", "News", "\u1112\u1161\u11ab\u1100\u1173\u11af", "한국"),
+        ("أول هاتف مطوَّر محليًا", "News", "مطور", "محل"),
+        ("هاتف مطور محليا", "News", "محليًا", "محل"),
     ],
-    ids=["ru", "ar", "ar-latin-name", "ja", "ja-one-kanji", "ko", "de", "fr-nfd", "de-nfd", "ko-nfd"],
+    ids=[
+        "ru", "ar", "ar-latin-name", "ja", "ja-one-kanji", "ko", "de", "fr-nfd", "de-nfd", "ko-nfd",
+        "ar-marks-in-digest", "ar-marks-in-query",
+    ],
 )
 def test_search_in_other_languages(tmp_path, title, summary, query, unrelated):
     (tmp_path / "horizon-2026-04-01.md").write_text(story(title, summary), encoding="utf-8")
