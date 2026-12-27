@@ -17,7 +17,7 @@ from ..ai.localization import get_labels
 from ..ai.markdown_utils import clean_app_summary_markdown
 from ..ai.summarizer import DailySummarizer
 from ..cli.icons import get_icons
-from ..common.retry import retry_after_seconds
+from ..common.retry import retry_delay_within_budget
 from ..common.url_security import UnsafeURLError, safe_request, validate_http_url
 from ..models import ContentItem, WebhookConfig
 from . import feishu, wecom
@@ -541,8 +541,8 @@ class WebhookNotifier:
                     response = await safe_request(client, method, request_url, content=content, headers=headers)
                     if response.status_code != 429 or attempt == RATE_LIMIT_RETRIES:
                         break
-                    wait = retry_after_seconds(response.headers.get("Retry-After"))
-                    if wait > budget.remaining:
+                    wait = retry_delay_within_budget(response.headers.get("Retry-After"), budget=budget.remaining)
+                    if wait is None:
                         break
                     budget.remaining -= wait
                     self.console.print(f"[yellow]Webhook rate limited, retrying in {wait:g}s[/yellow]")

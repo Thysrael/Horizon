@@ -19,3 +19,9 @@ def retry_after_seconds(value: str | None, *, default: float = 5, now: datetime 
         except (TypeError, ValueError, OverflowError):
             return default
     return max(0, delay) if math.isfinite(delay) else default
+
+
+def retry_delay_within_budget(value: str | None, *, budget: float = 60) -> float | None:
+    """Skip a retry rather than sending it before the server permits it."""
+    delay = retry_after_seconds(value)
+    return delay if delay <= budget else None

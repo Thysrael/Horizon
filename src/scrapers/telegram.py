@@ -12,7 +12,7 @@ from pydantic import HttpUrl, ValidationError
 
 from .base import BaseScraper, FetchResult
 from .. import __version__
-from ..common.retry import retry_after_seconds
+from ..common.retry import retry_delay_within_budget
 from ..models import ContentItem, TelegramConfig, TelegramChannelConfig, SourceType
 
 logger = logging.getLogger(__name__)
@@ -55,10 +55,11 @@ class TelegramScraper(BaseScraper):
             try:
                 response = await self.client.get(url, headers=headers, follow_redirects=True, timeout=120.0)
                 if response.status_code == 429:
-                    retry_after = retry_after_seconds(response.headers.get("Retry-After"))
-                    logger.warning("Telegram rate limited for %s, retrying after %gs", cfg.channel, retry_after)
-                    await asyncio.sleep(retry_after)
-                    response = await self.client.get(url, headers=headers, follow_redirects=True, timeout=120.0)
+                    retry_after = retry_delay_within_budget(response.headers.get("Retry-After"))
+                    if retry_after is not None:
+                        logger.warning("Telegram rate limited for %s, retrying after %gs", cfg.channel, retry_after)
+                        await asyncio.sleep(retry_after)
+                        response = await self.client.get(url, headers=headers, follow_redirects=True, timeout=120.0)
                 response.raise_for_status()
                 return self._parse_channel_html(response.text, cfg, since)
             except httpx.HTTPError as exc:

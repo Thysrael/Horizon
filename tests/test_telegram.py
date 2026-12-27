@@ -142,8 +142,10 @@ def test_rate_limit_retries_before_switching_domain(monkeypatch):
 
     def handler(request):
         requests.append(request)
-        if len(requests) <= 2:
+        if request.url.host == "telegram.me":
             return httpx.Response(429, headers={"Retry-After": "7"})
+        if request.url.host == "telegram.dog":
+            return httpx.Response(429, headers={"Retry-After": "3600"})
         return httpx.Response(200, text="<html><body>No posts</body></html>")
 
     async def run():
@@ -157,4 +159,4 @@ def test_rate_limit_retries_before_switching_domain(monkeypatch):
     assert result.status == "empty"
     assert result.successful == 1
     sleep.assert_awaited_once_with(7)
-    assert [request.url.host for request in requests] == ["telegram.me", "telegram.me", "telegram.dog"]
+    assert [request.url.host for request in requests] == ["telegram.me", "telegram.me", "telegram.dog", "t.me"]

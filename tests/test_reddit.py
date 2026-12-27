@@ -84,10 +84,11 @@ def _listing_payload() -> dict:
     }
 
 
-def test_reddit_429_http_date_retries_once(monkeypatch):
+@pytest.mark.parametrize("delay, status, attempts", [(5, 200, 2), (3600, 429, 1)])
+def test_reddit_429_http_date_respects_wait_budget(monkeypatch, delay, status, attempts):
     requests = []
     now = datetime.now(timezone.utc)
-    retry_at = now + timedelta(seconds=5)
+    retry_at = now + timedelta(seconds=delay)
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
@@ -103,13 +104,13 @@ def test_reddit_429_http_date_retries_once(monkeypatch):
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     scraper = RedditScraper(_make_config(fetch_comments=0), client)
 
-    response = asyncio.run(scraper._reddit_get("https://www.reddit.com/test", {}))
+    response = asyncio.run(scraper._get_with_retry("https://www.reddit.com/test", {}, REDDIT_HEADERS))
     asyncio.run(client.aclose())
-
-    assert response == {"ok": True}
-    assert len(requests) == 2
-    sleep.assert_awaited_once()
-    assert sleep.await_args.args[0] in {4, 5}
+    assert response.status_code == status
+    assert len(requests) == attempts
+    assert sleep.await_count == attempts - 1
+    if sleep.await_count:
+        assert sleep.await_args.args[0] in {4, 5}
 
 
 def _old_listing_html() -> str:

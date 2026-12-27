@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup
 from pydantic import HttpUrl
 
 from .base import BaseScraper, FetchResult
-from ..common.retry import retry_after_seconds
+from ..common.retry import retry_delay_within_budget
 from .feed_text import feed_field
 from ..models import (
     Comment,
@@ -618,7 +618,10 @@ class RedditScraper(BaseScraper):
             url, params=params, headers=headers, follow_redirects=True,
         )
         if response.status_code == 429:
-            retry_after = retry_after_seconds(response.headers.get("Retry-After"))
+            retry_after = retry_delay_within_budget(response.headers.get("Retry-After"))
+            if retry_after is None:
+                logger.warning("Reddit requested more than 60s of backoff; skipping retry")
+                return response
             logger.warning("Reddit rate limited, retrying after %gs", retry_after)
             await asyncio.sleep(retry_after)
             response = await self.client.get(
