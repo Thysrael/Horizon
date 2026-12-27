@@ -27,7 +27,7 @@
 
 📡 Votre veille personnalisée par IA. Recevez chaque jour une sélection d’articles en français, en anglais, en chinois ou dans les langues de votre choix.
 
-[📖 Démo en direct](https://thysrael.github.io/Horizon/) · [✨ Quoi de neuf](#quoi-de-neuf) · [📋 Guide de configuration](https://thysrael.github.io/Horizon/configuration) · [💬 Groupe QQ](#communauté)
+[📖 Démo en direct](https://thysrael.github.io/Horizon/) · [✨ Quoi de neuf](#quoi-de-neuf) · [📋 Guide de configuration](https://thysrael.github.io/Horizon/configuration) · [💬 Groupes QQ](#communauté)
 
 [English](../../README.md) · [简体中文](README.zh.md) · [日本語](README.ja.md) · **Français**
 
@@ -325,14 +325,26 @@ Je maintiens Horizon, un projet open source, sur mon temps libre. Pour soutenir 
 
 ## Communauté
 
-Rejoignez le groupe QQ des utilisateurs et développeurs d'Horizon pour partager des sources, des profils et des astuces de déploiement.
+Rejoignez la communauté Horizon sur QQ pour partager des sources, des profils et des astuces de déploiement avec d’autres utilisateurs et développeurs.
 
-<p align="center">
-  <img src="../assets/qq-group.png" alt="QR code pour le groupe QQ Horizon 1106121909" width="240" height="240" />
-  <br />
-  <strong>Groupe QQ : 1106121909</strong><br />
-  Scannez le code QR dans QQ ou recherchez le numéro du groupe pour le rejoindre.
-</p>
+<table align="center">
+  <tr>
+    <td align="center">
+      <strong>Groupe 1 (complet)</strong><br />
+      <img src="../assets/qq-group.png" alt="QR code pour le groupe QQ Horizon 1106121909" width="240" height="240" />
+      <br />
+      <strong>Groupe QQ : 1106121909</strong>
+    </td>
+    <td align="center">
+      <strong>Groupe 2 (ouvert)</strong><br />
+      <img src="../assets/qq-group-2.png" alt="QR code pour le groupe QQ Horizon 1139539935" width="240" height="240" />
+      <br />
+      <strong>Groupe QQ : 1139539935</strong>
+    </td>
+  </tr>
+</table>
+
+<p align="center">Pour rejoindre le groupe 2, scannez son code QR dans QQ ou recherchez le numéro 1139539935.</p>
 
 ### Projets communautaires
 

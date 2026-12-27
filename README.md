@@ -27,7 +27,7 @@
 
 📡 Your own AI-powered news radar. Generates daily briefings in English & Chinese. | 构建你专属的 AI 新闻雷达
 
-[📖 Live Demo](https://thysrael.github.io/Horizon/) · [✨ What's New](#whats-new) · [📋 Configuration Guide](https://thysrael.github.io/Horizon/configuration) · [💬 QQ Group](#community)
+[📖 Live Demo](https://thysrael.github.io/Horizon/) · [✨ What's New](#whats-new) · [📋 Configuration Guide](https://thysrael.github.io/Horizon/configuration) · [💬 QQ Groups](#community)
 
 **English** · [简体中文](docs/i18n/README.zh.md) · [日本語](docs/i18n/README.ja.md) · [Français](docs/i18n/README.fr.md)
 
@@ -322,14 +322,26 @@ Horizon is an open-source project maintained in spare time. If you'd like to sup
 
 ## Community
 
-Join the Horizon user and developer QQ group to share sources, profiles, and deployment tips.
+Join the Horizon QQ community to share sources, profiles, and deployment tips with other users and developers.
 
-<p align="center">
-  <img src="docs/assets/qq-group.png" alt="QR code for Horizon QQ group 1106121909" width="240" height="240" />
-  <br />
-  <strong>QQ group: 1106121909</strong><br />
-  Scan with QQ or search the group number to join.
-</p>
+<table align="center">
+  <tr>
+    <td align="center">
+      <strong>Group 1 (full)</strong><br />
+      <img src="docs/assets/qq-group.png" alt="QR code for Horizon QQ group 1106121909" width="240" height="240" />
+      <br />
+      <strong>QQ group: 1106121909</strong>
+    </td>
+    <td align="center">
+      <strong>Group 2 (open)</strong><br />
+      <img src="docs/assets/qq-group-2.png" alt="QR code for Horizon QQ group 1139539935" width="240" height="240" />
+      <br />
+      <strong>QQ group: 1139539935</strong>
+    </td>
+  </tr>
+</table>
+
+<p align="center">To join Group 2, scan its QR code with QQ or search for 1139539935.</p>
 
 ### Community Projects
 

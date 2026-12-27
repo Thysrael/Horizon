@@ -324,12 +324,24 @@ Horizonは余暇に運営されているオープンソースプロジェクト�
 
 Horizonのユーザー・開発者向けQQグループで、情報源やプロファイル、導入のヒントを共有しましょう。
 
-<p align="center">
-  <img src="../assets/qq-group.png" alt="Horizon QQグループ 1106121909 の参加用QRコード" width="240" height="240" />
-  <br />
-  <strong>QQグループ番号：1106121909</strong><br />
-  QQでスキャンするか、グループ番号を検索して参加できます。
-</p>
+<table align="center">
+  <tr>
+    <td align="center">
+      <strong>グループ1（満員）</strong><br />
+      <img src="../assets/qq-group.png" alt="Horizon QQグループ 1106121909 の参加用QRコード" width="240" height="240" />
+      <br />
+      <strong>QQグループ番号：1106121909</strong>
+    </td>
+    <td align="center">
+      <strong>グループ2（参加受付中）</strong><br />
+      <img src="../assets/qq-group-2.png" alt="Horizon QQグループ 1139539935 の参加用QRコード" width="240" height="240" />
+      <br />
+      <strong>QQグループ番号：1139539935</strong>
+    </td>
+  </tr>
+</table>
+
+<p align="center">QQでグループ2のQRコードを読み取るか、グループ番号 1139539935 を検索してご参加ください。</p>
 
 ### コミュニティプロジェクト
 

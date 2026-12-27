@@ -324,12 +324,24 @@ Horizon 是一个业余时间维护的开源项目。如果你愿意支持这个
 
 欢迎加入 Horizon 用户与开发交流群，分享信息源、交流 Profile，或讨论部署和开发。
 
-<p align="center">
-  <img src="../assets/qq-group.png" alt="Horizon QQ 群 1106121909 的入群二维码" width="240" height="240" />
-  <br />
-  <strong>QQ 群号：1106121909</strong><br />
-  使用 QQ 扫码，或搜索群号加入。
-</p>
+<table align="center">
+  <tr>
+    <td align="center">
+      <strong>1 群（已满）</strong><br />
+      <img src="../assets/qq-group.png" alt="Horizon QQ 群 1106121909 的入群二维码" width="240" height="240" />
+      <br />
+      <strong>QQ 群号：1106121909</strong>
+    </td>
+    <td align="center">
+      <strong>2 群（欢迎加入）</strong><br />
+      <img src="../assets/qq-group-2.png" alt="Horizon QQ 群 1139539935 的入群二维码" width="240" height="240" />
+      <br />
+      <strong>QQ 群号：1139539935</strong>
+    </td>
+  </tr>
+</table>
+
+<p align="center">请用 QQ 扫描 2 群二维码，或搜索群号 1139539935 加入。</p>
 
 ### 社区项目
 
