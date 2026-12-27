@@ -1487,6 +1487,47 @@ def notify(monkeypatch):
     return send
 
 
+class TestRateLimit:
+    @pytest.fixture
+    def sleep(self, monkeypatch):
+        sleep = AsyncMock()
+        monkeypatch.setattr("src.services.webhook.asyncio.sleep", sleep)
+        return sleep
+
+    def _notify(self, monkeypatch, outcomes, times=1):
+        monkeypatch.setenv(_TEST_URL_ENV, _TEST_URL)
+        notifier = WebhookNotifier(WebhookConfig(enabled=True, url_env=_TEST_URL_ENV), console=MagicMock())
+        with patch("src.services.webhook.safe_request", AsyncMock(side_effect=outcomes)):
+            return [_run_async(notifier.notify({})) for _ in range(times)]
+
+    @pytest.mark.parametrize("header, wait", [
+        ("7", 7), ("0.5", 0.5), ("3600", 60), ("-1", 0), ("nan", 60), ("", 5), ("soon", 5),
+        ("Wed, 21 Oct 2015 07:28:00 GMT", 0), ("Wed, 21 Oct 2099 07:28:00 GMT", 60),
+    ])
+    def test_message_is_sent_again_after_the_wait(self, monkeypatch, sleep, header, wait):
+        limited = httpx.Response(429, headers={"Retry-After": header})
+
+        [result] = self._notify(monkeypatch, [limited, httpx.Response(204)])
+
+        assert result.sent
+        sleep.assert_awaited_once_with(wait)
+
+    def test_later_messages_do_not_wait_after_one_was_given_up(self, monkeypatch, sleep):
+        outcomes = [httpx.Response(429)] * 5 + [httpx.Response(204), httpx.Response(429), httpx.Response(204)]
+
+        results = self._notify(monkeypatch, outcomes, times=4)
+
+        assert [result.sent for result in results] == [False, False, True, True]
+        assert sleep.await_count == 4
+
+    def test_connection_error_after_a_wait_keeps_the_retries(self, monkeypatch, sleep):
+        limited = httpx.Response(429)
+
+        results = self._notify(monkeypatch, [limited, httpx.ConnectError("down"), limited, httpx.Response(204)], times=2)
+
+        assert [result.sent for result in results] == [False, True]
+
+
 class TestHTTPStatusHandling:
     @pytest.mark.parametrize("body", [
         '{"code":0,"msg":"ok"}', '{"code":200,"message":"success"}', "OK", '[{"id": 123}]', '"accepted"', "null",

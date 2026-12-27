@@ -1,11 +1,13 @@
 """Webhook notification service for Horizon."""
 
+import asyncio
 import json
 import logging
 import os
 import re
 from rich.console import Console
 from dataclasses import asdict, dataclass
+from email.utils import parsedate_to_datetime
 from enum import Enum
 from urllib.parse import urlsplit, urlunsplit
 from datetime import datetime, timezone
@@ -23,6 +25,9 @@ from . import feishu, wecom
 logger = logging.getLogger(__name__)
 
 _MAX_RESPONSE_DETAIL_CHARS = 500
+RATE_LIMIT_RETRIES = 3
+RATE_LIMIT_DEFAULT_WAIT_SEC = 5.0
+RATE_LIMIT_MAX_WAIT_SEC = 60.0
 
 
 class WebhookDeliveryStatus(str, Enum):
@@ -224,6 +229,19 @@ def redact_url(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
 
 
+def _rate_limit_wait(response: httpx.Response) -> float:
+    header = response.headers.get("Retry-After", "")
+    try:
+        wait = float(header)
+    except ValueError:
+        try:
+            wait = (parsedate_to_datetime(header) - datetime.now(timezone.utc)).total_seconds()
+        except (TypeError, ValueError):
+            return RATE_LIMIT_DEFAULT_WAIT_SEC
+    wait = max(wait, 0)
+    return wait if wait <= RATE_LIMIT_MAX_WAIT_SEC else RATE_LIMIT_MAX_WAIT_SEC
+
+
 def redact_headers(headers: dict[str, str]) -> dict[str, str]:
     """Mask sensitive header values for logs and dry-run output."""
     return {
@@ -240,6 +258,7 @@ class WebhookNotifier:
         self.console = console if console is not None else Console(stderr=True)
         self.icons = icons if icons is not None else get_icons()
         self.url = None
+        self._rate_limited = False
         self._validate_config()  # sets self.url or raises ValueError
 
     def _validate_url(self, url: str) -> str:
@@ -524,18 +543,27 @@ class WebhookNotifier:
                             WebhookDeliveryStatus.PLATFORM_FAILURE, status_code=upload.status_code, detail=detail,
                         )
                     body_content = card.render(media_id)
-                if body_content is None:
-                    response = await safe_request(
-                        client, "GET", request_url, headers=headers
-                    )
-                else:
-                    response = await safe_request(
-                        client,
-                        "POST",
-                        request_url,
-                        content=body_content.encode("utf-8"),
-                        headers=headers,
-                    )
+                retries = 0 if self._rate_limited else RATE_LIMIT_RETRIES
+                while True:
+                    if body_content is None:
+                        response = await safe_request(
+                            client, "GET", request_url, headers=headers
+                        )
+                    else:
+                        response = await safe_request(
+                            client,
+                            "POST",
+                            request_url,
+                            content=body_content.encode("utf-8"),
+                            headers=headers,
+                        )
+                    if response.status_code != 429 or not retries:
+                        break
+                    retries -= 1
+                    wait = _rate_limit_wait(response)
+                    self.console.print(f"[yellow]Webhook rate limited, retrying in {wait:g}s[/yellow]")
+                    await asyncio.sleep(wait)
+                self._rate_limited = response.status_code == 429
 
             return self._handle_response_status(response, safe_url)
 
