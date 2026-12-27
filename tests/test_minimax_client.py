@@ -404,3 +404,47 @@ class TestFactoryFunction:
 
     def test_atlascloud_provider_enum(self):
         assert AIProvider.ATLASCLOUD.value == "atlascloud"
+
+    def test_ainestra_provider_defaults(self):
+        defaults = AI_PROVIDER_DEFAULTS[AIProvider.AINESTRA]
+        assert defaults["model"] == "deepseek-v4-pro"
+        assert defaults["api_key_env"] == "AINESTRA_API_KEY"
+        assert defaults["base_url"] == "https://api.ainestracloud.com/v1"
+
+    def test_creates_openai_client_for_ainestra(self, monkeypatch):
+        monkeypatch.setenv("AINESTRA_API_KEY", "test-key")
+        config = _make_config(
+            provider=AIProvider.AINESTRA,
+            model="deepseek-v4-pro",
+            api_key_env="AINESTRA_API_KEY",
+        )
+        client = create_ai_client(config)
+        assert isinstance(client, OpenAIClient)
+        assert client.provider == "ainestra"
+        assert str(client.client.base_url).rstrip("/") == "https://api.ainestracloud.com/v1"
+
+    def test_ainestra_supports_custom_base_url_and_route_slug_model(self, monkeypatch):
+        monkeypatch.setenv("AINESTRA_API_KEY", "test-key")
+        config = _make_config(
+            provider=AIProvider.AINESTRA,
+            model="glm/glm-5.2",
+            base_url="https://api.ainestracloud.com/v1/",
+            api_key_env="AINESTRA_API_KEY",
+        )
+        client = create_ai_client(config)
+        assert isinstance(client, OpenAIClient)
+        assert client.model == "glm/glm-5.2"
+        assert str(client.client.base_url).rstrip("/") == "https://api.ainestracloud.com/v1"
+
+    def test_ainestra_missing_key_hint_mentions_default_env(self, monkeypatch):
+        monkeypatch.delenv("AINESTRA_API_KEY", raising=False)
+        config = _make_config(
+            provider=AIProvider.AINESTRA,
+            model="deepseek-v4-pro",
+            api_key_env="AINESTRA_API_KEY",
+        )
+        with pytest.raises(ValueError, match="AINESTRA_API_KEY"):
+            create_ai_client(config)
+
+    def test_ainestra_provider_enum(self):
+        assert AIProvider.AINESTRA.value == "ainestra"

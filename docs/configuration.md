@@ -164,6 +164,7 @@ Common API key variable names:
 | Doubao | `DOUBAO_API_KEY` |
 | DeepSeek | `DEEPSEEK_API_KEY` |
 | Atlas Cloud | `ATLASCLOUD_API_KEY` |
+| Ainestra Cloud | `AINESTRA_API_KEY` |
 
 **Ordered model fallback**:
 
@@ -355,6 +356,21 @@ Use the [DashScope compatible-mode](https://help.aliyun.com/zh/dashscope/develop
 ```
 
 Create a key in the [Atlas Cloud console](https://console.atlascloud.ai/api-keys?utm_source=github&utm_medium=link&utm_campaign=Horizon) and set `ATLASCLOUD_API_KEY` in your `.env`. The default `base_url` is `https://api.atlascloud.ai/v1`. Model ids use the `vendor/model` form; list the current ones with `GET https://api.atlascloud.ai/v1/models`.
+
+**Ainestra Cloud** (OpenAI-compatible gateway):
+
+```json
+{
+  "ai": {
+    "provider": "ainestra",
+    "model": "deepseek-v4-pro",
+    "api_key_env": "AINESTRA_API_KEY",
+    "throttle_sec": 0
+  }
+}
+```
+
+Create a key in the [Ainestra Cloud console](https://api.ainestracloud.com/console/keys) and set `AINESTRA_API_KEY` in your `.env` (docs: [docs.ainestracloud.com](https://docs.ainestracloud.com/en/getting-started/overview/)). The default `base_url` is `https://api.ainestracloud.com/v1`. OpenAI-compatible chat models include `deepseek-v4-pro`, `gpt-5.6-sol`, `gpt-5.6-terra`, `glm-5.2`, `kimi-k3`, and multi-group `<route_slug>/<model>` aliases; list the current ones for your key with `GET https://api.ainestracloud.com/v1/models`.
 
 **Ollama**:
 
