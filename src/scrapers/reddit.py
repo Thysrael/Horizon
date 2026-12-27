@@ -13,6 +13,7 @@ from urllib.parse import urljoin, urlsplit
 import feedparser
 import httpx
 from bs4 import BeautifulSoup
+from pydantic import HttpUrl
 
 from .base import BaseScraper, FetchResult
 from ..common.retry import retry_after_seconds
@@ -551,11 +552,15 @@ class RedditScraper(BaseScraper):
 
         # For link posts, use the external URL; for self posts, use the discussion URL
         # Crossposts link to the original post with a relative path.
-        url = (
-            discussion_url
-            if is_self
-            else urljoin(discussion_url, post.get("url") or discussion_url)
-        )
+        try:
+            url = (
+                discussion_url
+                if is_self
+                else urljoin(discussion_url, post.get("url") or discussion_url)
+            )
+            HttpUrl(url)
+        except ValueError:
+            url = discussion_url
 
         author = post.get("author", "unknown")
         created = datetime.fromtimestamp(post.get("created_utc", 0), tz=timezone.utc)
