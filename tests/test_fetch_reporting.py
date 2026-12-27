@@ -12,13 +12,14 @@ from rich.console import Console
 from src.cli.icons import get_icons
 from src.models import (
     SOURCE_REGISTRY, Config, ContentItem, SourceType,
-    GitHubSourceConfig, HackerNewsConfig, RSSSourceConfig, RedditConfig,
-    RedditSubredditConfig, TelegramConfig, TelegramChannelConfig, GDELTConfig,
-    GoogleNewsConfig,
+    BlueskyConfig, BlueskyUserConfig, GitHubSourceConfig, HackerNewsConfig,
+    RSSSourceConfig, RedditConfig, RedditSubredditConfig, TelegramConfig,
+    TelegramChannelConfig, GDELTConfig, GoogleNewsConfig,
 )
 from src.orchestrator import HorizonOrchestrator
 from src.scrapers.base import FetchResult
 from src.scrapers.collector import FetchReport, SourceCollector, SourceFetchOutcome
+from src.scrapers.bluesky import BlueskyScraper
 from src.scrapers.github import GitHubScraper
 from src.scrapers.hackernews import HackerNewsScraper
 from src.scrapers.rss import RSSScraper
@@ -84,6 +85,7 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
         reddit={"subreddits": [{"subreddit": "python"}]},
         telegram={"channels": [{"channel": "updates"}]},
         twitter={"mode": mode, "users": ["example"]},
+        bluesky={"enabled": True, "users": [{"handle": "bsky.app"}]},
         openbb={"watchlists": [{"name": "tech", "symbols": ["NVDA"]}]},
         gdelt={"enabled": True},
         google_news={"enabled": True},
@@ -94,7 +96,7 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
     assert len(scrapers) == len(SOURCE_REGISTRY)
     assert [type(scraper) for scraper in scrapers.values()] == [
         GitHubScraper, HackerNewsScraper, RSSScraper, RedditScraper, TelegramScraper,
-        twitter, OpenBBScraper, GDELTScraper, GoogleNewsScraper,
+        twitter, BlueskyScraper, OpenBBScraper, GDELTScraper, GoogleNewsScraper,
     ]
     assert scrapers["RSS Feeds"]._extractors.get("trafilatura") is not None
 
@@ -302,6 +304,7 @@ def test_native_run_reports_source_count_before_deduplication(orchestrator, monk
     (RSSScraper, [RSSSourceConfig(name="feed", url="https://example.com/feed")], "<rss version='2.0'><channel/></rss>"),
     (RedditScraper, RedditConfig(subreddits=[RedditSubredditConfig(subreddit="test")]), {"data": {"children": []}}),
     (TelegramScraper, TelegramConfig(channels=[TelegramChannelConfig(channel="test")]), "<html></html>"),
+    (BlueskyScraper, BlueskyConfig(enabled=True, users=[BlueskyUserConfig(handle="bsky.app")]), {"feed": []}),
     (GDELTScraper, GDELTConfig(enabled=True), {"articles": []}),
     (GoogleNewsScraper, GoogleNewsConfig(enabled=True), "<rss version='2.0'><channel/></rss>"),
 ])

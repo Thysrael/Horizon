@@ -6,7 +6,7 @@ from urllib.parse import unquote_plus, urlsplit
 
 from rich.markup import escape
 
-from ..models import ContentItem, SourceType
+from ..models import ContentItem, SourceType, profile_route_key
 from ..scrapers.base import URL_IS_FALLBACK_KEY
 from .content import comment_identity
 from .filtering import score_of
@@ -28,7 +28,7 @@ _TRACKING_QUERY_PARAMETERS = {
 }
 
 
-def _deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str, str]:
+def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str, str]:
     """Ignore fragments and tracking, preserving other query parts in order."""
     parsed = urlsplit(url)
     scheme = parsed.scheme.lower()
@@ -77,7 +77,7 @@ def _anchored_entries(items: list[ContentItem]) -> set[tuple[object, str]]:
     for item in items:
         fragment = urlsplit(str(item.url)).fragment
         if item.source_type == SourceType.RSS and fragment:
-            feeds[(item.metadata.get("feed_name"), _deduplication_url_key(str(item.url)))].add(fragment)
+            feeds[(item.metadata.get("feed_name"), deduplication_url_key(str(item.url)))].add(fragment)
     return {(page, name) for (_, page), names in feeds.items() if len(names) > 1 for name in names}
 
 
@@ -90,13 +90,9 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
             # A stand-in URL (e.g. a feed URL) does not identify the entry.
             url_groups[("fallback-url", position)].append(item)
             continue
-        if isinstance(item.profile, list):
-            route: str | tuple[str, ...] = tuple(p.strip() for p in item.profile)
-        else:
-            route = (item.profile or "auto").strip() or "auto"
-        page = _deduplication_url_key(str(item.url))
+        page = deduplication_url_key(str(item.url))
         entry = (page, urlsplit(str(item.url)).fragment)
-        url_groups[(entry if entry in anchored else page, route)].append(item)
+        url_groups[(entry if entry in anchored else page, profile_route_key(item.profile))].append(item)
 
     merged = []
     for group in url_groups.values():

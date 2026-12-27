@@ -16,6 +16,7 @@ class SourceType(str, Enum):
     REDDIT = "reddit"
     TELEGRAM = "telegram"
     TWITTER = "twitter"
+    BLUESKY = "bluesky"
     OPENBB = "openbb"
     # Retired: OSS Insight shut down on 2026-12-04. Kept so previously stored
     # items with source_type="ossinsight" still deserialize.
@@ -39,6 +40,7 @@ SOURCE_REGISTRY = {
     SourceType.REDDIT.value: SourceDefinition("reddit", item_fields=("subreddits", "users")),
     SourceType.TELEGRAM.value: SourceDefinition("telegram", item_fields=("channels",)),
     SourceType.TWITTER.value: SourceDefinition("twitter", item_fields=("users", "keywords")),
+    SourceType.BLUESKY.value: SourceDefinition("bluesky", item_fields=("users", "keywords")),
     SourceType.OPENBB.value: SourceDefinition("openbb", item_fields=("watchlists",)),
     SourceType.GDELT.value: SourceDefinition("gdelt"),
     SourceType.GOOGLE_NEWS.value: SourceDefinition("google_news"),
@@ -49,6 +51,13 @@ SOURCE_REGISTRY = {
 RETIRED_SOURCE_TYPES = frozenset({SourceType.OSSINSIGHT.value})
 
 ProfileRoute = Optional[Union[str, List[str]]]
+
+
+def profile_route_key(profile: ProfileRoute) -> str | tuple[str, ...]:
+    """Keep distinct editorial routes separate when deduplicating items."""
+    if isinstance(profile, list):
+        return tuple(name.strip() for name in profile)
+    return (profile or "auto").strip() or "auto"
 
 
 class ClassificationResult(BaseModel):
@@ -456,6 +465,50 @@ class TelegramConfig(BaseModel):
     channels: List[TelegramChannelConfig] = Field(default_factory=list)
 
 
+class BlueskyUserConfig(BaseModel):
+    """Configuration for monitoring a Bluesky account's public posts."""
+
+    handle: str
+    enabled: bool = True
+    fetch_limit: int = 30
+    min_likes: int = 0
+    exclude_replies: bool = True
+    exclude_reposts: bool = True
+    profile: ProfileRoute = None
+
+    @field_validator("handle")
+    @classmethod
+    def normalize_handle(cls, value: str) -> str:
+        return value.strip().lstrip("@")
+
+
+class BlueskyKeywordConfig(BaseModel):
+    """Configuration for a Bluesky public post search query."""
+
+    query: str
+    enabled: bool = True
+    fetch_limit: int = 30
+    min_likes: int = 0
+    lang: Optional[str] = None
+    sort: Literal["latest", "top"] = "latest"
+    profile: ProfileRoute = None
+
+
+class BlueskyConfig(BaseModel):
+    """Bluesky public AppView source configuration.
+
+    Uses the unauthenticated ATProto AppView HTTP API, so no session or
+    app password is required. Author feeds and keyword searches are
+    independent targets, deduplicated by AT URI within each profile route.
+    """
+
+    enabled: bool = False
+    api_base: str = "https://public.api.bsky.app"
+    users: List[BlueskyUserConfig] = Field(default_factory=list)
+    keywords: List[BlueskyKeywordConfig] = Field(default_factory=list)
+    profile: ProfileRoute = None
+
+
 class TwitterConfig(BaseModel):
     """Twitter source configuration.
 
@@ -588,6 +641,7 @@ class SourcesConfig(BaseModel):
     reddit: RedditConfig = Field(default_factory=RedditConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     twitter: Optional[TwitterConfig] = None
+    bluesky: BlueskyConfig = Field(default_factory=BlueskyConfig)
     openbb: Optional[OpenBBConfig] = None
     ossinsight: OSSInsightConfig = Field(default_factory=OSSInsightConfig)
     gdelt: Optional[GDELTConfig] = None
