@@ -16,7 +16,7 @@ from pydantic import HttpUrl, ValidationError
 from .base import BaseScraper, FetchResult
 from .. import __version__
 from ..models import ContentItem, TelegramConfig, TelegramChannelConfig, SourceType
-from ..processing.deduplication import _deduplication_url_key
+from ..processing.deduplication import deduplication_url_key
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +98,7 @@ class TelegramScraper(BaseScraper):
         messages = soup.select("div.tgme_widget_message[data-post]")
 
         link_counts = Counter(
-            key for msg in messages for key in {_deduplication_url_key(link) for link in self._external_links(msg)}
+            key for msg in messages for key in {deduplication_url_key(link) for link in self._external_links(msg)}
         )
         footer_links = {key for key, count in link_counts.items() if count >= MIN_FOOTER_MESSAGES}
 
@@ -163,7 +163,7 @@ class TelegramScraper(BaseScraper):
         # Find first external link as canonical URL; fallback to message URL
         msg_url = f"{TELEGRAM_LINK_BASE}/{channel}/{msg_id}"
         canonical_url = next(
-            (link for link in self._external_links(msg_el) if _deduplication_url_key(link) not in footer_links),
+            (link for link in self._external_links(msg_el) if deduplication_url_key(link) not in footer_links),
             msg_url,
         )
 

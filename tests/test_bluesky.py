@@ -1,0 +1,225 @@
+"""Bluesky AppView contracts, exercised through the scraper's HTTP boundary."""
+
+import asyncio
+from datetime import UTC, datetime
+from io import StringIO
+from unittest.mock import AsyncMock
+
+import httpx
+import pytest
+from pydantic import ValidationError
+from rich.console import Console
+
+from src.cli.icons import get_icons
+from src.models import BlueskyConfig, Config, SourceType
+from src.scrapers.bluesky import BlueskyScraper
+from src.scrapers.collector import SourceCollector, sub_source_label
+
+SINCE = datetime(2026, 12, 25, 12, tzinfo=UTC)
+USER = {"handle": " @jay.bsky.social "}
+SEARCH = {"query": " open source "}
+
+
+def post(key, text=None, **fields):
+    return {
+        "uri": f"at://did:plc:jay/app.bsky.feed.post/{key}",
+        "author": {"handle": "jay.bsky.social", "displayName": "Jay"},
+        "record": {"text": key if text is None else text, "createdAt": "2026-12-26T09:00:00Z"},
+        "likeCount": 10,
+        "repostCount": 2,
+        "replyCount": 1,
+        **fields,
+    }
+
+
+def feed(*posts):
+    return {"feed": [{"post": p} for p in posts]}
+
+
+def fetch(handler, *, enabled=True, **settings):
+    config = BlueskyConfig(enabled=enabled, **settings)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await BlueskyScraper(config, client).fetch(SINCE)
+
+    return asyncio.run(run())
+
+
+def test_author_feed_and_keyword_search():
+    requests = {}
+
+    def handler(request):
+        method = request.url.path.rsplit(".", 1)[-1]
+        requests[method] = request.url
+        if method == "getAuthorFeed":
+            return httpx.Response(200, json=feed(post("abc", "First line\nDetails")))
+        return httpx.Response(200, json={"posts": [post("hit")]})
+
+    result = fetch(
+        handler,
+        users=[USER],
+        profile="tech-news",
+        keywords=[dict(SEARCH, sort="top", lang="en", fetch_limit=12)],
+    )
+    assert result.status == "success"
+    author, search = result.items
+    url = requests["getAuthorFeed"]
+    assert url.host == "public.api.bsky.app"
+    assert dict(url.params) == {"actor": "jay.bsky.social", "limit": "30", "filter": "posts_no_replies"}
+    assert author.source_type == SourceType.BLUESKY
+    assert author.id == "bluesky:post:did:plc:jay/app.bsky.feed.post/abc"
+    assert str(author.url) == "https://bsky.app/profile/jay.bsky.social/post/abc"
+    assert (author.title, author.content, author.author) == ("First line", "First line\nDetails", "Jay")
+    assert author.metadata == {
+        "handle": "jay.bsky.social",
+        "display_name": "Jay",
+        "likes": 10,
+        "reposts": 2,
+        "replies": 1,
+    }
+    assert sub_source_label(author) == "@jay.bsky.social"
+    assert requests["searchPosts"].host == "api.bsky.app"
+    assert dict(requests["searchPosts"].params) == {
+        "q": "open source",
+        "limit": "12",
+        "sort": "top",
+        "lang": "en",
+        "since": "2026-12-25T12:00:00.000Z",
+    }
+    assert sub_source_label(search) == "search:open source"
+    assert search.profile == "tech-news"
+
+
+@pytest.mark.parametrize("include", [False, True])
+def test_author_filters_and_limit(include):
+    payload = feed(
+        post("old", record={"text": "old", "createdAt": "2026-12-23T00:00:00Z"}),
+        post("low", likeCount=1),
+        post("reply", record={"text": "reply", "reply": {}, "createdAt": "2026-12-26T09:00:00Z"}),
+        post("repost"),
+        post("original"),
+        post("another"),
+        post("over-limit"),
+    )
+    payload["feed"][3]["reason"] = {"$type": "app.bsky.feed.defs#reasonRepost"}
+
+    def handler(request):
+        assert request.url.params["limit"] == "2"
+        assert request.url.params["filter"] == ("posts_with_replies" if include else "posts_no_replies")
+        return httpx.Response(200, json=payload)
+
+    user = dict(USER, exclude_replies=not include, exclude_reposts=not include, min_likes=5, fetch_limit=2)
+    result = fetch(handler, users=[user])
+    assert [p.title for p in result.items] == (["reply", "repost"] if include else ["original", "another"])
+
+
+def test_embeds_and_malformed_posts():
+    card = {"external": {"title": "Headline", "description": "Details", "uri": "https://example.com"}}
+    quote = {"record": {"record": {"value": {"text": "Quoted post"}}}}
+    payload = {
+        "posts": [
+            None,
+            {},
+            post("invalid", uri=""),
+            post("bad-date", record={"createdAt": "invalid", "text": "bad"}),
+            post("card", "", embed=card),
+            post("quote", "", embed=quote),
+            post("both", "Read this. " + "x" * 90, embed={**quote, "media": card}),
+        ]
+    }
+    result = fetch(lambda _: httpx.Response(200, json=payload), keywords=[SEARCH])
+    external, quoted, both = result.items
+    assert external.title == "Headline"
+    assert external.content == "Headline\nDetails\nhttps://example.com"
+    assert quoted.title == "Quoted post"
+    assert both.title == "Read this."
+    assert both.metadata["external_url"] == "https://example.com"
+    assert "Headline" in both.content and "Quoted post" in both.content
+
+
+def test_same_uri_keeps_distinct_profiles_and_prefers_config_order():
+    async def handler(request):
+        assert str(request.url).startswith("https://custom.example/api/xrpc/")
+        if "actor" in request.url.params:
+            await asyncio.sleep(0)  # Search completes first.
+            return httpx.Response(200, json=feed(post("shared")))
+        return httpx.Response(200, json={"posts": [post("shared")]})
+
+    result = fetch(
+        handler,
+        api_base="https://custom.example/api/",
+        users=[USER],
+        keywords=[
+            dict(SEARCH, profile="auto"),
+            {"query": "finance", "profile": ["markets", "tech"]},
+            {"query": "other", "profile": ["markets", "tech"]},
+        ],
+    )
+    assert result.successful == 4
+    assert [item.profile for item in result.items] == [None, ["markets", "tech"]]
+    assert [sub_source_label(item) for item in result.items] == ["@jay.bsky.social", "search:finance"]
+
+
+@pytest.mark.parametrize("header, delay", [("3", 3), ("99999", 60)])
+def test_rate_limit_retries_once(monkeypatch, header, delay):
+    sleep = AsyncMock()
+    monkeypatch.setattr("src.scrapers.bluesky.asyncio.sleep", sleep)
+    responses = iter(
+        [
+            httpx.Response(429, headers={"Retry-After": header}),
+            httpx.Response(200, json=feed(post("recovered"))),
+        ]
+    )
+    result = fetch(lambda _: next(responses), users=[USER])
+    sleep.assert_awaited_once_with(delay)
+    assert result.status == "success"
+
+
+def test_invalid_or_disabled_targets():
+    with pytest.raises(ValidationError, match="sort"):
+        BlueskyConfig(keywords=[dict(SEARCH, sort="invalid")])
+    handler = AsyncMock()
+    assert fetch(handler, enabled=False, users=[USER]).status == "empty"
+    assert (
+        fetch(
+            handler,
+            users=[{"handle": "@"}, dict(USER, enabled=False)],
+            keywords=[{"query": " "}, dict(SEARCH, enabled=False)],
+        ).status
+        == "empty"
+    )
+    handler.assert_not_called()
+
+
+def test_collector_preserves_posts_and_reports_failed_targets():
+    def handler(request):
+        if request.url.params.get("actor") == "jay.bsky.social":
+            return httpx.Response(200, json=feed(post("ok")))
+        return httpx.Response(404)
+
+    config = Config.model_validate(
+        {
+            "ai": {"provider": "openai", "model": "test", "api_key_env": "TEST_API_KEY"},
+            "sources": {
+                "hackernews": {"enabled": False},
+                "bluesky": {
+                    "enabled": True,
+                    "users": [USER, {"handle": "missing.test"}],
+                    "keywords": [SEARCH],
+                },
+            },
+        }
+    )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            collector = SourceCollector(config, Console(file=StringIO()), get_icons())
+            ((name, scraper),) = collector._scrapers(client)
+            return await collector.fetch_source(name, scraper, SINCE)
+
+    outcome = asyncio.run(run())
+    assert outcome.source_name == "Bluesky"
+    assert outcome.status == "partial_failure"
+    assert [item.title for item in outcome.items] == ["ok"]
+    assert set(outcome.failures) == {"missing.test", "search:open source"}
