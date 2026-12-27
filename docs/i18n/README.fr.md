@@ -1,9 +1,9 @@
 <div align="center">
 <h1>🌅 Horizon</h1>
 
-<p><strong>Profitez de l'actualité elle-même. Laissez le reste à Horizon</strong></p>
+<p><strong>Concentrez-vous sur l’actualité. Horizon s’occupe du reste.</strong></p>
 
-<a href="https://trendoday.com/github/trending/daily/2026/12/25?entry=%2FThysrael%2FHorizon#entry-%2FThysrael%2FHorizon" title="Badge de classement Trendoday pour Thysrael/Horizon"><img src="https://trendoday.com/badge/github/repo/thysrael/horizon.svg?v=rank-history-4&amp;source=github-trending&amp;date=2026-12-25" alt="Badge de classement Trendoday pour Thysrael/Horizon" height="54"></a>
+<a href="https://trendshift.io/repositories/22864?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-22864" target="_blank" rel="noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/repositories/22864?theme=dark"/><img src="https://trendshift.io/api/badge/repositories/22864" alt="Thysrael/Horizon | Trendshift" width="250" height="55"/></picture></a>
 <a href="https://hellogithub.com/repository/Thysrael/Horizon" target="_blank"><img src="https://abroad.hellogithub.com/v1/widgets/recommend.svg?rid=7a4b606e28e4477998d35851cf4fdddf&claim_uid=rtjnLkYT7ziQJUG" alt="Mis en avant｜HelloGitHub" style="width: 250px; height: 54px;" width="250" height="54" /></a>
 <br>
 
@@ -25,7 +25,7 @@
 ![OpenClaw](https://img.shields.io/badge/OpenClaw-C83232?style=flat-square&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDE2IDE2IiBhcmlhLWxhYmVsPSJQaXhlbCBsb2JzdGVyIj4KICA8cmVjdCB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIGZpbGw9Im5vbmUiLz4KICAKICA8ZyBmaWxsPSIjM2EwYTBkIj4KICAgIDxyZWN0IHg9IjEiIHk9IjUiIHdpZHRoPSIxIiBoZWlnaHQ9IjMiLz4KICAgIDxyZWN0IHg9IjIiIHk9IjQiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjIiIHk9IjgiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjMiIHk9IjMiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjMiIHk9IjkiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjQiIHk9IjIiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjQiIHk9IjEwIiB3aWR0aD0iMSIgaGVpZ2h0PSIxIi8+CiAgICA8cmVjdCB4PSI1IiB5PSIyIiB3aWR0aD0iNiIgaGVpZ2h0PSIxIi8+CiAgICA8cmVjdCB4PSIxMSIgeT0iMiIgd2lkdGg9IjEiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iMTIiIHk9IjMiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjEyIiB5PSI5IiB3aWR0aD0iMSIgaGVpZ2h0PSIxIi8+CiAgICA8cmVjdCB4PSIxMyIgeT0iNCIgd2lkdGg9IjEiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iMTMiIHk9IjgiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjE0IiB5PSI1IiB3aWR0aD0iMSIgaGVpZ2h0PSIzIi8+CiAgICA8cmVjdCB4PSI1IiB5PSIxMSIgd2lkdGg9IjYiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iNCIgeT0iMTIiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjExIiB5PSIxMiIgd2lkdGg9IjEiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iMyIgeT0iMTMiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjEyIiB5PSIxMyIgd2lkdGg9IjEiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iNSIgeT0iMTQiIHdpZHRoPSI2IiBoZWlnaHQ9IjEiLz4KICA8L2c+CgogIAogIDxnIGZpbGw9IiNmZjRmNDAiPgogICAgPHJlY3QgeD0iNSIgeT0iMyIgd2lkdGg9IjYiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iNCIgeT0iNCIgd2lkdGg9IjgiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iMyIgeT0iNSIgd2lkdGg9IjEwIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjMiIHk9IjYiIHdpZHRoPSIxMCIgaGVpZ2h0PSIxIi8+CiAgICA8cmVjdCB4PSIzIiB5PSI3IiB3aWR0aD0iMTAiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iNCIgeT0iOCIgd2lkdGg9IjgiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iNSIgeT0iOSIgd2lkdGg9IjYiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iNSIgeT0iMTIiIHdpZHRoPSI2IiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjYiIHk9IjEzIiB3aWR0aD0iNCIgaGVpZ2h0PSIxIi8+CiAgPC9nPgoKICAKICA8ZyBmaWxsPSIjZmY3NzVmIj4KICAgIDxyZWN0IHg9IjEiIHk9IjYiIHdpZHRoPSIyIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjIiIHk9IjUiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjIiIHk9IjciIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjEzIiB5PSI2IiB3aWR0aD0iMiIgaGVpZ2h0PSIxIi8+CiAgICA8cmVjdCB4PSIxMyIgeT0iNSIgd2lkdGg9IjEiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iMTMiIHk9IjciIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICA8L2c+CgogIAogIDxnIGZpbGw9IiMwODEwMTYiPgogICAgPHJlY3QgeD0iNiIgeT0iNSIgd2lkdGg9IjEiIGhlaWdodD0iMSIvPgogICAgPHJlY3QgeD0iOSIgeT0iNSIgd2lkdGg9IjEiIGhlaWdodD0iMSIvPgogIDwvZz4KICA8ZyBmaWxsPSIjZjVmYmZmIj4KICAgIDxyZWN0IHg9IjYiIHk9IjQiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IHg9IjkiIHk9IjQiIHdpZHRoPSIxIiBoZWlnaHQ9IjEiLz4KICA8L2c+Cjwvc3ZnPgoK)
 ![Ollama](https://img.shields.io/badge/Ollama-FFFFFF?style=flat-square&logo=Ollama&logoColor=black)
 
-📡 Votre propre radar d'actualités piloté par l'IA. Génère des briefings quotidiens en anglais et en chinois. | 构建你专属的 AI 新闻雷达
+📡 Votre veille personnalisée par IA. Recevez chaque jour une sélection d’articles en français, en anglais, en chinois ou dans les langues de votre choix.
 
 [📖 Démo en direct](https://thysrael.github.io/Horizon/) · [✨ Quoi de neuf](#quoi-de-neuf) · [📋 Guide de configuration](https://thysrael.github.io/Horizon/configuration) · [💬 Groupe QQ](#communauté)
 
@@ -38,7 +38,7 @@
 <table>
 <tr>
 <td width="50%">
-<p align="center"><strong>Briefing quotidien classé</strong></p>
+<p align="center"><strong>Revue de presse du jour, classée par pertinence</strong></p>
 <img src="../assets/overview_en.png" alt="Vue d'ensemble quotidienne" />
 </td>
 <td width="50%">
@@ -54,8 +54,8 @@
 <table>
 <tr>
 <td width="50%" valign="top">
-<p align="center"><strong>Sortie terminal</strong></p>
-<img src="../assets/terminal_log.png" alt="Sortie terminal" />
+<p align="center"><strong>Exécution dans le terminal</strong></p>
+<img src="../assets/terminal_log.png" alt="Journal d’exécution d’Horizon dans le terminal" />
 </td>
 <td width="50%" valign="top">
 <p align="center"><strong>Notification Feishu</strong></p>
@@ -69,7 +69,7 @@
 </td>
 <td width="50%" valign="top">
 <p align="center"><strong>Envoi par WeChat</strong></p>
-<img src="../assets/wechat.jpg" alt="En-tête, aperçu et détails du briefing Horizon dans WeChat" />
+<img src="../assets/wechat.jpg" alt="Aperçu de la revue de presse et détail des articles dans WeChat" />
 </td>
 </tr>
 </table>
@@ -85,76 +85,79 @@
 
 ## Pourquoi Horizon ?
 
-Les bonnes lectures sont éparpillées entre flux, forums et fils d'actualité, alors que votre attention est limitée. Horizon les collecte, les filtre et les déduplique, puis vous apporte les plus intéressantes avec du contexte et des discussions communautaires.
+Les articles qui vous intéressent sont dispersés entre les flux RSS, les forums et les réseaux sociaux. Horizon les rassemble, les filtre et élimine les doublons. Chaque jour, vous retrouvez les articles retenus avec leur contexte et les réactions de la communauté.
 
-Vos goûts façonnent à la fois ce que vous lisez et ce que vous en attendez. Les dernières nouvelles nécessitent de comprendre "pourquoi c'est important" ; une analyse technique approfondie nécessite de savoir "ce que je peux en faire". Les **Profils de traitement** d'Horizon donnent à chaque type de contenu sa propre grille de notation et sa structure de sortie, afin que votre briefing quotidien semble avoir été sélectionné spécialement pour vous.
+Face à une annonce, vous vous demandez peut-être « Pourquoi est-ce important ? ». En lisant une analyse technique, la question est plutôt « Que puis-je en tirer pour mon projet ? ». Les **profils de traitement** d’Horizon adaptent les critères de sélection et la présentation à chaque type de contenu.
 
-- **📡 Regroupez vos sources** — Suivez RSS, Hacker News, Reddit, Telegram, X, GitHub, l'actualité financière et plus encore en un seul endroit.
-- **🎯 Décidez de ce qui mérite d'être lu** — Définissez des grilles personnalisées de 0 à 10 avec des profils, fixez des seuils de score individuels et fusionnez les couvertures répétées par profil.
-- **🧩 Donnez à chaque lecture le bon traitement** — Personnalisez les résumés, le contexte, les solutions ou les points clés avec des prompts Markdown simples et des définitions de blocs JSON.
-- **💬 Allez au-delà du titre** — Intégrez le contexte des briefings passés (`history_search`), le contexte Web et les discussions communautaires lorsqu'ils apportent de la clarté.
-- **⚖️ Faites de la place pour tous vos intérêts** — Plafonnez la longueur totale du digest et les quotas par catégorie ou par profil afin qu'un sujet bruyant ne prenne pas toute la place.
-- **📬 Lisez là où vous êtes déjà** — Générez des briefings Markdown multilingues, publiez-les sur GitHub Pages ou envoyez-les par e-mail, WeChat et webhooks.
+- **📡 Regroupez vos sources** — Suivez vos flux RSS, Hacker News, Reddit, Telegram, X, Bluesky, GitHub et l’actualité financière au même endroit.
+- **🎯 Choisissez les articles à retenir** — Définissez pour chaque profil une grille de notation de 0 à 10 et une note minimale. Regroupez les articles qui traitent du même sujet.
+- **🧩 Adaptez la présentation** — Définissez les rubriques en JSON et rédigez les consignes en Markdown : résumé, contexte, solutions ou points à retenir.
+- **💬 Allez au-delà du titre** — Retrouvez les articles précédents avec `history_search` et complétez-les, si nécessaire, par des recherches sur le Web et des discussions de la communauté.
+- **⚖️ Équilibrez votre sélection** — Limitez le nombre total d’articles et fixez des quotas par catégorie ou par profil pour éviter qu’un sujet ne monopolise votre revue de presse.
+- **📬 Lisez votre revue de presse où vous voulez** — Générez-la en Markdown dans plusieurs langues, publiez-la sur GitHub Pages ou envoyez-la par e-mail, sur WeChat ou via un webhook.
 
-### Un briefing, différentes façons de lire
+### Une revue de presse, plusieurs façons de lire
 
-Un profil est un ensemble réutilisable de règles éditoriales : **ce qui appartient à la catégorie, ce qui mérite d'être conservé et ce qui doit être écrit.**
+Un profil regroupe des règles éditoriales réutilisables : **quels sujets couvrir, quels articles retenir et comment les présenter.**
 
 | Ce que vous suivez | Profil intégré | Ce que vous obtenez |
 |---|---|---|
-| Actualités technologiques | `tech-news` | Événements concrets et contexte, avec historique, impact et discussion communautaire quand utile |
-| Analyses techniques | `tech-blog` | Contexte du problème, solution et points clés transférables |
-| Actualités financières | `finance-news` | Résumé du marché/entreprise et contexte, avec impact direct quand utile |
-| Contenu créateur IA | `ai-creator` | Résumé, avec accroches temporelles et angles de contenu quand utile |
-| Simulation de vol | `flightsim-news` | Sorties et contexte, avec la signification pour les passionnés et discussion communautaire |
+| Actualité technologique | `tech-news` | Faits et contexte, avec un rappel des épisodes précédents, les conséquences et les réactions de la communauté si nécessaire |
+| Analyses techniques | `tech-blog` | Problème de départ, solution et enseignements applicables à d’autres projets |
+| Actualité financière | `finance-news` | Synthèse de l’actualité des marchés ou d’une entreprise, contexte et conséquences directes éventuelles |
+| Création de contenu sur l’IA | `ai-creator` | Résumé, idées d’accroches liées à l’actualité et angles à explorer |
+| Simulation de vol | `flightsim-news` | Nouveautés, contexte, changements pour les passionnés et réactions de la communauté |
 
-Épinglez un profil à une source, passez une liste de candidats ou laissez l'IA choisir automatiquement. Vous voulez vos propres critères ? Copiez un dossier de profil et modifiez le Markdown—aucun changement Python requis. [Personnaliser un profil →](../profiles.md)
+Associez un profil à une source ou laissez l’IA choisir parmi tous les profils ou une liste restreinte. Pour définir vos propres critères, copiez le dossier d’un profil et modifiez ses fichiers Markdown, sans toucher au code Python. [Personnaliser un profil →](../profiles.md)
 
 ## Comment ça marche
 
-![Architecture d'Horizon : dix sources alimentent un pipeline piloté par profil avec des outils d'historique et de recherche Web, livrant vers Markdown, Pages, email, WeChat et des webhooks.](../assets/architecture.svg)
+![Architecture d’Horizon : de la collecte des sources à la diffusion, en passant par la sélection par profil et la recherche dans les archives et sur le Web.](../assets/architecture.svg)
 
-**Les profils définissent le traitement éditorial ; `config.json` contient vos préférences personnelles.** Chaque élément collecté est acheminé vers un profil, passe par une notation, un filtrage par seuil, une déduplication de sujet et un équilibrage de quota, puis est enrichi en blocs localisés regroupés par profil. Exécutez le pipeline complet via la CLI, ou invoquez des étapes individuelles depuis un assistant IA via [MCP](../../src/mcp/README.md) ([configuration client](../../src/mcp/integration.md)).
+**Les profils définissent les règles éditoriales ; `config.json` contient vos préférences.** Horizon attribue un profil à chaque article, le note et applique le seuil de sélection. Il regroupe ensuite les articles sur un même sujet et applique les quotas. Enfin, il enrichit les articles retenus dans les langues choisies et les classe par profil.
+
+Lancez le traitement complet en ligne de commande ou exécutez chaque étape séparément depuis un assistant IA via [MCP](../../src/mcp/README.md) ([configuration du client](../../src/mcp/integration.md)).
 
 ### Sources prises en charge
 
-| Source | Ce qu'elle récupère | Commentaires |
+| Source | Contenu récupéré | Commentaires |
 |--------|----------------|----------|
-| **Hacker News** | Articles populaires par score | Oui (N meilleurs commentaires) |
-| **RSS / Atom** | N'importe quel flux RSS ou Atom (avec extraction plein texte optionnelle) | — |
-| **Reddit** | Subreddits + publications d'utilisateurs | Oui (N meilleurs commentaires) |
-| **Telegram** | Messages de chaînes publiques | — |
-| **Twitter / X** | Fils d'utilisateurs + recherches par mots-clés (Apify) | Oui (N meilleures réponses) |
-| **GitHub** | Événements d'utilisateurs et sorties de dépôts | — |
-| **OpenBB** | Actualités financières par liste de surveillance/fournisseur | — |
+| **Hacker News** | Articles les mieux notés | Les N meilleurs commentaires |
+| **RSS / Atom** | Tout flux RSS ou Atom, avec extraction facultative du texte intégral | — |
+| **Reddit** | Publications de subreddits ou de comptes individuels | Les N meilleurs commentaires |
+| **Telegram** | Messages de canaux publics | — |
+| **Twitter / X** | Publications de comptes (Apify ou [Playwright](../twitter-cookies.md)) et recherche par mots-clés (Apify uniquement) | Les N meilleures réponses (Apify uniquement) |
+| **Bluesky** | Publications de comptes publics et recherche par mots-clés, sans connexion | — |
+| **GitHub** | Activité des utilisateurs, nouvelles versions des projets et dépôts populaires sur GitHub Trending | — |
+| **OpenBB** | Actualité des entreprises par liste de suivi et par fournisseur, avec publications réglementaires en option | — |
 | **GDELT** | Actualités correspondant à une requête de recherche | — |
 | **Google News** | Recherche d'actualités via RSS | — |
 
-### Canaux de livraison
+### Canaux de diffusion
 
 | Canal | Ce qu'il fait |
 |---------|--------------|
-| **Archive Markdown** | Écrit les briefings quotidiens localisés dans `data/summaries/` |
-| **Site GitHub Pages Daily** | Copie le Markdown généré dans `docs/` pour que GitHub Pages publie un site de briefing mis à jour quotidiennement |
-| **Abonnement par e-mail** | Envoie les briefings aux abonnés et gère l'inscription/désinscription par SMTP/IMAP |
-| **Notification par Webhook** | Envoie des cartes de succès ou d'échec vers Feishu/Lark, DingTalk, Slack, Discord ou des endpoints personnalisés |
-| **Notification WeChat** | Délivre les briefings via le bot iLink après connexion par QR code et un premier message de votre part (limites de réponse WeChat applicables) |
+| **Archives Markdown** | Enregistre chaque édition dans `data/summaries/`, dans les langues choisies |
+| **GitHub Pages** | Copie les fichiers Markdown dans `docs/` pour publier la revue de presse sur un site mis à jour quotidiennement |
+| **E-mail** | Envoie la revue de presse aux abonnés et gère les demandes d’abonnement et de désabonnement via SMTP et IMAP |
+| **Webhook** | Signale la réussite ou l’échec de l’exécution sur Feishu/Lark, DingTalk, Slack, Discord ou à une URL personnalisée |
+| **WeChat** | Envoie la revue de presse via le bot iLink une fois que vous avez scanné le code QR et envoyé un premier message au bot. Les limites de réponse de WeChat s’appliquent. |
 
 ## Démarrage rapide
 
-### Option A : Configuration avec un assistant IA (Agent Skill)
+### Option A : avec un assistant IA (Agent Skill)
 
-Avec Node.js 22.20+, installez la skill Horizon pour Claude Code, Codex, OpenCode ou OpenClaw :
+Avec Node.js 22.20 ou une version ultérieure, installez le module Horizon pour Claude Code, Codex, OpenCode ou OpenClaw :
 
 ```bash
 npx skills add Thysrael/Horizon --skill horizon -g
 ```
 
-[Configuration et utilisation](../agent-skill.md) · [Télécharger le ZIP de la skill](https://thysrael.github.io/Horizon/downloads/horizon-skill.zip)
+[Configuration et utilisation](../agent-skill.md) · [Télécharger le module au format ZIP](https://thysrael.github.io/Horizon/downloads/horizon-skill.zip)
 
 Demandez ensuite à votre assistant d'installer Horizon, de configurer vos sources ou de rédiger un profil personnalisé.
 
-### Option B : CLI en 3 étapes
+### Option B : en ligne de commande, en trois étapes
 
 **1. Installation** (Python 3.11.5+, [`uv`](https://github.com/astral-sh/uv) recommandé)
 
@@ -170,7 +173,7 @@ uv sync
 uv run horizon-wizard
 ```
 
-L'assistant interactif vous interroge sur vos intérêts (ex : `"LLM inference"`, `"嵌入式"`, `"web security"`) et génère `data/config.json`. Les abonnés ChatGPT éligibles peuvent choisir `openai-chatgpt` via [Connexion avec ChatGPT](../chatgpt.md) sans clé API OpenAI. Voir [Assistant interactif](../configuration.md#interactive-wizard) pour les options.
+Indiquez vos centres d’intérêt à l’[assistant de configuration](../configuration.md#interactive-wizard), par exemple « inférence des LLM », « systèmes embarqués » ou « sécurité Web ». Il génère le fichier `data/config.json`. Si votre abonnement ChatGPT le permet, sélectionnez `openai-chatgpt` et [connectez-vous avec ChatGPT](../chatgpt.md), sans clé API OpenAI.
 
 **3. Exécution**
 
@@ -180,15 +183,15 @@ uv run horizon [OPTIONS]
 
 | Option | Par défaut | Description |
 |--------|---------|-------------|
-| `--hours N` | `24` | Récupérer des N dernières heures |
-| `-d`, `--data-dir PATH` | `data` | Répertoire d'état (briefings, abonnés et `<data-dir>/config.json` par défaut) |
-| `-c`, `--config PATH` | `<data-dir>/config.json` | Chemin du fichier de configuration (sans changer le répertoire d'état) |
+| `--hours N` | `24` | Récupérer les publications des N dernières heures |
+| `-d`, `--data-dir PATH` | `data` | Répertoire des données (archives, liste des abonnés et, par défaut, fichier `config.json`) |
+| `-c`, `--config PATH` | `<data-dir>/config.json` | Chemin du fichier de configuration, sans changer le répertoire des données |
 | `-l`, `--log-level LEVEL` | `WARNING` | Niveau de journalisation (`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`) |
 
-Les briefings générés sont enregistrés dans `data/summaries/` (ou `<data-dir>/summaries/`). Voir [Chemins de configuration](../configuration.md#configuration-paths) pour des configurations de chemins personnalisés. Pour planifier des exécutions automatiques avec GitHub Actions, configurez et renommez [`.github/workflows/daily-summary.yml.disabled`](../../.github/workflows/daily-summary.yml.disabled) en `daily-summary.yml`.
+Vous trouverez les éditions générées dans `data/summaries/` (ou `<data-dir>/summaries/` si vous avez [personnalisé les chemins](../configuration.md#configuration-paths)). Pour automatiser la publication avec GitHub Actions, adaptez le fichier [`.github/workflows/daily-summary.yml.disabled`](../../.github/workflows/daily-summary.yml.disabled), puis renommez-le en `daily-summary.yml`.
 
 <details>
-<summary><strong>Docker et extras optionnels (OpenBB, pip, Dev)</strong></summary>
+<summary><strong>Docker, dépendances facultatives et installation avec pip</strong></summary>
 
 **Docker**
 
@@ -196,27 +199,27 @@ Les briefings générés sont enregistrés dans `data/summaries/` (ou `<data-dir
 git clone https://github.com/Thysrael/Horizon.git
 cd Horizon
 
-# Optionnel : builder avec des extras séparés par des virgules avant la première exécution
+# Facultatif : avant la première exécution, construisez l’image avec les options souhaitées, séparées par des virgules
 docker compose build --build-arg EXTRAS=openbb horizon
 
 # Exécution
 docker compose run --rm horizon [OPTIONS]
 ```
 
-Le conteneur s'exécute avec l'utilisateur et le groupe 1000, afin d'utiliser votre dossier `data/` et `.env`. Si `id -u` ou `id -g` affiche un autre nombre, définissez d'abord `HORIZON_UID` et `HORIZON_GID` dans `.env`.
+Le conteneur s’exécute avec l’utilisateur et le groupe 1000, afin d’utiliser votre dossier `data/` et `.env`. Si `id -u` ou `id -g` affiche un autre nombre, définissez d’abord `HORIZON_UID` et `HORIZON_GID` dans `.env`.
 
-L'extraction plein texte avec `trafilatura` est incluse dans l'installation de base. L'extra `twitter` nécessite un navigateur Playwright et des packages système non installés dans le `Dockerfile` par défaut.
+L’installation de base inclut `trafilatura` pour extraire le texte intégral des articles. L’option `twitter` nécessite un navigateur Playwright et des paquets système absents de l’image Docker par défaut.
 
-**Extras Python optionnels & `pip`**
+**Dépendances Python facultatives et installation avec `pip`**
 
 ```bash
 # Source d'actualités financières OpenBB
 uv sync --extra openbb
 
-# Si openbb télécharge des packages sans wheels pré-construits sur votre machine :
+# Pour limiter l’installation aux paquets binaires disponibles pour votre plateforme :
 uv pip install --only-binary=:all: openbb openbb-benzinga
 
-# Dépendances de test & développement (pytest)
+# Dépendances de développement et de test (pytest)
 uv sync --extra dev
 
 # Installation éditable avec pip
@@ -226,21 +229,22 @@ pip install -e .
 </details>
 
 <details>
-<summary><strong>Configuration manuelle & Exemple de digest équilibré</strong></summary>
+<summary><strong>Configuration manuelle et exemple de répartition par catégorie</strong></summary>
 
 ```bash
 cp .env.example .env                          # Ajoutez vos clés API
 cp data/config.example.json data/config.json  # Personnalisez vos sources
 ```
 
-`data/config.json` minimal :
+Exemple minimal de `data/config.json` pour une revue de presse en français :
 
 ```jsonc
 {
   "ai": {
     "provider": "openai",
     "model": "gpt-5.6-sol",
-    "api_key_env": "OPENAI_API_KEY"
+    "api_key_env": "OPENAI_API_KEY",
+    "languages": ["fr"]
   },
   "sources": {
     "rss": [
@@ -264,11 +268,12 @@ cp data/config.example.json data/config.json  # Personnalisez vos sources
 }
 ```
 
-- `api_key_env` est le **nom** d'une variable d'environnement, pas le secret lui-même. Mettez la vraie clé dans `.env` (ex : `OPENAI_API_KEY=sk-your-key`). Pour Gemini, définissez `"provider": "gemini"`, `"model": "gemini-2.0-flash"` et `"api_key_env": "GOOGLE_API_KEY"`.
-- N'importe quelle chaîne dans `data/config.json` peut référencer des variables d'environnement via `${VAR_NAME}` (utile pour `ai.base_url`, les URLs RSS privées, les endpoints de webhook ou les en-têtes personnalisés).
-- Définissez `"profile"` sur une source pour l'utiliser directement, omettez-le (ou réglez sur `"auto"`) pour faire correspondre avec tous les profils, ou passez un tableau comme `["tech-news", "finance-news"]` pour faire correspondre parmi les candidats sélectionnés.
+- `api_key_env` indique le **nom** de la variable d’environnement, pas la clé elle-même. Enregistrez la clé dans `.env` (par exemple `OPENAI_API_KEY=sk-your-key`). Pour Gemini, utilisez `"provider": "gemini"` et `"api_key_env": "GOOGLE_API_KEY"`, puis indiquez le nom du modèle Gemini dans `model`.
+- `ai.languages` détermine les langues de sortie. Utilisez `["fr", "en"]` pour obtenir une édition française et une édition anglaise.
+- Dans `data/config.json`, toute chaîne de caractères peut contenir une référence de la forme `${VAR_NAME}`. C’est utile pour `ai.base_url`, les URL de flux RSS privés, les webhooks et les en-têtes personnalisés.
+- Pour imposer un profil à une source, indiquez son nom dans `profile`. Si vous omettez ce champ ou choisissez `"auto"`, l’IA sélectionne le profil le plus adapté. Pour restreindre son choix, fournissez une liste comme `["tech-news", "finance-news"]`.
 
-**Quotas de digest équilibrés (optionnel) :** plafonnez le nombre total d'éléments et empêchez une seule catégorie ou un seul profil à haut volume de dominer le briefing (appliqué après le filtrage par profil et avant l'enrichissement) :
+**Quotas facultatifs :** pour équilibrer votre revue de presse, limitez le nombre total d’articles et fixez des plafonds par catégorie ou par profil. Horizon applique ces limites après le filtrage par profil et avant l’enrichissement. L’exemple suivant limite la sélection à 20 articles, dont 5 au maximum pour l’IA et 5 pour la finance :
 
 ```jsonc
 {
@@ -298,18 +303,18 @@ Pour la référence complète, voir le [Guide de configuration](../configuration
 
 | Guide | Description |
 |-------|-------------|
-| [Configuration](../configuration.md) | Fournisseurs IA, modèle de secours, sources, profils, quotas, e-mail, webhook, WeChat, Pages et configuration MCP |
-| [Profils de traitement](../profiles.md) | Profils intégrés, prompts personnalisés, règles d'acheminement, préférences d'exécution, blocs et outils |
-| [Mise à jour vers la 2.0](../upgrading.md) | Guide de migration étape par étape depuis les configurations pré-profil (`1.x`) |
-| [Notation](../scoring.md) | Comment Horizon évalue et classe les éléments sur une échelle de 0 à 10 |
-| [Scrapers](../scrapers.md) | Détails des scrapers de sources et notes d'extension |
-| [Extracteurs](../extractors.md) | Extraction d'articles plein texte (`trafilatura`, Firecrawl, Outcrawl, SpecStream) |
+| [Configuration](../configuration.md) | Fournisseurs de modèles d’IA, modèles de secours, sources, profils, quotas, canaux de diffusion et configuration de MCP |
+| [Profils de traitement](../profiles.md) | Profils intégrés, consignes personnalisées, règles d’attribution, paramètres d’exécution, rubriques et outils |
+| [Passage à la version 2.0](../upgrading.md) | Migration pas à pas depuis les versions `1.x`, antérieures aux profils |
+| [Notation](../scoring.md) | Comment Horizon note les articles de 0 à 10 et les classe |
+| [Collecteurs](../scrapers.md) | Fonctionnement des collecteurs et ajout de nouvelles sources |
+| [Extracteurs](../extractors.md) | Extraction du texte intégral des articles (`trafilatura`, Firecrawl, Outcrawl, SpecStream) |
 | [Outils MCP](../../src/mcp/README.md) | Référence des outils pour les clients compatibles MCP |
 | [Agent Skill](../agent-skill.md) | Utilisez un assistant IA pour configurer, exécuter, personnaliser, planifier et étendre Horizon |
 
 ## Soutiens
 
-Horizon est un projet open-source maintenu sur mon temps libre. Si vous souhaitez soutenir le projet ou y être listé, n'hésitez pas à [ouvrir une issue](https://github.com/Thysrael/Horizon/issues/new) ou à [m'envoyer un e-mail](mailto:thysrael@163.com).
+Je maintiens Horizon, un projet open source, sur mon temps libre. Pour soutenir le projet ou figurer dans cette liste, vous pouvez [ouvrir une issue](https://github.com/Thysrael/Horizon/issues/new) ou [m’envoyer un e-mail](mailto:thysrael@163.com).
 
 | Soutien | Détails |
 |-----------|---------|
@@ -328,29 +333,29 @@ Rejoignez le groupe QQ des utilisateurs et développeurs d'Horizon pour partager
   <img src="../assets/qq-group.png" alt="QR code pour le groupe QQ Horizon 1106121909" width="240" height="240" />
   <br />
   <strong>Groupe QQ : 1106121909</strong><br />
-  Scannez avec QQ ou recherchez le numéro de groupe pour rejoindre.
+  Scannez le code QR dans QQ ou recherchez le numéro du groupe pour le rejoindre.
 </p>
 
 ### Projets communautaires
 
 Projets construits autour d'Horizon par ses utilisateurs, maintenus par leurs auteurs respectifs :
 
-- [MastHead](https://github.com/ianewsfr-a11y/masthead) : une console Web locale pour Horizon. Créez et modifiez des domaines, exécutez le pipeline étape par étape et voyez pourquoi chaque histoire a été conservée, fusionnée ou abandonnée.
-- [Hovq](https://github.com/DEGSOL/HorizonManager) : un compagnon Android pour Horizon auto-hébergé. Se connecte à votre VPS via SSH, installe Horizon sur Ubuntu Server 24.04 LTS ou Debian 12, gère les sources et les planifications, et vous avertit lorsqu'un nouveau digest est prêt.
+- [MastHead](https://github.com/ianewsfr-a11y/masthead) : une console Web locale pour Horizon. Créez et modifiez vos domaines, lancez chaque étape du traitement et découvrez pourquoi un article a été retenu, fusionné avec un autre ou écarté.
+- [Hovq](https://github.com/DEGSOL/HorizonManager) : une application Android pour gérer votre propre instance d’Horizon. Elle se connecte à votre VPS via SSH, installe Horizon sur Ubuntu Server 24.04 LTS ou Debian 12, gère vos sources et vos tâches planifiées et vous avertit dès qu’une nouvelle édition est prête.
 
 ### Partager des sources
 
-Vous avez trouvé un flux RSS, un subreddit, un dépôt GitHub ou une chaîne Telegram à fort signal qui vaut la peine d'être suivi ? Partagez-le avec la communauté sur **[horizon1123.top](https://horizon1123.top)**.
+Vous connaissez un flux RSS, un subreddit, un dépôt GitHub ou un canal Telegram de qualité ? Recommandez-le à la communauté sur **[horizon1123.top](https://horizon1123.top)**.
 
 ## Contribution
 
-Les contributions—incluant les profils personnalisés, scrapers, extracteurs et correctifs de bugs—sont les bienvenues. Voir [CONTRIBUTING.md](../../CONTRIBUTING.md) pour les directives.
+Les contributions sont les bienvenues : profils personnalisés, collecteurs, extracteurs ou corrections de bugs. Consultez le [guide de contribution](../../CONTRIBUTING.md) pour commencer.
 
 ## Remerciements
 
-- Remerciements particuliers à [LINUX.DO](https://linux.do/) pour avoir fourni une plateforme de promotion.
-- Remerciements particuliers à [HelloGitHub](https://hellogithub.com/) pour ses conseils et suggestions précieux.
-- Remerciements particuliers à [AIGC Link](https://xhslink.com/m/80ngts127cA) pour les promotions sur XiaoHongShu.
+- Merci à [LINUX.DO](https://linux.do/) d’avoir permis de présenter Horizon à sa communauté.
+- Merci à [HelloGitHub](https://hellogithub.com/) pour ses précieux conseils et suggestions.
+- Merci à [AIGC Link](https://xhslink.com/m/80ngts127cA) d’avoir fait connaître Horizon sur Xiaohongshu.
 
 ## Licence
 

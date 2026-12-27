@@ -34,7 +34,7 @@ import httpx
 from pydantic import ValidationError
 
 from .base import BaseScraper, FetchResult
-from ..models import ContentItem, OpenBBConfig, OpenBBWatchlist, SourceType
+from ..models import ContentItem, OpenBBConfig, OpenBBWatchlist, SourceType, profile_route_key
 
 logger = logging.getLogger(__name__)
 
@@ -108,12 +108,7 @@ class OpenBBScraper(BaseScraper):
                     )
         unique = []
         for item in result.items:
-            # Match cross-source deduplication: distinct editorial routes must survive.
-            if isinstance(item.profile, list):
-                route: object = tuple(profile.strip() for profile in item.profile)
-            else:
-                route = (item.profile or "auto").strip() or "auto"
-            url_key = (str(item.url), route)
+            url_key = (str(item.url), profile_route_key(item.profile))
             if url_key not in seen_urls:
                 seen_urls.add(url_key)
                 unique.append(item)

@@ -335,7 +335,7 @@ Tool arguments:
   It returns at most three candidates, each with a dated title, original URL,
   archive filename, and up to 500 characters of the main summary.
 - Results exclude the current URL and collapse repeated links, including
-  translations and fragment/trailing-slash variants. Earlier background,
+  translations and fragment, trailing-slash, and tracking-parameter variants. Earlier background,
   historical callbacks, comments, and reference lists are not indexed as evidence.
 - Tokenization uses whole words, and overlapping two-character tokens for Chinese,
   Japanese, and Korean. It can match phrases in these languages without an extra
