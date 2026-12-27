@@ -113,27 +113,14 @@ def test_legacy_headings_and_chinese_search(tmp_path, level):
         ("米アップルが新工場を建設", "投資額は50億ドル。", "米", "株"),
         ("삼성전자가 새 메모리를 공개", "전력 소모를 줄였다.", "삼성전자 메모리", "네이버"),
         ("Universität Würzburg testet Roboter", "Der Versuch läuft bis Mai.", "Würzburg", "Tübingen"),
+        ("Cafe\u0301", "News", "Café", "Cafe"),
+        ("München", "News", "Mu\u0308nchen", "Munchen"),
+        ("한글", "News", "\u1112\u1161\u11ab\u1100\u1173\u11af", "한국"),
     ],
-    ids=["ru", "ar", "ar-latin-name", "ja", "ja-one-kanji", "ko", "de"],
+    ids=["ru", "ar", "ar-latin-name", "ja", "ja-one-kanji", "ko", "de", "fr-nfd", "de-nfd", "ko-nfd"],
 )
 def test_search_in_other_languages(tmp_path, title, summary, query, unrelated):
     (tmp_path / "horizon-2026-04-01.md").write_text(story(title, summary), encoding="utf-8")
-    tool = HistorySearchTool(tmp_path)
-
-    assert len(search(tool, query)) == 1
-    assert search(tool, unrelated) == []
-
-
-@pytest.mark.parametrize(
-    ("title", "query", "unrelated"),
-    [
-        ("Cafe\u0301", "Café", "Cafe"),
-        ("München", "Mu\u0308nchen", "Munchen"),
-        ("한글", "\u1112\u1161\u11ab\u1100\u1173\u11af", "한국"),
-    ],
-)
-def test_search_matches_canonically_equivalent_text(tmp_path, title, query, unrelated):
-    (tmp_path / "horizon-2026-04-01.md").write_text(story(title, "News"), encoding="utf-8")
     tool = HistorySearchTool(tmp_path)
 
     [result] = search(tool, query)
