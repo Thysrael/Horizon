@@ -136,10 +136,20 @@ def _chat_extra_body(extra_body: dict, include_temperature: bool, use_max_comple
     return body
 
 
-def _chat_response_text(response: Any) -> str:
+def _warn_if_cut_off(stop_reason: Any, model: str, max_tokens: int) -> None:
+    if stop_reason in ("length", "max_tokens", types.FinishReason.MAX_TOKENS):
+        logger.warning(
+            "The answer of %s was cut off by the token limit. Raise ai.max_tokens (now %d) in data/config.json.",
+            model, max_tokens,
+        )
+
+
+def _chat_response_text(response: Any, model: str, max_tokens: int) -> str:
     if not response.choices:
         return ""
-    return response.choices[0].message.content or ""
+    choice = response.choices[0]
+    _warn_if_cut_off(getattr(choice, "finish_reason", None), model, max_tokens)
+    return choice.message.content or ""
 
 
 class AIClient(ABC):
@@ -231,6 +241,7 @@ class AnthropicClient(AIClient):
             self._supports_temperature = False
             extra_body.pop("temperature")
             message = await self.client.messages.create(**request_kwargs)
+        _warn_if_cut_off(getattr(message, "stop_reason", None), self.model, max_tokens)
         usage = getattr(message, "usage", None)
         if usage is not None:
             record_usage(
@@ -326,7 +337,7 @@ class _OpenAIChatClient(AIClient):
                 input_tokens=getattr(usage, "prompt_tokens", 0),
                 output_tokens=getattr(usage, "completion_tokens", 0),
             )
-        return _chat_response_text(response)
+        return _chat_response_text(response, self.model, max_tokens)
 
     async def _do_request(
         self,
@@ -471,6 +482,9 @@ class GeminiClient(AIClient):
             )
         )
         usage = getattr(response, "usage_metadata", None)
+        candidates = getattr(response, "candidates", None)
+        if candidates:
+            _warn_if_cut_off(candidates[0].finish_reason, self.model, max_tokens)
         if usage is not None:
             total = getattr(usage, "total_token_count", 0) or 0
             prompt = getattr(usage, "prompt_token_count", 0) or 0
@@ -560,7 +574,7 @@ class LiteLLMClient(AIClient):
                 input_tokens=getattr(usage, "prompt_tokens", 0) or 0,
                 output_tokens=getattr(usage, "completion_tokens", 0) or 0,
             )
-        return _chat_response_text(response)
+        return _chat_response_text(response, self.model, max_tokens)
 
     async def _do_request(self, system: str, user: str, temperature: float, max_tokens: int):
         request_kwargs: Dict[str, Any] = {
