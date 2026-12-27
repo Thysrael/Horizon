@@ -1,8 +1,10 @@
 import asyncio
 from datetime import datetime, timezone
+from pathlib import Path
 
 import httpx
 import pytest
+from dotenv import dotenv_values
 
 from src.models import GitHubSourceConfig
 from src.scrapers.github import GitHubScraper
@@ -30,6 +32,17 @@ def _push_event(payload):
         "repo": {"name": "torvalds/linux"},
         "payload": payload,
     }
+
+
+def test_env_example_does_not_send_a_placeholder_token(monkeypatch):
+    example = dotenv_values(Path(__file__).resolve().parents[1] / ".env.example")
+    monkeypatch.setenv("GITHUB_TOKEN", example.get("GITHUB_TOKEN", ""))
+
+    result = _fetch_pages(
+        lambda request: httpx.Response(401 if "Authorization" in request.headers else 200, json=[])
+    )
+
+    assert result.status == "empty"
 
 
 def test_push_event_without_commits_does_not_claim_zero_commits():
