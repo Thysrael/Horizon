@@ -1,4 +1,4 @@
-"""Shared failure behavior of the three HTTP content extractors."""
+"""Shared failure behavior of the HTTP content extractors."""
 
 import asyncio
 from unittest.mock import AsyncMock
@@ -6,8 +6,9 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from src.extractors import FirecrawlExtractor, OutcrawlExtractor, SpecStreamExtractor
+from src.extractors import ContextDevExtractor, FirecrawlExtractor, OutcrawlExtractor, SpecStreamExtractor
 from src.models import (
+    ContextDevExtractorConfig,
     FirecrawlExtractorConfig,
     OutcrawlExtractorConfig,
     SpecStreamExtractorConfig,
@@ -21,8 +22,9 @@ URL = "https://example.com/article"
         (FirecrawlExtractor, FirecrawlExtractorConfig, "FIRECRAWL_API_KEY", 401),
         (OutcrawlExtractor, OutcrawlExtractorConfig, "OUTCRAWL_API_KEY", 402),
         (SpecStreamExtractor, SpecStreamExtractorConfig, "SPECSTREAM_API_KEY", 402),
+        (ContextDevExtractor, ContextDevExtractorConfig, "CONTEXT_DEV_API_KEY", 429),
     ],
-    ids=["firecrawl", "outcrawl", "specstream"],
+    ids=["firecrawl", "outcrawl", "specstream", "contextdev"],
 )
 def provider(request):
     extractor, config, key, status = request.param

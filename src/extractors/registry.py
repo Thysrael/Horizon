@@ -3,11 +3,13 @@
 from typing import Dict, Optional
 
 from .base import BaseExtractor
+from .contextdev import ContextDevExtractor
 from .firecrawl import FirecrawlExtractor
 from .outcrawl import OutcrawlExtractor
 from .specstream import SpecStreamExtractor
 from .trafilatura import TrafilaturaExtractor
 from ..models import (
+    ContextDevExtractorConfig,
     ExtractorConfig,
     ExtractorType,
     FirecrawlExtractorConfig,
@@ -21,6 +23,7 @@ _DEFAULTS: Dict[str, ExtractorConfig] = {
     ExtractorType.FIRECRAWL: FirecrawlExtractorConfig(),
     ExtractorType.OUTCRAWL: OutcrawlExtractorConfig(),
     ExtractorType.SPECSTREAM: SpecStreamExtractorConfig(),
+    ExtractorType.CONTEXTDEV: ContextDevExtractorConfig(),
 }
 
 
@@ -34,6 +37,8 @@ def _build(cfg: ExtractorConfig) -> BaseExtractor:
             return OutcrawlExtractor(cfg)
         case SpecStreamExtractorConfig():
             return SpecStreamExtractor(cfg)
+        case ContextDevExtractorConfig():
+            return ContextDevExtractor(cfg)
         case _:
             raise NotImplementedError(f"Extractor type '{cfg.type}' is not yet implemented")
 

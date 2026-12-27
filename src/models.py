@@ -366,6 +366,7 @@ class ExtractorType(str, Enum):
     FIRECRAWL = "firecrawl"
     OUTCRAWL = "outcrawl"
     SPECSTREAM = "specstream"
+    CONTEXTDEV = "contextdev"
 
 
 class TrafilaturaExtractorConfig(BaseModel):
@@ -391,12 +392,18 @@ class SpecStreamExtractorConfig(BaseModel):
     api_key_env: str = "SPECSTREAM_API_KEY"
 
 
+class ContextDevExtractorConfig(BaseModel):
+    type: Literal[ExtractorType.CONTEXTDEV] = ExtractorType.CONTEXTDEV
+    api_key_env: str = "CONTEXT_DEV_API_KEY"
+
+
 ExtractorConfig = Annotated[
     Union[
         TrafilaturaExtractorConfig,
         FirecrawlExtractorConfig,
         OutcrawlExtractorConfig,
         SpecStreamExtractorConfig,
+        ContextDevExtractorConfig,
     ],
     Field(discriminator="type"),
 ]

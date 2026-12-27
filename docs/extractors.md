@@ -147,6 +147,33 @@ Each extracted entry is one Extract API page read. A page that gives no text is 
 
 **Timeout and retry**: the extractor reuses the shared `httpx.AsyncClient` and sets a 35-second HTTP timeout for the extract request, since the Extract API gives each URL up to 30 seconds. Other requests keep the shared client's timeout settings. No automatic retries are added. Any HTTP error, timeout, page status other than `ok`, unexpected response, or missing, non-string, or blank text falls back to the feed content.
 
+### `contextdev`
+
+**File**: `src/extractors/contextdev.py`
+
+Set `CONTEXT_DEV_API_KEY` and add `"content_extractor": "contextdev"` to an RSS source to request fresh main-content Markdown through [Context.dev Scrape](https://docs.context.dev/scrape/overview) (`POST https://api.context.dev/v1/web/scrape`). Setting the key alone does not enable extraction. Use only public feeds: the extractor rejects embedded usernames and passwords but sends the article URL including query parameters to Context.dev.
+
+To use a separate key for a feed, reference `news` instead and configure:
+
+```json
+{
+  "extractors": {
+    "news": { "type": "contextdev", "api_key_env": "NEWS_CONTEXT_KEY" }
+  }
+}
+```
+
+**Config fields**:
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `type` | string | `"contextdev"` | Extractor type identifier |
+| `api_key_env` | string | `"CONTEXT_DEV_API_KEY"` | Environment variable holding the Context.dev API key |
+
+Each extraction makes one request with `maxAgeMs: 0` (no cached copy). [Standard scrapes cost 1 credit](https://docs.context.dev/account/credits); PDF OCR adds 1 per recovered page if enabled (off by default here).
+
+**Timeout and retry**: a 30-second API deadline and a 35-second HTTP timeout, with no retries or API redirects. Missing keys, HTTP errors, partial responses, failed Markdown (including reported access walls) and empty text keep the feed excerpt. A login page returned as successful Markdown cannot reliably be distinguished from an article.
+
 ## Adding a new extractor type
 
 1. Add an entry to `ExtractorType` in `src/models.py`.

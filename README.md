@@ -303,7 +303,7 @@ For the full reference, see the [Configuration Guide](docs/configuration.md).
 | [Scoring](docs/scoring.md) | How Horizon evaluates and ranks items on a 0–10 scale |
 | [Scrapers](docs/scrapers.md) | Source scraper details and extension notes |
 | [Twitter / X Cookie Guide](docs/twitter-cookies.md) | Fetch user timelines with Playwright and a logged-in X account, without Apify fees |
-| [Extractors](docs/extractors.md) | Full-text article extraction (`trafilatura`, Firecrawl, Outcrawl, SpecStream) |
+| [Extractors](docs/extractors.md) | Full-text article extraction (`trafilatura`, Firecrawl, Outcrawl, SpecStream, Context.dev) |
 | [MCP Tools](src/mcp/README.md) | Tool reference for MCP-compatible clients |
 | [Agent Skill](docs/agent-skill.md) | Use an AI assistant to configure, run, customize, schedule, and extend Horizon |
 

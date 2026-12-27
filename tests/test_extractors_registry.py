@@ -4,6 +4,7 @@ import pytest
 from pydantic import TypeAdapter
 
 from src.extractors import (
+    ContextDevExtractor,
     ExtractorRegistry,
     FirecrawlExtractor,
     OutcrawlExtractor,
@@ -11,6 +12,7 @@ from src.extractors import (
     TrafilaturaExtractor,
 )
 from src.models import (
+    ContextDevExtractorConfig,
     ExtractorConfig,
     FirecrawlExtractorConfig,
     OutcrawlExtractorConfig,
@@ -24,6 +26,7 @@ from src.models import (
     ("firecrawl", FirecrawlExtractor, FirecrawlExtractorConfig),
     ("outcrawl", OutcrawlExtractor, OutcrawlExtractorConfig),
     ("specstream", SpecStreamExtractor, SpecStreamExtractorConfig),
+    ("contextdev", ContextDevExtractor, ContextDevExtractorConfig),
 ])
 def test_default_registration(name, extractor_type, config_type):
     extractor = ExtractorRegistry({}).get(name)
@@ -35,6 +38,7 @@ def test_default_registration(name, extractor_type, config_type):
     ("firecrawl", FirecrawlExtractor, {}, True),
     ("outcrawl", OutcrawlExtractor, {"only_main_content": False}, False),
     ("specstream", SpecStreamExtractor, {}, None),
+    ("contextdev", ContextDevExtractor, {}, None),
 ])
 def test_named_extractor_from_config(kind, extractor_type, options, main_only):
     extractors = TypeAdapter(dict[str, ExtractorConfig]).validate_python(
