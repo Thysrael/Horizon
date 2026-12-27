@@ -97,7 +97,7 @@ class RedditScraper(BaseScraper):
         self, cfg: RedditSubredditConfig, since: datetime
     ) -> List[ContentItem]:
         html_items = await self._fetch_subreddit_html(cfg, since)
-        if html_items:
+        if html_items is not None:
             return html_items
 
         logger.warning(
@@ -224,7 +224,12 @@ class RedditScraper(BaseScraper):
 
     async def _fetch_subreddit_html(
         self, cfg: RedditSubredditConfig, since: datetime
-    ) -> List[ContentItem]:
+    ) -> Optional[List[ContentItem]]:
+        """Return None when old Reddit gave no posts, so the caller tries JSON.
+
+        An empty list means every post was filtered out. Falling back then would
+        reach RSS, which has no scores and cannot apply min_score.
+        """
         url = f"{OLD_REDDIT_BASE}/r/{cfg.subreddit}/{cfg.sort}/"
         params: dict[str, Any] = {"limit": min(cfg.fetch_limit, 100)}
         if cfg.sort in ("top", "controversial"):
@@ -245,11 +250,13 @@ class RedditScraper(BaseScraper):
             logger.warning(
                 "Reddit old HTML request failed for r/%s: %s", cfg.subreddit, e
             )
-            return []
+            return None
 
         posts = self._parse_old_reddit_posts(
             response.text, cfg.fetch_limit, cfg.subreddit
         )
+        if not posts:
+            return None
         return await self._process_posts(
             posts,
             since,
