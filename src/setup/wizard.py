@@ -34,7 +34,7 @@ from ..models import (
     TelegramChannelConfig,
     TelegramConfig,
 )
-from ..storage.manager import StorageManager
+from ..storage.manager import ConfigError, StorageManager
 from .presets import load_presets, match_sources
 
 
@@ -421,7 +421,20 @@ def main():
 
     print_banner()
 
+    try:
+        load_dotenv()
+    except (OSError, UnicodeError) as exc:
+        console.print(f"Cannot read .env: {exc}", style="red", markup=False)
+        sys.exit(1)
     storage = StorageManager(data_dir=args.data_dir, config_path=args.config)
+    try:
+        storage.load_config()
+    except FileNotFoundError:
+        pass
+    except (ConfigError, OSError, UnicodeError) as exc:
+        console.print(f"Cannot read the existing configuration: {exc}", style="red", markup=False)
+        console.print(f"Fix or move {storage.config_path}, then run the wizard again.", markup=False)
+        sys.exit(1)
 
     # Step 1: AI configuration
     try:
