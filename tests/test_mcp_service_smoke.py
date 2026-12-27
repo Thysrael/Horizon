@@ -697,6 +697,24 @@ def test_generate_summary_persists_informative_empty_summary(tmp_path: Path) -> 
     assert result["preview"] == expected[:1200]
 
 
+@pytest.mark.parametrize("created_at, expected", [
+    ("2026-12-01T23:30:00+00:00", "2026-12-01"),
+    (None, None),
+])
+def test_summary_is_dated_by_its_run(tmp_path, pipeline_config, created_at, expected) -> None:
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    run_id = service.run_store.create_run()
+    service.run_store.save_items(run_id, "filtered", [])
+    service.run_store.update_meta(run_id, {"created_at": created_at})
+    today = datetime.now(timezone.utc).date().isoformat()
+
+    result = asyncio.run(service.generate_summary(run_id, save_to_horizon_data=True, **pipeline_config))
+
+    date = expected or today
+    assert Path(result["published_path"]).name == f"horizon-{date}-en.md"
+    assert date in result["preview"].splitlines()[0]
+
+
 def test_generate_summary_requires_a_saved_stage(tmp_path: Path) -> None:
     service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
     run_id = service.run_store.create_run()

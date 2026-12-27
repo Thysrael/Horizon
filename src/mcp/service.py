@@ -615,7 +615,7 @@ class HorizonPipelineService:
     ) -> dict[str, Any]:
         if stage == "enriched":
             items = localized_items(items, language)
-        date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        date_str = self._run_date(run_id)
         summary = await summarizer.generate_summary(
             items,
             date_str,
@@ -774,6 +774,13 @@ class HorizonPipelineService:
             console=self.console,
             base_dir=ctx.horizon_path,
         )
+
+    def _run_date(self, run_id: str) -> str:
+        try:
+            created = datetime.fromisoformat(self.run_store.load_meta(run_id)["created_at"])
+        except (KeyError, TypeError, ValueError):
+            created = datetime.now(timezone.utc)
+        return created.date().isoformat()
 
     def _total_fetched(self, run_id: str, fallback: int) -> int:
         meta = self.run_store.load_meta(run_id)
