@@ -27,14 +27,14 @@
     paragraphs.forEach(function (p) {
       var text = p.textContent.trim();
 
-      // Tag line: starts with Tags, 标签 or الوسوم (bold prefix rendered by Markdown)
-      if (/^(Tags|标签|الوسوم)\s*:/.test(text)) {
+      // Tag line: starts with the tags label of any output language (bold prefix rendered by Markdown)
+      if (/^(Tags|标签|Теги|الوسوم|Étiquettes)\s*:/.test(text)) {
         p.classList.add('tag-line');
         return;
       }
 
       // Source line: pattern like "source · site · date"
-      if (/^(rss|reddit|github|hackernews|hn|telegram)\s*·/i.test(text)) {
+      if (/^(rss|reddit|github|hackernews|hn|telegram|twitter|openbb|ossinsight|gdelt|google_news)\s*·/i.test(text)) {
         p.classList.add('source-line');
         return;
       }
