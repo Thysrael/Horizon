@@ -95,7 +95,13 @@ class GDELTScraper(BaseScraper):
             self.BASE_URL, params=params, follow_redirects=True
         )
         response.raise_for_status()
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            # GDELT reports query mistakes as plain text with HTTP 200.
+            text = " ".join(response.text.split())
+            message = "".join(char for char in text if char.isprintable())[:200]
+            raise ValueError(f"GDELT returned no JSON: {message or 'empty response'}") from exc
         if not isinstance(payload, dict):
             raise ValueError("GDELT returned an invalid response")
         articles = payload.get("articles") or []
