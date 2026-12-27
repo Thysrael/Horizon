@@ -161,7 +161,7 @@ def test_account_filters_and_limit(include):
         status("old", created_at="2026-12-23T00:00:00Z"),
         status("low", favourites_count=1),
         status("reply", in_reply_to_id="99"),
-        status("boost", reblog={"id": "other"}),
+        status("boost", content="", reblog=status("other", "boost")),
         status("original"),
         status("another"),
         status("over-limit"),
@@ -238,7 +238,7 @@ def test_html_cards_polls_spoiler_and_malformed_statuses():
     assert embed.content == "Link title\nhttps://example.com"
 
 
-def test_uri_fallback_and_same_url_dedupes_across_targets():
+def test_same_status_keeps_distinct_profiles_and_prefers_config_order():
     shared = status("shared")
 
     async def handler(request):
@@ -247,24 +247,101 @@ def test_uri_fallback_and_same_url_dedupes_across_targets():
         if request.url.path.endswith("/statuses"):
             await asyncio.sleep(0)
             return httpx.Response(200, json=[shared])
-        return httpx.Response(200, json=[shared, status("only-tag")])
+        return httpx.Response(200, json=[shared])
 
     result = fetch(
         handler,
         accounts=[ACCOUNT],
-        hashtags=[HASHTAG, {"tag": "other", "instance": "https://fosstodon.org/"}],
+        hashtags=[
+            dict(HASHTAG, profile="auto"),
+            {"tag": "finance", "profile": ["markets", "tech"]},
+            {"tag": "other", "profile": ["markets", "tech"]},
+        ],
     )
-    assert result.successful == 3
-    assert [item.title for item in result.items] == ["shared", "only-tag"]
+    assert result.successful == 4
+    assert [item.profile for item in result.items] == [None, ["markets", "tech"]]
     assert [sub_source_label(item) for item in result.items] == [
         "@alice@mastodon.social",
-        "#fediverse@mastodon.social",
+        "#finance@mastodon.social",
     ]
+
+
+def test_boost_uses_reblogged_status_when_own_content_is_empty():
+    original = status(
+        "orig-99",
+        "<p>Boosted post body</p>",
+        created_at="2026-01-01T00:00:00Z",
+        favourites_count=50,
+        reblogs_count=12,
+        replies_count=4,
+        language="en",
+        url="https://fosstodon.org/@bob/orig-99",
+        uri="https://fosstodon.org/users/bob/statuses/orig-99",
+        account={
+            "id": "2",
+            "username": "bob",
+            "acct": "bob",
+            "display_name": "Bob",
+        },
+        card={
+            "title": "Release notes",
+            "description": "What's new",
+            "url": "https://example.com/notes",
+        },
+    )
+
+    def handler(request):
+        if request.url.path.endswith("/accounts/lookup"):
+            return httpx.Response(200, json=lookup())
+        return httpx.Response(
+            200,
+            json=[
+                status(
+                    "boost-1",
+                    content="",
+                    language="",
+                    favourites_count=0,
+                    reblogs_count=0,
+                    replies_count=0,
+                    reblog=original,
+                )
+            ],
+        )
+
+    result = fetch(
+        handler,
+        accounts=[dict(ACCOUNT, exclude_reblogs=False, min_favourites=5, language="en")],
+    )
+    item, = result.items
+    assert item.title == "Boosted post body"
+    assert item.content == "Boosted post body\n\nRelease notes\nWhat's new\nhttps://example.com/notes"
+    assert item.id == "mastodon:status:mastodon.social/orig-99"
+    assert str(item.url) == "https://fosstodon.org/@bob/orig-99"
+    assert item.author == "Bob"
+    assert item.published_at == datetime(2026, 12, 26, 9, tzinfo=UTC)
+    assert item.metadata["acct"] == "bob"
+    assert item.metadata["favourites"] == 50
+    assert item.metadata["reblogs"] == 12
+    assert item.metadata["replies"] == 4
+    assert item.metadata["language"] == "en"
+    assert item.metadata["card_url"] == "https://example.com/notes"
+
+
+def test_long_title_does_not_cut_inside_a_version_number():
+    text = "Python 3.15 is out. " + "x" * 90
+
+    def handler(request):
+        if request.url.path.endswith("/timelines/tag/fediverse"):
+            return httpx.Response(200, json=[status("v", f"<p>{text}</p>")])
+        return httpx.Response(404)
+
+    result = fetch(handler, hashtags=[HASHTAG])
+    assert result.items[0].title == "Python 3.15 is out."
 
 
 @pytest.mark.parametrize(
     "header, delay",
-    [("3", 3), ("99999", 60), ("Wed, 21 Oct 2015 07:28:00 GMT", 0)],
+    [("3", 3), ("Wed, 21 Oct 2015 07:28:00 GMT", 0)],
 )
 def test_rate_limit_retries_once(monkeypatch, header, delay):
     sleep = AsyncMock()
@@ -280,6 +357,19 @@ def test_rate_limit_retries_once(monkeypatch, header, delay):
     sleep.assert_awaited_once_with(delay)
     assert result.status == "success"
     assert [item.title for item in result.items] == ["recovered"]
+
+
+@pytest.mark.parametrize("header", ["300", "99999"])
+def test_rate_limit_skips_retry_when_delay_exceeds_budget(monkeypatch, header):
+    sleep = AsyncMock()
+    monkeypatch.setattr("src.scrapers.mastodon.asyncio.sleep", sleep)
+    result = fetch(
+        lambda _: httpx.Response(429, headers={"Retry-After": header}),
+        accounts=[ACCOUNT],
+    )
+    sleep.assert_not_awaited()
+    assert result.status == "failure"
+    assert any("429" in error for error in result.failures.values())
 
 
 def test_invalid_or_disabled_targets():

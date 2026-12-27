@@ -349,9 +349,9 @@ Uses the unauthenticated Mastodon REST API:
 - `GET https://{instance}/api/v1/accounts/{id}/statuses` — that account's statuses (`limit`, `exclude_replies`, `exclude_reblogs`)
 - `GET https://{instance}/api/v1/timelines/tag/{tag}` — a hashtag timeline (`limit`, and `local` when enabled)
 
-HTML `content` is converted to plain text. A `spoiler_text` content warning is prepended when present; link preview `card` title/description/url and `poll` option titles are appended. Canonical URL is `status.url`, falling back to `status.uri`.
+HTML `content` is converted to plain text. A boost uses the reblogged status for text, URL, id, account, language, and engagement counts; the boost's `created_at` is used for the collection window. A `spoiler_text` content warning is prepended when present; link preview `card` title/description/url and `poll` option titles are appended. Canonical URL is `status.url`, falling back to `status.uri`.
 
-Accounts and hashtags are fetched independently, so one failing target does not fail the rest of the Mastodon source. Duplicate canonical URLs keep the first configured match (accounts before hashtags), regardless of response order. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date, capped at 60 seconds) and retry once.
+Accounts and hashtags are fetched independently, so one failing target does not fail the rest of the Mastodon source. Within each profile route, duplicate status IDs keep the first configured match (accounts before hashtags), regardless of response order. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early.
 
 **Config** (`sources.mastodon`):
 

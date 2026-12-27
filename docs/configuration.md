@@ -756,7 +756,7 @@ Mastodon scraping uses the unauthenticated REST API, so no login or app token is
 - `category` — optional tag for balanced digest grouping; set per account or hashtag
 - `profile` — optional processing profile on an account or hashtag
 
-Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date, capped at 60 seconds) and retry once. A failing account or hashtag is reported without aborting the rest of the Mastodon fetch.
+Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early. A failing account or hashtag is reported without aborting the rest of the Mastodon fetch.
 
 ### OpenBB Financial News
 

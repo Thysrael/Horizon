@@ -14,13 +14,14 @@ from pydantic import ValidationError
 
 from .. import __version__
 from ..common.html import html_to_text
-from ..common.retry import retry_after_seconds
+from ..common.retry import retry_delay_within_budget
 from ..models import (
     ContentItem,
     MastodonAccountConfig,
     MastodonConfig,
     MastodonHashtagConfig,
     SourceType,
+    profile_route_key,
 )
 from .base import BaseScraper, FetchResult
 
@@ -70,7 +71,7 @@ class MastodonScraper(BaseScraper):
 
         # Keep configuration order, not response timing, when two targets match.
         pages = await asyncio.gather(*coroutines, return_exceptions=True)
-        unique: dict[str, ContentItem] = {}
+        unique = {}
         for (name, _), page in zip(targets, pages, strict=True):
             if isinstance(page, Exception):
                 result.fail(name, page)
@@ -79,7 +80,7 @@ class MastodonScraper(BaseScraper):
                 raise page
             result.successful += 1
             for item in page:
-                unique.setdefault(str(item.url), item)
+                unique.setdefault((item.id, profile_route_key(item.profile)), item)
         result.items = list(unique.values())
         return result
 
@@ -154,7 +155,8 @@ class MastodonScraper(BaseScraper):
     ) -> ContentItem | None:
         if not isinstance(entry, dict):
             return None
-        if getattr(cfg, "exclude_reblogs", False) and entry.get("reblog"):
+        reblog = entry.get("reblog")
+        if getattr(cfg, "exclude_reblogs", False) and reblog:
             return None
         if cfg.exclude_replies and entry.get("in_reply_to_id"):
             return None
@@ -163,43 +165,44 @@ class MastodonScraper(BaseScraper):
         if published_at is None or published_at < since:
             return None
 
-        favourites = self._as_int(entry.get("favourites_count"))
+        source = reblog if isinstance(reblog, dict) else entry
+        favourites = self._as_int(source.get("favourites_count"))
         if favourites < cfg.min_favourites:
             return None
 
-        language = str(entry.get("language") or "").strip() or None
+        language = str(source.get("language") or "").strip() or None
         wanted = (cfg.language or "").strip()
         if wanted and (language or "").casefold() != wanted.casefold():
             return None
 
-        url = str(entry.get("url") or "").strip() or str(entry.get("uri") or "").strip()
-        status_id = str(entry.get("id") or "").strip()
+        url = str(source.get("url") or "").strip() or str(source.get("uri") or "").strip()
+        status_id = str(source.get("id") or "").strip()
         if not url or not status_id:
             return None
 
-        account = entry.get("account") if isinstance(entry.get("account"), dict) else {}
+        account = source.get("account") if isinstance(source.get("account"), dict) else {}
         acct = str(account.get("acct") or account.get("username") or "").strip()
         if "@" in acct:
             acct = acct.rsplit("@", 1)[0].strip()
         display_name = str(account.get("display_name") or "").strip() or None
 
-        content = self._build_content(entry)
+        content = self._build_content(source)
         title = self._make_title(
-            html_to_text(str(entry.get("content") or "")).strip(),
-            fallback=self._fallback_title(entry),
+            html_to_text(str(source.get("content") or "")).strip(),
+            fallback=self._fallback_title(source),
         )
         if not title:
             return None
 
-        card = entry.get("card") if isinstance(entry.get("card"), dict) else None
+        card = source.get("card") if isinstance(source.get("card"), dict) else None
         card_url = str(card.get("url") or "").strip() if card else ""
         metadata = {
             "instance": instance,
             "acct": acct or None,
             "display_name": display_name,
             "favourites": favourites,
-            "reblogs": self._as_int(entry.get("reblogs_count")),
-            "replies": self._as_int(entry.get("replies_count")),
+            "reblogs": self._as_int(source.get("reblogs_count")),
+            "replies": self._as_int(source.get("replies_count")),
             "language": language,
             "card_url": card_url or None,
             "hashtag": hashtag,
@@ -230,15 +233,20 @@ class MastodonScraper(BaseScraper):
             url, params=params, headers=headers, follow_redirects=True
         )
         if response.status_code == 429:
-            retry_after = min(
-                retry_after_seconds(response.headers.get("Retry-After")),
-                MAX_RETRY_AFTER_SEC,
+            retry_after = retry_delay_within_budget(
+                response.headers.get("Retry-After"), budget=MAX_RETRY_AFTER_SEC
             )
-            logger.warning("Mastodon rate limited, retrying after %gs", retry_after)
-            await asyncio.sleep(retry_after)
-            response = await self.client.get(
-                url, params=params, headers=headers, follow_redirects=True
-            )
+            if retry_after is None:
+                logger.warning(
+                    "Mastodon requested more than %gs of backoff; skipping retry",
+                    MAX_RETRY_AFTER_SEC,
+                )
+            else:
+                logger.warning("Mastodon rate limited, retrying after %gs", retry_after)
+                await asyncio.sleep(retry_after)
+                response = await self.client.get(
+                    url, params=params, headers=headers, follow_redirects=True
+                )
         response.raise_for_status()
         return response.json()
 
@@ -303,8 +311,8 @@ class MastodonScraper(BaseScraper):
         first_line = body.split("\n", 1)[0].strip()
         if len(first_line) <= 80:
             return first_line
-        match = re.search(r"[.!?。！？]", first_line[:80])
-        if match:
+        match = re.search(r"[.!?](?![\w.!?])|[。！？]", first_line, re.ASCII)
+        if match and match.end() <= 80:
             return first_line[: match.end()]
         return first_line[:80]
 

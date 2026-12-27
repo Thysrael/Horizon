@@ -604,7 +604,7 @@ class MastodonConfig(BaseModel):
 
     Uses the unauthenticated Mastodon REST API, so no login or app token is
     required. Account feeds and hashtag timelines are independent targets,
-    deduplicated by canonical status URL.
+    deduplicated by status ID within each profile route.
     """
 
     enabled: bool = False
