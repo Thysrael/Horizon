@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from rich.console import Console
 
+from src.ai.client import create_ai_client
 from src.models import AIConfig, AIProvider, Config
 from src.setup import wizard
 
@@ -63,6 +64,25 @@ def test_configure_ai_allows_ollama_without_api_key(monkeypatch):
         languages=["zh", "en"],
     )
     assert prompt_consoles == [wizard.console] * 5
+
+
+@pytest.mark.parametrize("endpoint, warned", [("https://example.openai.azure.com", False), ("", True)])
+def test_configure_ai_saves_a_usable_azure_config(monkeypatch, endpoint, warned):
+    answers = {"AI provider": "azure", "Model name": "my-deployment", "Azure API version": "2025-01-01-preview"}
+    printed = []
+    monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
+    monkeypatch.setattr(wizard.Prompt, "ask", lambda text, default=None, **kwargs: answers.get(text, default))
+    monkeypatch.setattr(wizard.console, "print", lambda *args, **kwargs: printed.append(str(args)))
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", endpoint)
+
+    config = wizard.configure_ai()
+
+    assert config.azure_endpoint_env == "AZURE_OPENAI_ENDPOINT"
+    assert config.api_version == "2025-01-01-preview"
+    assert any("AZURE_OPENAI_ENDPOINT is not set" in text for text in printed) is warned
+    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "https://example.openai.azure.com")
+    assert create_ai_client(config).model == "my-deployment"
 
 
 def test_ai_recommendations_available_for_ollama_without_api_key():

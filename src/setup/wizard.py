@@ -79,7 +79,7 @@ def configure_ai() -> Optional[AIConfig]:
     provider_enum = AIProvider(provider)
 
     provider_defaults = AI_PROVIDER_DEFAULTS.get(provider_enum, {})
-    chatgpt_account = None
+    chatgpt_account = azure_endpoint_env = api_version = None
     if provider_enum == AIProvider.OPENAI_CHATGPT:
         from ..ai.chatgpt_auth import ChatGPTAuth, MANAGE_USAGE_URL
         auth = ChatGPTAuth()
@@ -106,17 +106,27 @@ def configure_ai() -> Optional[AIConfig]:
         model = Prompt.ask(
             "Model name", default=provider_defaults.get("model", ""), console=console
         )
-        if provider_enum == AIProvider.OLLAMA:
+        if provider_enum == AIProvider.AZURE:
+            base_url_prompt = None
+        elif provider_enum == AIProvider.OLLAMA:
             base_url_prompt = "Ollama base URL (leave empty for http://localhost:11434)"
         elif provider_enum == AIProvider.LITELLM:
             base_url_prompt = "LiteLLM proxy URL (leave empty to call the provider directly)"
         else:
             base_url_prompt = "Base URL (leave empty for default)"
-        base_url = Prompt.ask(base_url_prompt, default="", console=console)
+        base_url = Prompt.ask(base_url_prompt, default="", console=console) if base_url_prompt else ""
         api_key_env = Prompt.ask(
             "API key environment variable name",
             default=provider_defaults.get("api_key_env", "API_KEY"), console=console,
         )
+        if provider_enum == AIProvider.AZURE:
+            azure_endpoint_env = Prompt.ask(
+                "Azure endpoint environment variable name",
+                default=provider_defaults["azure_endpoint_env"], console=console,
+            )
+            api_version = Prompt.ask(
+                "Azure API version", default=provider_defaults["api_version"], console=console
+            )
 
     # Check if the key is actually set
     if api_key_env and not os.getenv(api_key_env):
@@ -125,6 +135,13 @@ def configure_ai() -> Optional[AIConfig]:
         )
         console.print("   AI features (smart recommendations) will be skipped.")
         console.print(f"   Add it to your .env file later: {api_key_env}=your_key_here\n", markup=False)
+
+    if azure_endpoint_env and not os.getenv(azure_endpoint_env):
+        console.print(
+            f"⚠  {azure_endpoint_env} is not set in environment or .env file.\n"
+            f"   Add it to your .env file: {azure_endpoint_env}=https://your-resource.openai.azure.com\n",
+            style="yellow", markup=False,
+        )
 
     languages = Prompt.ask(
         "Output languages (comma-separated)",
@@ -139,6 +156,8 @@ def configure_ai() -> Optional[AIConfig]:
         base_url=base_url or None,
         api_key_env=api_key_env,
         chatgpt_account=chatgpt_account,
+        azure_endpoint_env=azure_endpoint_env,
+        api_version=api_version,
         temperature=0.3,
         max_tokens=8192,
         languages=lang_list,
