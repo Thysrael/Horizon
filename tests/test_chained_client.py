@@ -156,6 +156,21 @@ def _connection_errors():
     ]
 
 
+@pytest.mark.parametrize("base_url, expected", [
+    (" https://proxy.example/gemini ", "https://proxy.example/gemini"),
+    (" ", None),
+    (None, None),
+])
+def test_gemini_uses_the_configured_base_url(monkeypatch, base_url, expected):
+    monkeypatch.setenv("K", "key")
+    created = {}
+    monkeypatch.setattr("src.ai.client.genai.Client", lambda **kwargs: created.update(kwargs))
+
+    GeminiClient(_make_config(AIProvider.GEMINI).model_copy(update={"base_url": base_url}))
+
+    assert created["http_options"].base_url == expected
+
+
 def test_gemini_request_has_a_time_limit(monkeypatch):
     monkeypatch.setenv("K", "key")
     monkeypatch.setattr("src.ai.client._GEMINI_TIMEOUT_SECONDS", 0.01)
