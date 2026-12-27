@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from typing import Optional
 
 
@@ -22,7 +23,8 @@ def parse_json_response(response: str) -> Optional[dict]:
 
     Returns the parsed dict, or None if all strategies fail.
     """
-    text = response.strip()
+    text = re.sub(r"\A.*^[ \t]*</think>", "", response, flags=re.DOTALL | re.MULTILINE)
+    text = re.sub(r"\A\s*<think>.*?(?:</think>|\Z)", "", text, flags=re.DOTALL).strip()
 
     def load_object(candidate: str) -> Optional[dict]:
         parsed = json.loads(candidate)
