@@ -223,3 +223,16 @@ def test_collector_preserves_posts_and_reports_failed_targets():
     assert outcome.status == "partial_failure"
     assert [item.title for item in outcome.items] == ["ok"]
     assert set(outcome.failures) == {"missing.test", "search:open source"}
+
+
+@pytest.mark.parametrize("text, title", [
+    ("GPT-6.3 is out. " + "x" * 90, "GPT-6.3 is out."),
+    ("Ask @jay.bsky.social! " + "x" * 90, "Ask @jay.bsky.social!"),
+    ("It works!🔥 " + "x" * 90, "It works!"),
+    ("What?! Really " + "x" * 90, "What?!"),
+    ("模型发布了。" + "x" * 90, "模型发布了。"),
+    ("x" * 90 + ". End", "x" * 80),
+])
+def test_long_post_title_ends_at_a_sentence(text, title):
+    result = fetch(lambda _: httpx.Response(200, json={"posts": [post("a", text)]}), keywords=[SEARCH])
+    assert result.items[0].title == title

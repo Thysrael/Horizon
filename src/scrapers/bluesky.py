@@ -259,8 +259,9 @@ class BlueskyScraper(BaseScraper):
         first_line = body.split("\n", 1)[0].strip()
         if len(first_line) <= 80:
             return first_line
-        match = re.search(r"[.!?。！？]", first_line[:80])
-        if match:
+        # A period inside "GPT-6.1" or "example.com" does not end a sentence.
+        match = re.search(r"[.!?](?![\w.!?])|[。！？]", first_line, re.ASCII)
+        if match and match.end() <= 80:
             return first_line[: match.end()]
         return first_line[:80]
 
