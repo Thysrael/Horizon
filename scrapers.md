@@ -182,7 +182,7 @@ Subreddits and users are fetched sequentially. Comments are sorted by score, lim
 - `min_score` — minimum post score (subreddits only)
 - `category` — optional tag for balanced digest grouping; set per subreddit or per user entry
 
-**Rate limiting**: Detects HTTP 429 responses on JSON and RSS requests, reads the `Retry-After` header, waits, and retries once. Uses browser-like request headers for no-key public access.
+**Rate limiting**: Reddit JSON and RSS requests and Telegram channel requests retry once on HTTP 429. Horizon honors `Retry-After` up to 60 seconds per request (default: 5 seconds). If the server asks for a longer delay, Horizon skips that retry rather than sending it early. Telegram can still try its next endpoint.
 
 **Extracted data**: title, URL, author, score, upvote ratio, comment count, subreddit, flair, self-text in `content`, typed top comments in `comments`, and category.
 
