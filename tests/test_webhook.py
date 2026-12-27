@@ -496,30 +496,25 @@ class TestWebhookNotifier:
             assert result.status == WebhookDeliveryStatus.SKIPPED
             assert result.sent is False
 
-    def test_get_request_when_no_body(self):
-        os.environ[_TEST_URL_ENV] = "https://example.com/webhook?date=#{date}"
-        config = WebhookConfig(
-            enabled=True,
-            url_env=_TEST_URL_ENV,
-        )
-        notifier = WebhookNotifier(config)
+    def test_get_request_when_no_body(self, monkeypatch, webhook_dns):
+        monkeypatch.setenv(_TEST_URL_ENV, "https://example.com/#{date}?title=#{title}&url=#{item_url}")
+        notifier = WebhookNotifier(WebhookConfig(enabled=True, url_env=_TEST_URL_ENV))
+        variables = {"date": "2026-04-24", "title": "R&D in C#", "item_url": "https://example.org/?a=1&b=2"}
+        requests = []
 
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.text = "OK"
+        def handle(request):
+            requests.append(request)
+            return httpx.Response(204)
 
-        with patch("httpx.AsyncClient") as mock_client_cls:
-            mock_client = AsyncMock()
-            mock_client.get = AsyncMock(return_value=mock_response)
-            mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-            mock_client.__aexit__ = AsyncMock(return_value=False)
-            mock_client_cls.return_value = mock_client
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+        with patch("httpx.AsyncClient", return_value=client):
+            result = _run_async(notifier.notify(variables))
 
-            _run_async(notifier.notify({"date": "2026-04-24", "result": "success"}))
-            mock_client.get.assert_called_once()
-            call_url = mock_client.get.call_args[0][0]
-            assert "2026-04-24" in call_url
-        del os.environ[_TEST_URL_ENV]
+        assert result.sent
+        request, = requests
+        assert request.method == "GET" and not request.content
+        assert request.url.path == "/2026-04-24"
+        assert dict(request.url.params) == {"title": variables["title"], "url": variables["item_url"]}
 
     def test_url_placeholder_values_are_encoded(self, monkeypatch):
         monkeypatch.setenv(_TEST_URL_ENV, "https://example.com/#{date}?title=#{title}&text=#{summary?limit=20&split=---}&url=#{item_url}")

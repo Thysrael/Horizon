@@ -543,9 +543,9 @@ class WebhookNotifier:
                     body_content = card.render(media_id)
                 budget = budget or _RetryBudget()
                 method = "GET" if body_content is None else "POST"
-                content = None if body_content is None else body_content.encode("utf-8")
+                body_kwargs = {} if body_content is None else {"content": body_content.encode("utf-8")}
                 for attempt in range(RATE_LIMIT_RETRIES + 1):
-                    response = await safe_request(client, method, request_url, content=content, headers=headers)
+                    response = await safe_request(client, method, request_url, headers=headers, **body_kwargs)
                     if response.status_code != 429 or attempt == RATE_LIMIT_RETRIES:
                         break
                     wait = retry_delay_within_budget(response.headers.get("Retry-After"), budget=budget.remaining)
