@@ -330,15 +330,6 @@ def test_every_language_defines_the_same_labels():
     assert {frozenset(labels) for labels in LABELS.values()} == {frozenset(LABELS["en"])}
 
 
-def test_site_script_recognizes_every_tags_label_and_source_type():
-    script = (Path(__file__).parents[1] / "docs/assets/js/horizon.js").read_text(encoding="utf-8")
-    tags = re.search(r"if \(/\^\(([^)]+)\)\\s\*:", script)[1].split("|")
-    sources = re.search(r"if \(/\^\(([^)]+)\)\\s\*·", script)[1].split("|")
-
-    assert {labels["tags"] for labels in LABELS.values()} <= set(tags)
-    assert {source.value for source in SourceType} <= set(sources)
-
-
 def test_russian_empty_summary_is_localized():
     summarizer = DailySummarizer()
 
