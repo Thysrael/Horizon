@@ -13,14 +13,16 @@ from src.cli.icons import get_icons
 from src.models import (
     SOURCE_REGISTRY, Config, ContentItem, SourceType,
     BlueskyConfig, BlueskyUserConfig, GitHubSourceConfig, HackerNewsConfig,
-    RSSSourceConfig, RedditConfig, RedditSubredditConfig, TelegramConfig,
-    TelegramChannelConfig, GDELTConfig, GoogleNewsConfig,
+    MastodonAccountConfig, MastodonConfig, RSSSourceConfig, RedditConfig,
+    RedditSubredditConfig, TelegramConfig, TelegramChannelConfig, GDELTConfig,
+    GoogleNewsConfig,
 )
 from src.orchestrator import HorizonOrchestrator
 from src.scrapers.base import FetchResult
 from src.scrapers.collector import FetchReport, SourceCollector, SourceFetchOutcome
 from src.scrapers.bluesky import BlueskyScraper
 from src.scrapers.github import GitHubScraper
+from src.scrapers.mastodon import MastodonScraper
 from src.scrapers.hackernews import HackerNewsScraper
 from src.scrapers.rss import RSSScraper
 from src.scrapers.reddit import RedditScraper
@@ -86,6 +88,7 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
         telegram={"channels": [{"channel": "updates"}]},
         twitter={"mode": mode, "users": ["example"]},
         bluesky={"enabled": True, "users": [{"handle": "bsky.app"}]},
+        mastodon={"enabled": True, "accounts": [{"acct": "alice"}]},
         openbb={"watchlists": [{"name": "tech", "symbols": ["NVDA"]}]},
         gdelt={"enabled": True},
         google_news={"enabled": True},
@@ -96,7 +99,8 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
     assert len(scrapers) == len(SOURCE_REGISTRY)
     assert [type(scraper) for scraper in scrapers.values()] == [
         GitHubScraper, HackerNewsScraper, RSSScraper, RedditScraper, TelegramScraper,
-        twitter, BlueskyScraper, OpenBBScraper, GDELTScraper, GoogleNewsScraper,
+        twitter, BlueskyScraper, MastodonScraper, OpenBBScraper, GDELTScraper,
+        GoogleNewsScraper,
     ]
     assert scrapers["RSS Feeds"]._extractors.get("trafilatura") is not None
 
@@ -124,6 +128,7 @@ def test_no_active_targets_is_not_an_empty_success() -> None:
         reddit={"subreddits": [{"subreddit": "python", "enabled": False}]},
         telegram={"channels": [{"channel": "news", "enabled": False}]},
         twitter={"users": ["  "], "keywords": []},
+        mastodon={"enabled": True, "accounts": [{"acct": "alice", "enabled": False}]},
         openbb={"watchlists": [{"name": "empty", "symbols": []}]},
         gdelt={"enabled": True, "query": " "},
         google_news={"enabled": True, "query": ""},
@@ -305,12 +310,17 @@ def test_native_run_reports_source_count_before_deduplication(orchestrator, monk
     (RedditScraper, RedditConfig(subreddits=[RedditSubredditConfig(subreddit="test")]), {"data": {"children": []}}),
     (TelegramScraper, TelegramConfig(channels=[TelegramChannelConfig(channel="test")]), "<html></html>"),
     (BlueskyScraper, BlueskyConfig(enabled=True, users=[BlueskyUserConfig(handle="bsky.app")]), {"feed": []}),
+    (MastodonScraper, MastodonConfig(enabled=True, accounts=[MastodonAccountConfig(acct="alice")]), []),
     (GDELTScraper, GDELTConfig(enabled=True), {"articles": []}),
     (GoogleNewsScraper, GoogleNewsConfig(enabled=True), "<rss version='2.0'><channel/></rss>"),
 ])
 @pytest.mark.parametrize("status_code", [200, 503])
 def test_real_scrapers_distinguish_empty_responses_from_http_failure(scraper_type, config, empty_payload, status_code):
     def handle(request):
+        if request.url.path.endswith("/accounts/lookup"):
+            if status_code != 200:
+                return httpx.Response(status_code, json={"error": "unavailable"})
+            return httpx.Response(200, json={"id": "1", "username": "alice", "acct": "alice"})
         if isinstance(empty_payload, str):
             return httpx.Response(status_code, text=empty_payload)
         return httpx.Response(status_code, json=empty_payload)

@@ -207,6 +207,36 @@
         }
       ]
     },
+    "mastodon": {
+      "enabled": false,
+      "default_instance": "mastodon.social",
+      "accounts": [
+        {
+          "acct": "@Gargron@mastodon.social",
+          "enabled": true,
+          "fetch_limit": 40,
+          "min_favourites": 0,
+          "exclude_replies": true,
+          "exclude_reblogs": true,
+          "language": null,
+          "category": "social",
+          "profile": "tech-news"
+        }
+      ],
+      "hashtags": [
+        {
+          "tag": "opensource",
+          "local": false,
+          "enabled": true,
+          "fetch_limit": 40,
+          "min_favourites": 0,
+          "exclude_replies": true,
+          "language": "en",
+          "category": "social",
+          "profile": "tech-news"
+        }
+      ]
+    },
     "gdelt": {
       "enabled": false,
       "query": "artificial intelligence",

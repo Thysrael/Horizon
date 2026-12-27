@@ -467,7 +467,8 @@ Source entries also accept `profile`:
 
 An unknown profile ID is an error. For nested sources, set the field on the
 item-producing entry, such as an RSS feed, Reddit subreddit or user, Telegram
-channel, Bluesky user or keyword query, or OpenBB watchlist. See
+channel, Bluesky user or keyword query, Mastodon account or hashtag, or OpenBB
+watchlist. See
 [Source Routing](profiles.md#source-routing) for validation and fallback rules.
 
 ### GitHub
@@ -701,6 +702,61 @@ Bluesky scraping uses the unauthenticated ATProto AppView HTTP API, so no app pa
 - `profile` — optional processing profile on the source, a user, or a query
 
 Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (capped at 60 seconds) and retry once. A failing handle or query is reported without aborting the rest of the Bluesky fetch.
+
+### Mastodon
+
+Mastodon scraping uses the unauthenticated REST API, so no login or app token is required. Account feeds resolve via `GET /api/v1/accounts/lookup` then `GET /api/v1/accounts/{id}/statuses`. Hashtag timelines use `GET /api/v1/timelines/tag/{tag}`. `acct` accepts `@user@instance.tld`, `user@instance.tld`, or a local username with `instance` / `default_instance`. Instance values may include a scheme and trailing slashes (`https://mastodon.social/`) and are stored as hostnames. Account feeds and hashtag timelines are independent targets; duplicate posts are merged by canonical status URL.
+
+```json
+{
+  "sources": {
+    "mastodon": {
+      "enabled": true,
+      "default_instance": "mastodon.social",
+      "accounts": [
+        {
+          "acct": "@Gargron@mastodon.social",
+          "enabled": true,
+          "fetch_limit": 40,
+          "min_favourites": 0,
+          "exclude_replies": true,
+          "exclude_reblogs": true,
+          "profile": "tech-news"
+        }
+      ],
+      "hashtags": [
+        {
+          "tag": "opensource",
+          "local": false,
+          "fetch_limit": 40,
+          "min_favourites": 0,
+          "exclude_replies": true,
+          "language": "en",
+          "profile": "tech-news"
+        }
+      ]
+    }
+  }
+}
+```
+
+- `enabled` — enable or disable Mastodon fetching globally (default: `false`)
+- `default_instance` — hostname used when an account or hashtag omits `instance` (default: `mastodon.social`)
+- `accounts` — public accounts to monitor
+- `acct` — Mastodon address; a leading `@` is stripped. `user@instance` selects that instance unless `instance` is set
+- `hashtags` — public hashtag timelines
+- `tag` — hashtag name; a leading `#` is stripped
+- `instance` — optional hostname for that account or hashtag (scheme and trailing slashes are stripped)
+- `local` — when `true`, hashtag results are limited to the selected instance
+- `fetch_limit` — statuses requested per account or hashtag (default: `40`, API cap `40`)
+- `min_favourites` — skip statuses with fewer favourites than this threshold (default: `0`)
+- `exclude_replies` — skip replies (defaults: `true`; also sent to the account statuses API)
+- `exclude_reblogs` — skip boosts on account feeds (default: `true`; also sent to the account statuses API)
+- `language` — optional case-insensitive match against `status.language`
+- `category` — optional tag for balanced digest grouping; set per account or hashtag
+- `profile` — optional processing profile on an account or hashtag
+
+Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date, capped at 60 seconds) and retry once. A failing account or hashtag is reported without aborting the rest of the Mastodon fetch.
 
 ### OpenBB Financial News
 

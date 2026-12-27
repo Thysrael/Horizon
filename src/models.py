@@ -17,6 +17,7 @@ class SourceType(str, Enum):
     TELEGRAM = "telegram"
     TWITTER = "twitter"
     BLUESKY = "bluesky"
+    MASTODON = "mastodon"
     OPENBB = "openbb"
     # Retired: OSS Insight shut down on 2026-12-04. Kept so previously stored
     # items with source_type="ossinsight" still deserialize.
@@ -41,6 +42,7 @@ SOURCE_REGISTRY = {
     SourceType.TELEGRAM.value: SourceDefinition("telegram", item_fields=("channels",)),
     SourceType.TWITTER.value: SourceDefinition("twitter", item_fields=("users", "keywords")),
     SourceType.BLUESKY.value: SourceDefinition("bluesky", item_fields=("users", "keywords")),
+    SourceType.MASTODON.value: SourceDefinition("mastodon", item_fields=("accounts", "hashtags")),
     SourceType.OPENBB.value: SourceDefinition("openbb", item_fields=("watchlists",)),
     SourceType.GDELT.value: SourceDefinition("gdelt"),
     SourceType.GOOGLE_NEWS.value: SourceDefinition("google_news"),
@@ -509,6 +511,113 @@ class BlueskyConfig(BaseModel):
     profile: ProfileRoute = None
 
 
+_MASTODON_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+_MASTODON_HOST = re.compile(rf"^{_MASTODON_LABEL}(?:\.{_MASTODON_LABEL})*$")
+
+
+def normalize_mastodon_instance(value: str) -> str:
+    """Strip a URL scheme and slashes; keep a hostname, optionally with a port."""
+    host = re.sub(r"^https?://", "", value.strip(), flags=re.IGNORECASE).strip().strip("/")
+    if not host or any(char in host for char in "/?#@ "):
+        raise ValueError("invalid Mastodon instance hostname")
+    hostname, separator, port = host.rstrip(".").partition(":")
+    hostname = hostname.rstrip(".").lower()
+    if not hostname or len(hostname) > 253 or not _MASTODON_HOST.fullmatch(hostname):
+        raise ValueError("invalid Mastodon instance hostname")
+    if not separator:
+        return hostname
+    if not port.isdigit() or not 1 <= int(port) <= 65535:
+        raise ValueError("invalid Mastodon instance hostname")
+    return f"{hostname}:{int(port)}"
+
+
+class MastodonAccountConfig(BaseModel):
+    """Configuration for monitoring a public Mastodon account."""
+
+    acct: str
+    instance: Optional[str] = None
+    fetch_limit: int = Field(default=40, ge=1, le=40)
+    min_favourites: int = Field(default=0, ge=0)
+    exclude_replies: bool = True
+    exclude_reblogs: bool = True
+    language: Optional[str] = None
+    category: Optional[str] = None
+    profile: ProfileRoute = None
+    enabled: bool = True
+
+    @field_validator("acct")
+    @classmethod
+    def normalize_acct(cls, value: str) -> str:
+        return value.strip().lstrip("@")
+
+    @field_validator("instance")
+    @classmethod
+    def normalize_instance(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        return normalize_mastodon_instance(value)
+
+    @model_validator(mode="after")
+    def split_embedded_instance(self) -> "MastodonAccountConfig":
+        if "@" not in self.acct:
+            return self
+        username, embedded = self.acct.rsplit("@", 1)
+        self.acct = username.replace("@", "").strip()
+        host = embedded.strip()
+        if self.instance is None and host:
+            self.instance = normalize_mastodon_instance(host)
+        return self
+
+    def resolve(self, default_instance: str) -> tuple[str, str]:
+        return self.acct, self.instance or default_instance
+
+
+class MastodonHashtagConfig(BaseModel):
+    """Configuration for monitoring a public Mastodon hashtag timeline."""
+
+    tag: str
+    instance: Optional[str] = None
+    local: bool = False
+    fetch_limit: int = Field(default=40, ge=1, le=40)
+    min_favourites: int = Field(default=0, ge=0)
+    exclude_replies: bool = True
+    language: Optional[str] = None
+    category: Optional[str] = None
+    profile: ProfileRoute = None
+    enabled: bool = True
+
+    @field_validator("tag")
+    @classmethod
+    def normalize_tag(cls, value: str) -> str:
+        return value.strip().lstrip("#")
+
+    @field_validator("instance")
+    @classmethod
+    def normalize_instance(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        return normalize_mastodon_instance(value)
+
+
+class MastodonConfig(BaseModel):
+    """Mastodon public API source configuration.
+
+    Uses the unauthenticated Mastodon REST API, so no login or app token is
+    required. Account feeds and hashtag timelines are independent targets,
+    deduplicated by canonical status URL.
+    """
+
+    enabled: bool = False
+    default_instance: str = "mastodon.social"
+    accounts: List[MastodonAccountConfig] = Field(default_factory=list)
+    hashtags: List[MastodonHashtagConfig] = Field(default_factory=list)
+
+    @field_validator("default_instance")
+    @classmethod
+    def normalize_default_instance(cls, value: str) -> str:
+        return normalize_mastodon_instance(value)
+
+
 class TwitterConfig(BaseModel):
     """Twitter source configuration.
 
@@ -642,6 +751,7 @@ class SourcesConfig(BaseModel):
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     twitter: Optional[TwitterConfig] = None
     bluesky: BlueskyConfig = Field(default_factory=BlueskyConfig)
+    mastodon: MastodonConfig = Field(default_factory=MastodonConfig)
     openbb: Optional[OpenBBConfig] = None
     ossinsight: OSSInsightConfig = Field(default_factory=OSSInsightConfig)
     gdelt: Optional[GDELTConfig] = None
