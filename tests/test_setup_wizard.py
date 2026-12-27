@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from dotenv import load_dotenv
@@ -320,18 +321,10 @@ def test_data_dir_and_config_flags_are_forwarded_to_storage_and_presets(monkeypa
     data_dir.mkdir()
     (data_dir / "presets.json").touch()
     config_path = tmp_path / "custom" / "horizon.json"
-    storage_calls = []
     load_presets_calls = []
 
-    class RecordingStorage:
-        def __init__(self, data_dir, config_path):
-            storage_calls.append({"data_dir": data_dir, "config_path": config_path})
-
-        def load_config(self):
-            raise FileNotFoundError
-
     _prepare_main(monkeypatch, load_presets_calls)
-    monkeypatch.setattr(wizard, "StorageManager", RecordingStorage)
+    storage = _mock_empty_storage(monkeypatch)
     monkeypatch.setattr(
         "sys.argv",
         ["horizon-wizard", "--data-dir", str(data_dir), "--config", str(config_path)],
@@ -340,31 +333,28 @@ def test_data_dir_and_config_flags_are_forwarded_to_storage_and_presets(monkeypa
     with pytest.raises(_StopWizard):
         wizard.main()
 
-    assert storage_calls == [{"data_dir": str(data_dir), "config_path": str(config_path)}]
+    storage.assert_called_once_with(data_dir=str(data_dir), config_path=str(config_path))
     assert load_presets_calls == [
         {"presets_path": str(data_dir / "presets.json"), "prefer_api": True}
     ]
 
 
+def _mock_empty_storage(monkeypatch):
+    storage = Mock()
+    storage.return_value.load_config.side_effect = FileNotFoundError
+    monkeypatch.setattr(wizard, "StorageManager", storage)
+    return storage
+
 def test_data_dir_and_config_default_to_data_directory(monkeypatch):
-    storage_calls = []
     load_presets_calls = []
-
-    class RecordingStorage:
-        def __init__(self, data_dir, config_path):
-            storage_calls.append({"data_dir": data_dir, "config_path": config_path})
-
-        def load_config(self):
-            raise FileNotFoundError
-
     _prepare_main(monkeypatch, load_presets_calls)
-    monkeypatch.setattr(wizard, "StorageManager", RecordingStorage)
+    storage = _mock_empty_storage(monkeypatch)
     monkeypatch.setattr("sys.argv", ["horizon-wizard"])
 
     with pytest.raises(_StopWizard):
         wizard.main()
 
-    assert storage_calls == [{"data_dir": "data", "config_path": None}]
+    storage.assert_called_once_with(data_dir="data", config_path=None)
     assert load_presets_calls == [
         {"presets_path": str(Path("data") / "presets.json"), "prefer_api": True}
     ]
@@ -373,15 +363,8 @@ def test_data_dir_and_config_default_to_data_directory(monkeypatch):
 def test_missing_custom_presets_falls_back_to_bundled_file(monkeypatch, tmp_path):
     load_presets_calls = []
 
-    class RecordingStorage:
-        def __init__(self, data_dir, config_path):
-            pass
-
-        def load_config(self):
-            raise FileNotFoundError
-
     _prepare_main(monkeypatch, load_presets_calls)
-    monkeypatch.setattr(wizard, "StorageManager", RecordingStorage)
+    _mock_empty_storage(monkeypatch)
     monkeypatch.setattr(
         "sys.argv", ["horizon-wizard", "--data-dir", str(tmp_path / "state")]
     )
@@ -398,15 +381,8 @@ def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch):
     logging_calls = []
     load_presets_calls = []
 
-    class RecordingStorage:
-        def __init__(self, data_dir, config_path):
-            pass
-
-        def load_config(self):
-            raise FileNotFoundError
-
     _prepare_main(monkeypatch, load_presets_calls)
-    monkeypatch.setattr(wizard, "StorageManager", RecordingStorage)
+    _mock_empty_storage(monkeypatch)
     monkeypatch.setattr(
         wizard,
         "configure_logging",
@@ -451,36 +427,26 @@ def test_wizard_saves_hackernews_setting(monkeypatch, tmp_path, previous, merge,
     assert storage.load_config().sources.hackernews.enabled is expected
 
 
-@pytest.mark.parametrize("content", ["{broken", '{"version": "1.0", "ai": {}}'])
-def test_wizard_rejects_an_invalid_config_before_asking_anything(monkeypatch, tmp_path, capsys, content):
-    path = tmp_path / "config.json"
-    path.write_text(content)
-    monkeypatch.setattr("sys.argv", ["horizon-wizard", "--data-dir", str(tmp_path)])
-    monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
-    monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
-    monkeypatch.setattr(wizard, "console", Console(stderr=True, width=1000))
-    monkeypatch.setattr(wizard, "configure_ai", lambda: pytest.fail("The wizard asked a question"))
-
-    with pytest.raises(SystemExit) as error:
-        wizard.main()
-
-    assert error.value.code == 1
-    assert f"Fix or move {path}" in capsys.readouterr().err
-    assert path.read_text() == content
-
-
-def test_wizard_reports_an_unreadable_env_file(monkeypatch, tmp_path, capsys):
-    (tmp_path / ".env").write_bytes("KEY=x".encode("utf-16"))
+@pytest.mark.parametrize("name, content, message", [
+    ("config.json", b"{broken", "Fix or move"),
+    ("config.json", b'{"version": "1.0", "ai": {}}', "Fix or move"),
+    (".env", "KEY=x".encode("utf-16"), "Cannot read .env"),
+])
+def test_wizard_rejects_invalid_files_before_prompting(monkeypatch, tmp_path, capsys, name, content, message):
+    path = tmp_path / name
+    path.write_bytes(content)
     monkeypatch.setattr("sys.argv", ["horizon-wizard", "--data-dir", str(tmp_path)])
     monkeypatch.setattr(wizard, "load_dotenv", lambda: load_dotenv(tmp_path / ".env"))
     monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
-    monkeypatch.setattr(wizard, "console", Console(stderr=True, width=1000))
+    monkeypatch.setattr(wizard, "configure_ai", lambda: pytest.fail("The wizard asked a question"))
+    monkeypatch.setattr(wizard, "console", Console(stderr=True))
 
     with pytest.raises(SystemExit) as error:
         wizard.main()
 
     assert error.value.code == 1
-    assert "Cannot read .env" in capsys.readouterr().err
+    assert message in capsys.readouterr().err
+    assert path.read_bytes() == content
 
 
 def test_wizard_accepts_a_config_with_a_url_from_the_env_file(monkeypatch, tmp_path):

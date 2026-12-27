@@ -65,9 +65,6 @@ def configure_ai() -> Optional[AIConfig]:
     """
     console.print("\n[bold]Step 1: AI Configuration[/bold]\n")
 
-    # Check for existing .env
-    load_dotenv()
-
     providers = [p.value for p in AIProvider]
     console.print(f"Available providers: {', '.join(providers)}")
     provider = Prompt.ask(
@@ -449,9 +446,9 @@ def main():
         sys.exit(1)
     storage = StorageManager(data_dir=args.data_dir, config_path=args.config)
     try:
-        storage.load_config()
+        existing = storage.load_config()
     except FileNotFoundError:
-        pass
+        existing = None
     except (ConfigError, OSError, UnicodeError) as exc:
         console.print(f"Cannot read the existing configuration: {exc}", style="red", markup=False)
         console.print(f"Fix or move {storage.config_path}, then run the wizard again.", markup=False)
@@ -525,11 +522,6 @@ def main():
     config = build_config(ai_config, selected)
 
     # Merge with existing config if present
-    try:
-        existing = storage.load_config()
-    except FileNotFoundError:
-        existing = None
-
     if existing is not None and Confirm.ask(
         "\nExisting config.json found. Merge new sources into it?",
         default=True,
