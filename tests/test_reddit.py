@@ -275,6 +275,26 @@ def test_reddit_listing_filtered_by_min_score_does_not_fall_back():
     assert result.failures == {}
 
 
+def test_login_redirect_is_not_an_empty_listing():
+    def handler(request):
+        if request.url.path == "/login/":
+            return httpx.Response(200, text="Sign in")
+        if request.url.host == "old.reddit.com":
+            return httpx.Response(302, headers={"Location": "/login/?reason=lor2"})
+        return httpx.Response(403 if request.url.path.endswith(".json") else 404)
+
+    async def run():
+        config = _make_config(fetch_comments=0)
+        config.users = [RedditUserConfig(username="tester")]
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await RedditScraper(config, client).fetch(datetime.now(timezone.utc))
+
+    result = asyncio.run(run())
+    assert result.status == "failure"
+    assert "HTML: redirected to login; JSON: HTTP 403; RSS: HTTP 404" in result.failures["r/LocalLLaMA"]
+    assert "JSON: HTTP 403; HTML: redirected to login" in result.failures["u/tester"]
+
+
 def test_reddit_listing_old_failure_falls_back_to_json_then_rss():
     requests = []
 
@@ -338,7 +358,9 @@ def test_reddit_user_profile_propagates() -> None:
         fetch_comments=0,
     )
     scraper = RedditScraper(config, AsyncMock())
-    scraper._reddit_get = AsyncMock(return_value=_listing_payload())
+    payload = _listing_payload()
+    del payload["data"]["children"][0]["data"]["score"]
+    scraper._reddit_get = AsyncMock(return_value=payload)
 
     items = asyncio.run(
         scraper.fetch(datetime.now(timezone.utc) - timedelta(hours=1))
@@ -346,6 +368,7 @@ def test_reddit_user_profile_propagates() -> None:
 
     assert len(items) == 1
     assert items[0].profile == "user-profile"
+    assert items[0].metadata["score"] is None
 
 
 def test_reddit_comments_use_old_reddit_first():
@@ -720,7 +743,8 @@ def test_reddit_json_link_post_url_is_absolute(url, expected):
     assert [str(item.url) for item in result.items] == [expected]
 
 
-def test_reddit_user_json_blocked_falls_back_to_old_html():
+@pytest.mark.parametrize("attribute, expected", [('data-score="0"', 0), ("", None)])
+def test_reddit_user_json_blocked_falls_back_to_old_html(attribute, expected):
     requests = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -728,7 +752,7 @@ def test_reddit_user_json_blocked_falls_back_to_old_html():
         if request.url.path.endswith("/submitted.json"):
             return httpx.Response(403, text="blocked")
         if request.url.host == "old.reddit.com" and request.url.path == "/user/spez/submitted/":
-            return httpx.Response(200, text=_old_listing_html())
+            return httpx.Response(200, text=_old_listing_html().replace('data-score="42"', attribute))
         raise AssertionError(f"unexpected url: {request.url}")
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
@@ -749,6 +773,7 @@ def test_reddit_user_json_blocked_falls_back_to_old_html():
     assert len(result.items) == 1
     assert result.items[0].title == "Old HTML post"
     assert result.items[0].profile == "user-profile"
+    assert result.items[0].metadata["score"] == expected
 
 
 def test_comments_of_at_most_two_posts_are_requested_at_once():

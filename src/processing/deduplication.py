@@ -98,6 +98,9 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
             if item is primary:
                 continue
             for key, value in item.metadata.items():
+                # A score on one platform says nothing about votes on another.
+                if key == "score" and item.source_type != primary.source_type:
+                    continue
                 if primary.metadata.get(key) is None:
                     primary.metadata[key] = value
             merge_content(primary, item)

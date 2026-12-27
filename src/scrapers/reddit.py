@@ -47,7 +47,19 @@ MAX_COMMENT_CONCURRENCY = 2
 
 
 class RedditBlockedError(Exception):
-    """Raised when Reddit blocks an unauthenticated JSON listing request."""
+    """An anonymous Reddit listing was blocked or unavailable."""
+
+
+def _check_listing(response: httpx.Response) -> None:
+    response.raise_for_status()
+    if response.url.path.rstrip("/") == "/login":
+        raise RedditBlockedError("redirected to login")
+
+
+def _failure_reason(exc: Exception) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP {exc.response.status_code}"
+    return str(exc) if isinstance(exc, RedditBlockedError) else type(exc).__name__
 
 
 class RedditScraper(BaseScraper):
@@ -76,14 +88,14 @@ class RedditScraper(BaseScraper):
     async def _fetch_subreddit(
         self, cfg: RedditSubredditConfig, since: datetime
     ) -> List[ContentItem]:
-        html_items = await self._fetch_subreddit_html(cfg, since)
-        if html_items is not None:
-            return html_items
-
-        logger.warning(
-            "Reddit old HTML returned no posts for r/%s; falling back to JSON",
-            cfg.subreddit,
-        )
+        try:
+            html_items = await self._fetch_subreddit_html(cfg, since)
+            if html_items is not None:
+                return html_items
+            html_reason = "no posts found"
+        except (httpx.HTTPError, RedditBlockedError) as exc:
+            html_reason = _failure_reason(exc)
+        logger.warning("Reddit HTML for r/%s: %s; trying JSON", cfg.subreddit, html_reason)
         params: dict[str, Any] = {"limit": min(cfg.fetch_limit, 100), "raw_json": 1}
         if cfg.sort in ("top", "controversial"):
             params["t"] = cfg.time_filter
@@ -91,12 +103,19 @@ class RedditScraper(BaseScraper):
         url = f"{REDDIT_BASE}/r/{cfg.subreddit}/{cfg.sort}.json"
         try:
             data = await self._reddit_get(url, params)
-        except RedditBlockedError:
-            logger.warning(
-                "Reddit blocked JSON listing for r/%s; falling back to RSS",
-                cfg.subreddit,
-            )
-            return await self._fetch_subreddit_rss(cfg, since)
+        except RedditBlockedError as blocked:
+            logger.warning("Reddit JSON for r/%s: %s; trying RSS", cfg.subreddit, blocked)
+            try:
+                return await self._fetch_subreddit_rss(cfg, since)
+            except (httpx.HTTPError, RedditBlockedError) as exc:
+                raise RedditBlockedError(
+                    f"Anonymous Reddit access failed (HTML: {html_reason}; JSON: {blocked}; "
+                    f"RSS: {_failure_reason(exc)}). Check whether the subreddit is public."
+                ) from exc
+        except httpx.HTTPError as exc:
+            raise RedditBlockedError(
+                f"Reddit listing failed (HTML: {html_reason}; JSON: {_failure_reason(exc)})"
+            ) from exc
         if not data:
             return []
 
@@ -131,11 +150,11 @@ class RedditScraper(BaseScraper):
                 "Accept": "application/atom+xml,application/xml,text/xml,*/*",
             },
         )
-        response.raise_for_status()
+        _check_listing(response)
 
         feed = feedparser.parse(io.BytesIO(response.content))
         if feed.bozo and not feed.entries:
-            raise ValueError("Invalid Reddit RSS feed")
+            raise RedditBlockedError("invalid feed")
         items = []
         for entry in feed.entries[: cfg.fetch_limit]:
             published_at = self._parse_rss_date(entry)
@@ -215,22 +234,11 @@ class RedditScraper(BaseScraper):
         if cfg.sort in ("top", "controversial"):
             params["t"] = cfg.time_filter
 
-        try:
-            response = await self.client.get(
-                url,
-                params=params,
-                headers={
-                    **REDDIT_HEADERS,
-                    "Accept": "text/html,application/xhtml+xml,*/*",
-                },
-                follow_redirects=True,
-            )
-            response.raise_for_status()
-        except httpx.HTTPError as e:
-            logger.warning(
-                "Reddit old HTML request failed for r/%s: %s", cfg.subreddit, e
-            )
-            return None
+        response = await self.client.get(
+            url, params=params, follow_redirects=True,
+            headers={**REDDIT_HEADERS, "Accept": "text/html,application/xhtml+xml,*/*"},
+        )
+        _check_listing(response)
 
         posts = self._parse_old_reddit_posts(
             response.text, cfg.fetch_limit, cfg.subreddit
@@ -282,7 +290,7 @@ class RedditScraper(BaseScraper):
                     "permalink": permalink,
                     "author": str(thing.get("data-author") or "unknown"),
                     "created_utc": self._parse_old_reddit_timestamp(thing),
-                    "score": self._parse_int(thing.get("data-score"), default=0),
+                    "score": self._parse_int(thing.get("data-score")),
                     "upvote_ratio": None,
                     "num_comments": self._parse_comment_count(thing),
                     "selftext": selftext,
@@ -312,11 +320,11 @@ class RedditScraper(BaseScraper):
         return 0
 
     @staticmethod
-    def _parse_int(value: Any, default: int = 0) -> int:
+    def _parse_int(value: Any) -> int | None:
         try:
             return int(str(value).replace(",", ""))
         except (TypeError, ValueError):
-            return default
+            return None
 
     @classmethod
     def _parse_comment_count(cls, thing: Any) -> int:
@@ -324,7 +332,7 @@ class RedditScraper(BaseScraper):
         if not comments_el:
             return 0
         match = re.search(r"[\d,]+", comments_el.get_text(" ", strip=True))
-        return cls._parse_int(match.group(0), default=0) if match else 0
+        return (cls._parse_int(match.group(0)) or 0) if match else 0
 
     @staticmethod
     def _parse_flair(thing: Any) -> Optional[str]:
@@ -345,12 +353,15 @@ class RedditScraper(BaseScraper):
         url = f"{REDDIT_BASE}/user/{cfg.username}/submitted.json"
         try:
             data = await self._reddit_get(url, params)
-        except RedditBlockedError:
-            logger.warning(
-                "Reddit blocked JSON listing for u/%s; falling back to old HTML",
-                cfg.username,
-            )
-            return await self._fetch_user_html(cfg, since)
+        except RedditBlockedError as blocked:
+            logger.warning("Reddit JSON for u/%s: %s; trying HTML", cfg.username, blocked)
+            try:
+                return await self._fetch_user_html(cfg, since)
+            except (httpx.HTTPError, RedditBlockedError) as exc:
+                raise RedditBlockedError(
+                    f"Anonymous Reddit access failed (JSON: {blocked}; HTML: {_failure_reason(exc)}). "
+                    "Check whether the user profile is public."
+                ) from exc
         if not data:
             return []
 
@@ -382,7 +393,7 @@ class RedditScraper(BaseScraper):
             params,
             {**REDDIT_HEADERS, "Accept": "text/html,application/xhtml+xml,*/*"},
         )
-        response.raise_for_status()
+        _check_listing(response)
 
         posts = self._parse_old_reddit_posts(response.text, cfg.fetch_limit)
         return await self._process_posts(
@@ -415,7 +426,8 @@ class RedditScraper(BaseScraper):
             )
             if created < since:
                 continue
-            if post.get("score", 0) < min_score:
+            # An unknown score passes only when no positive minimum is required.
+            if (post.get("score") or 0) < min_score:
                 continue
             valid_posts.append(post)
             if fetch_comments > 0:
@@ -528,7 +540,7 @@ class RedditScraper(BaseScraper):
                 {
                     "author": str(comment_el.get("data-author") or "anon"),
                     "body": body,
-                    "score": self._parse_int(comment_el.get("data-score"), default=0),
+                    "score": self._parse_int(comment_el.get("data-score")) or 0,
                 }
             )
 
@@ -582,7 +594,7 @@ class RedditScraper(BaseScraper):
             published_at=created,
             profile=profile,
             metadata={
-                "score": post.get("score", 0),
+                "score": post.get("score"),
                 "upvote_ratio": post.get("upvote_ratio"),
                 "num_comments": post.get("num_comments", 0),
                 "subreddit": subreddit,
@@ -635,6 +647,6 @@ class RedditScraper(BaseScraper):
             logger.info("Reddit blocked comments request for %s; continuing without comments", url)
             return None
         if response.status_code == 403:
-            raise RedditBlockedError(url)
-        response.raise_for_status()
+            raise RedditBlockedError("HTTP 403")
+        _check_listing(response)
         return response.json()
