@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
+from dotenv import load_dotenv
 from rich.console import Console
 
 from src.ai.client import create_ai_client
@@ -21,6 +23,7 @@ def _prepare_main(monkeypatch, load_presets_calls):
         load_presets_calls.append(kwargs)
         raise _StopWizard()
 
+    monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
     monkeypatch.setattr(wizard, "configure_logging", lambda console, level=None: None)
     monkeypatch.setattr(wizard.console, "print", lambda *args, **kwargs: None)
     monkeypatch.setattr(
@@ -324,6 +327,9 @@ def test_data_dir_and_config_flags_are_forwarded_to_storage_and_presets(monkeypa
         def __init__(self, data_dir, config_path):
             storage_calls.append({"data_dir": data_dir, "config_path": config_path})
 
+        def load_config(self):
+            raise FileNotFoundError
+
     _prepare_main(monkeypatch, load_presets_calls)
     monkeypatch.setattr(wizard, "StorageManager", RecordingStorage)
     monkeypatch.setattr(
@@ -348,6 +354,9 @@ def test_data_dir_and_config_default_to_data_directory(monkeypatch):
         def __init__(self, data_dir, config_path):
             storage_calls.append({"data_dir": data_dir, "config_path": config_path})
 
+        def load_config(self):
+            raise FileNotFoundError
+
     _prepare_main(monkeypatch, load_presets_calls)
     monkeypatch.setattr(wizard, "StorageManager", RecordingStorage)
     monkeypatch.setattr("sys.argv", ["horizon-wizard"])
@@ -367,6 +376,9 @@ def test_missing_custom_presets_falls_back_to_bundled_file(monkeypatch, tmp_path
     class RecordingStorage:
         def __init__(self, data_dir, config_path):
             pass
+
+        def load_config(self):
+            raise FileNotFoundError
 
     _prepare_main(monkeypatch, load_presets_calls)
     monkeypatch.setattr(wizard, "StorageManager", RecordingStorage)
@@ -389,6 +401,9 @@ def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch):
     class RecordingStorage:
         def __init__(self, data_dir, config_path):
             pass
+
+        def load_config(self):
+            raise FileNotFoundError
 
     _prepare_main(monkeypatch, load_presets_calls)
     monkeypatch.setattr(wizard, "StorageManager", RecordingStorage)
@@ -422,6 +437,7 @@ def test_wizard_saves_hackernews_setting(monkeypatch, tmp_path, previous, merge,
         storage.save_config(Config(ai=ai, sources={"hackernews": {"enabled": previous}}))
 
     monkeypatch.setattr("sys.argv", ["horizon-wizard", "--data-dir", str(tmp_path)])
+    monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
     monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
     monkeypatch.setattr(wizard, "configure_ai", lambda: ai)
     monkeypatch.setattr(wizard, "get_interests", lambda: "test")
@@ -433,3 +449,53 @@ def test_wizard_saves_hackernews_setting(monkeypatch, tmp_path, previous, merge,
     wizard.main()
 
     assert storage.load_config().sources.hackernews.enabled is expected
+
+
+@pytest.mark.parametrize("content", ["{broken", '{"version": "1.0", "ai": {}}'])
+def test_wizard_rejects_an_invalid_config_before_asking_anything(monkeypatch, tmp_path, capsys, content):
+    path = tmp_path / "config.json"
+    path.write_text(content)
+    monkeypatch.setattr("sys.argv", ["horizon-wizard", "--data-dir", str(tmp_path)])
+    monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
+    monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
+    monkeypatch.setattr(wizard, "console", Console(stderr=True, width=1000))
+    monkeypatch.setattr(wizard, "configure_ai", lambda: pytest.fail("The wizard asked a question"))
+
+    with pytest.raises(SystemExit) as error:
+        wizard.main()
+
+    assert error.value.code == 1
+    assert f"Fix or move {path}" in capsys.readouterr().err
+    assert path.read_text() == content
+
+
+def test_wizard_reports_an_unreadable_env_file(monkeypatch, tmp_path, capsys):
+    (tmp_path / ".env").write_bytes("KEY=x".encode("utf-16"))
+    monkeypatch.setattr("sys.argv", ["horizon-wizard", "--data-dir", str(tmp_path)])
+    monkeypatch.setattr(wizard, "load_dotenv", lambda: load_dotenv(tmp_path / ".env"))
+    monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
+    monkeypatch.setattr(wizard, "console", Console(stderr=True, width=1000))
+
+    with pytest.raises(SystemExit) as error:
+        wizard.main()
+
+    assert error.value.code == 1
+    assert "Cannot read .env" in capsys.readouterr().err
+
+
+def test_wizard_accepts_a_config_with_a_url_from_the_env_file(monkeypatch, tmp_path):
+    (tmp_path / "config.json").write_text(json.dumps({
+        "ai": {"provider": "ollama", "model": "test", "api_key_env": ""},
+        "sources": {"rss": [{"name": "Private", "url": "${TEST_FEED_URL}"}]},
+    }))
+    load_presets_calls = []
+    _prepare_main(monkeypatch, load_presets_calls)
+    monkeypatch.setattr(
+        wizard, "load_dotenv", lambda: monkeypatch.setenv("TEST_FEED_URL", "https://example.com/feed")
+    )
+    monkeypatch.setattr("sys.argv", ["horizon-wizard", "--data-dir", str(tmp_path)])
+
+    with pytest.raises(_StopWizard):
+        wizard.main()
+
+    assert len(load_presets_calls) == 1
