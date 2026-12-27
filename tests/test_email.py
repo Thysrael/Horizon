@@ -6,6 +6,7 @@ from email.policy import default
 from unittest.mock import Mock, call
 
 import pytest
+from bs4 import BeautifulSoup
 from pydantic import ValidationError
 
 from src.models import EmailConfig
@@ -374,6 +375,30 @@ def test_send_daily_summary_does_not_link_unsafe_details_href(monkeypatch):
     assert "[click](javascript:alert(1))" not in text_body
     assert "- click \\[me\\]\\(https://evil.example\\)" in text_body
     assert "click [me](https://evil.example)" in html_body
+
+
+def test_send_daily_summary_shows_angle_brackets_in_reference_titles(monkeypatch):
+    monkeypatch.setenv("EMAIL_PASSWORD", "secret")
+    monkeypatch.setattr("src.services.email.smtplib.SMTP_SSL", FakeSMTP)
+    FakeSMTP.instances = []
+    summary = """# Daily
+
+<details><summary>References</summary>
+<ul>
+<li><a href="https://example.com/a">Using Vec&lt;T&gt; and &lt;script&gt;</a></li>
+</ul>
+</details>
+
+`a\\<b`
+"""
+
+    EmailManager(_email_config()).send_daily_summary(summary, "Daily", ["user@example.com"])
+
+    html_body = FakeSMTP.instances[0].messages[0].get_payload()[1].get_payload(decode=True).decode()
+    link = BeautifulSoup(html_body, "html.parser").find("a", href="https://example.com/a")
+    assert link.get_text() == "Using Vec<T> and <script>"
+    assert "<script" not in html_body
+    assert r"<code>a\&lt;b</code>" in html_body
 
 
 def test_check_subscriptions_skips_imap_when_disabled(monkeypatch):

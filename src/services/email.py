@@ -71,6 +71,12 @@ if markdown is not None:
                 element.text = markdown.util.AtomicString(markdown.util.code_escape(code))
             return element, start, end
 
+    class _EmailAngleBracketProcessor(markdown.inlinepatterns.InlineProcessor):
+        """Drop the backslash of \\<, which Python-Markdown doesn't treat as an escape."""
+
+        def handleMatch(self, match, data):
+            return "&lt;", match.start(0), match.end(0)
+
 
 def _find_subscriber(subscribers: List[str], address: str) -> str | None:
     """Return the stored subscriber matching address, ignoring letter case.
@@ -106,6 +112,8 @@ def _render_email_markdown(value: str) -> str:
     parser.inlinePatterns.register(
         _EmailCodeInlineProcessor(markdown.inlinepatterns.BACKTICK_RE), "backtick", 190
     )
+    # After code spans (190) and Markdown's own escapes (180), so both are left alone.
+    parser.inlinePatterns.register(_EmailAngleBracketProcessor(r"\\&lt;"), "escaped_lt", 175)
     return parser.convert(value)
 
 
