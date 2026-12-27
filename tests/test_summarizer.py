@@ -791,6 +791,30 @@ def test_generate_summary_preserves_normal_http_links():
     assert 'href="https://docs.example.com/path?q=one&amp;lang=en"' in result
 
 
+def test_references_list_a_page_cited_by_two_blocks_once():
+    summarizer = DailySummarizer()
+    item = _make_item(1)
+    # Two searches can return the same page, sometimes with a different title.
+    item.processing.artifacts["en"].blocks = [
+        ContentBlock(id="background", title="Background", content="Context.", source_refs=["tool-1-1", "tool-1-2"]),
+        ContentBlock(id="impact", title="Impact", content="Effect.", source_refs=["tool-2-1", "tool-2-2"]),
+    ]
+    item.processing.artifacts["en"].sources = [
+        ArtifactSource(id="tool-1-1", title="Qt 6.12 LTS Released!", url="https://www.qt.io/blog/qt-6.12-released"),
+        ArtifactSource(id="tool-1-2", title="Notes", url="https://example.com/notes?v=1"),
+        ArtifactSource(id="tool-2-1", title="Qt 6 . 12 LTS Released !", url="https://www.qt.io/blog/qt-6.12-released"),
+        ArtifactSource(id="tool-2-2", title="Notes", url="https://example.com/notes?v=2"),
+    ]
+
+    result = _run_async(summarizer.generate_summary([item], "2026-04-25", 1))
+
+    assert re.findall(r'<li><a href="([^"]+)">([^<]+)</a></li>', result) == [
+        ("https://www.qt.io/blog/qt-6.12-released", "Qt 6.12 LTS Released!"),
+        ("https://example.com/notes?v=1", "Notes"),
+        ("https://example.com/notes?v=2", "Notes"),
+    ]
+
+
 @pytest.mark.parametrize(
     "text",
     ["2026. A big year.", "1. Install\n2. Run", "   10. Indented", "- dash", "+ plus"],
