@@ -408,10 +408,14 @@ class DailySummarizer:
         sources = artifact.sources if artifact else []
         if sources:
             reference_items = []
+            listed_urls = set()  # separate searches for two blocks can return the same page
             for source in sources:
                 reference_title = isolate_ltr(html.escape(source.title, quote=True), language)
                 reference_url = _safe_url(source.url)
+                if reference_url in listed_urls:
+                    continue
                 if reference_url:
+                    listed_urls.add(reference_url)
                     reference_items.append(f'<li><a href="{reference_url}">{reference_title}</a></li>\n')
                 else:
                     reference_items.append(f"<li>{reference_title}</li>\n")
