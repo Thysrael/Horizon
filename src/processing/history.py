@@ -14,6 +14,7 @@ from urllib.parse import urldefrag
 
 from ..ai.localization import LABELS
 from ..common.links import encode_digest_url
+from .deduplication import deduplication_url_key
 
 logger = logging.getLogger(__name__)
 
@@ -58,9 +59,13 @@ def _tokenize(text: str) -> list[str]:
     return terms
 
 
-def _url_key(url: str) -> str:
+def _url_key(url: str) -> object:
     # Digest links are percent-encoded by the renderer; item URLs may not be.
-    return encode_digest_url(urldefrag(url)[0]).rstrip("/")
+    encoded = encode_digest_url(url)
+    try:
+        return deduplication_url_key(encoded)
+    except ValueError:  # An archived link can be malformed.
+        return urldefrag(encoded)[0].rstrip("/")
 
 
 @dataclass(frozen=True)

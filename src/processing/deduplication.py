@@ -28,7 +28,7 @@ _TRACKING_QUERY_PARAMETERS = {
 }
 
 
-def _deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str, str]:
+def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str, str]:
     """Ignore fragments and tracking, preserving other query parts in order."""
     parsed = urlsplit(url)
     scheme = parsed.scheme.lower()
@@ -84,7 +84,7 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
             route: str | tuple[str, ...] = tuple(p.strip() for p in item.profile)
         else:
             route = (item.profile or "auto").strip() or "auto"
-        url_groups[(_deduplication_url_key(str(item.url)), route)].append(item)
+        url_groups[(deduplication_url_key(str(item.url)), route)].append(item)
 
     merged = []
     for group in url_groups.values():
