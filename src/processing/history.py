@@ -10,10 +10,12 @@ import math
 from pathlib import Path
 import re
 from typing import Any
+import unicodedata
 from urllib.parse import urldefrag
 
 from ..ai.localization import LABELS
 from ..common.links import encode_digest_url
+from .deduplication import deduplication_url_key
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +51,7 @@ def _plain_text(text: str) -> str:
 def _tokenize(text: str) -> list[str]:
     """Use whole words and overlapping CJK bigrams, without a segmenter."""
     terms = []
-    for match in _WORDS.finditer(text.casefold()):
+    for match in _WORDS.finditer(unicodedata.normalize("NFC", text).casefold()):
         word = match[0]
         if match[1] and len(word) > 1:
             terms.extend(word[index:index + 2] for index in range(len(word) - 1))
@@ -58,9 +60,13 @@ def _tokenize(text: str) -> list[str]:
     return terms
 
 
-def _url_key(url: str) -> str:
+def _url_key(url: str) -> object:
     # Digest links are percent-encoded by the renderer; item URLs may not be.
-    return encode_digest_url(urldefrag(url)[0]).rstrip("/")
+    encoded = encode_digest_url(url)
+    try:
+        return deduplication_url_key(encoded)
+    except ValueError:  # An archived link can be malformed.
+        return urldefrag(encoded)[0].rstrip("/")
 
 
 @dataclass(frozen=True)

@@ -4,7 +4,6 @@ import asyncio
 import calendar
 import io
 import logging
-import math
 import re
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -15,7 +14,7 @@ import feedparser
 import httpx
 from bs4 import BeautifulSoup
 
-from .base import RATE_LIMIT_MAX_WAIT_SEC, BaseScraper, FetchResult
+from .base import RATE_LIMIT_MAX_WAIT_SEC, BaseScraper, FetchResult, retry_after_seconds
 from .feed_text import feed_field
 from ..models import (
     Comment,
@@ -43,27 +42,6 @@ REDDIT_HEADERS = {
     "Referer": f"{REDDIT_BASE}/",
 }
 MAX_COMMENT_CONCURRENCY = 2
-
-
-def _retry_after_seconds(value: Optional[str], now: Optional[datetime] = None) -> int:
-    """Parse Retry-After delta-seconds or HTTP-date, defaulting to five seconds."""
-    if not value:
-        return 5
-    try:
-        return max(0, int(value))
-    except ValueError:
-        pass
-
-    try:
-        retry_at = parsedate_to_datetime(value)
-        if retry_at.tzinfo is None:
-            retry_at = retry_at.replace(tzinfo=timezone.utc)
-        current = now or datetime.now(timezone.utc)
-        if current.tzinfo is None:
-            current = current.replace(tzinfo=timezone.utc)
-        return max(0, math.ceil((retry_at - current).total_seconds()))
-    except (TypeError, ValueError, OverflowError):
-        return 5
 
 
 class RedditBlockedError(Exception):
@@ -97,7 +75,7 @@ class RedditScraper(BaseScraper):
         self, cfg: RedditSubredditConfig, since: datetime
     ) -> List[ContentItem]:
         html_items = await self._fetch_subreddit_html(cfg, since)
-        if html_items:
+        if html_items is not None:
             return html_items
 
         logger.warning(
@@ -224,7 +202,12 @@ class RedditScraper(BaseScraper):
 
     async def _fetch_subreddit_html(
         self, cfg: RedditSubredditConfig, since: datetime
-    ) -> List[ContentItem]:
+    ) -> Optional[List[ContentItem]]:
+        """Return None when old Reddit gave no posts, so the caller tries JSON.
+
+        An empty list means every post was filtered out. Falling back then would
+        reach RSS, which has no scores and cannot apply min_score.
+        """
         url = f"{OLD_REDDIT_BASE}/r/{cfg.subreddit}/{cfg.sort}/"
         params: dict[str, Any] = {"limit": min(cfg.fetch_limit, 100)}
         if cfg.sort in ("top", "controversial"):
@@ -245,11 +228,13 @@ class RedditScraper(BaseScraper):
             logger.warning(
                 "Reddit old HTML request failed for r/%s: %s", cfg.subreddit, e
             )
-            return []
+            return None
 
         posts = self._parse_old_reddit_posts(
             response.text, cfg.fetch_limit, cfg.subreddit
         )
+        if not posts:
+            return None
         return await self._process_posts(
             posts,
             since,
@@ -628,7 +613,7 @@ class RedditScraper(BaseScraper):
             url, params=params, headers=headers, follow_redirects=True,
         )
         if response.status_code == 429:
-            retry_after = min(_retry_after_seconds(response.headers.get("Retry-After")), RATE_LIMIT_MAX_WAIT_SEC)
+            retry_after = min(retry_after_seconds(response.headers.get("Retry-After")), RATE_LIMIT_MAX_WAIT_SEC)
             logger.warning("Reddit rate limited, retrying after %ds", retry_after)
             await asyncio.sleep(retry_after)
             response = await self.client.get(
