@@ -40,6 +40,25 @@ def merge(items: list[ContentItem]) -> list[ContentItem]:
     return orchestrator.merge_cross_source_duplicates(items)
 
 
+def test_zero_score_belongs_to_the_primary_story() -> None:
+    url = "https://example.com/story"
+    reddit = item(
+        "reddit", url, source_type=SourceType.REDDIT, content="full story",
+        metadata={"score": 0, "is_self": False, "category": None},
+    )
+    hn = item(
+        "hn", url, source_type=SourceType.HACKERNEWS,
+        metadata={"score": 123, "category": "tech", "descendants": 20},
+    )
+
+    for pair in ([reddit, hn], [hn, reddit]):
+        primary, = merge(pair)
+        assert primary.source_type == SourceType.REDDIT
+        assert primary.metadata["score"] == 0
+        assert primary.metadata["category"] == "tech"
+        assert primary.metadata["descendants"] == 20
+
+
 def test_normalizes_host_case_default_ports_path_trailing_slash_and_fragment() -> None:
     items = [
         item("one", "https://EXAMPLE.com:443/story/#first"),
