@@ -467,8 +467,8 @@ Source entries also accept `profile`:
 
 An unknown profile ID is an error. For nested sources, set the field on the
 item-producing entry, such as an RSS feed, Reddit subreddit or user, Telegram
-channel, or OpenBB watchlist. See [Source Routing](profiles.md#source-routing)
-for validation and fallback rules.
+channel, Bluesky user or keyword query, or OpenBB watchlist. See
+[Source Routing](profiles.md#source-routing) for validation and fallback rules.
 
 ### GitHub
 
@@ -647,6 +647,58 @@ You can configure users, keywords, or both. Results are filtered to the current 
 For example, the configuration above starts three discovery runs: one for both users and one for each of the two keywords. Each run requests up to 100 tweets, for up to 300 before time filtering and deduplication. Adding keyword queries increases Apify usage; optional reply expansion starts additional runs.
 
 The scraper uses the `altimis/scweet` actor by default. You can override it with `actor_id` if needed.
+
+### Bluesky
+
+Bluesky scraping uses the unauthenticated ATProto AppView HTTP API, so no app password or session is required. Author feeds are fetched from `https://public.api.bsky.app` by default. Keyword search uses `https://api.bsky.app` by default because `public.api.bsky.app` rejects unauthenticated `searchPosts` requests. A custom `api_base` is used for both author feeds and searches. Author feeds and keyword searches are independent targets; duplicate posts are merged by AT URI within a run.
+
+```json
+{
+  "sources": {
+    "bluesky": {
+      "enabled": true,
+      "api_base": "https://public.api.bsky.app",
+      "users": [
+        {
+          "handle": "bsky.app",
+          "enabled": true,
+          "fetch_limit": 30,
+          "min_likes": 0,
+          "exclude_replies": true,
+          "exclude_reposts": true,
+          "profile": "tech-news"
+        }
+      ],
+      "keywords": [
+        {
+          "query": "open source LLM",
+          "enabled": true,
+          "fetch_limit": 30,
+          "min_likes": 0,
+          "lang": "en",
+          "sort": "latest",
+          "profile": "tech-news"
+        }
+      ]
+    }
+  }
+}
+```
+
+- `enabled` — enable or disable Bluesky fetching globally (default: `false`)
+- `api_base` — AppView origin for author feeds (default: `https://public.api.bsky.app`). Keyword search uses `https://api.bsky.app` when this is left at the default, because `public.api.bsky.app` rejects unauthenticated `searchPosts`. Any other value is used for both author feeds and searches.
+- `users` — public accounts to monitor
+- `handle` — Bluesky handle, with or without a leading `@`
+- `keywords` — public post search queries
+- `query` — search text passed to `app.bsky.feed.searchPosts`
+- `fetch_limit` — maximum posts to inspect per user or query per run (default: `30`)
+- `min_likes` — skip posts with fewer likes than this threshold (default: `0`)
+- `exclude_replies` / `exclude_reposts` — user-feed filters (defaults: `true`)
+- `lang` — optional language filter for keyword search
+- `sort` — keyword search order: `"latest"` (default) or `"top"`
+- `profile` — optional processing profile on the source, a user, or a query
+
+Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (capped at 60 seconds) and retry once. A failing handle or query is reported without aborting the rest of the Bluesky fetch.
 
 ### OpenBB Financial News
 

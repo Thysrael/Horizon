@@ -287,3 +287,54 @@ When users are configured, a single profile run fetches their timelines together
 - `cookie_file_pattern` — glob matched inside `cookie_dir` for cookie files (default: `x_cookies_*.json`)
 
 **Extracted data**: tweet text in `content`, URL, author, publish time, likes, retweets, replies, views, category, and (optionally) typed reply comments in `comments`.
+
+## Bluesky
+
+**File**: `src/scrapers/bluesky.py`
+
+Uses the unauthenticated ATProto AppView HTTP API:
+
+- `GET {api_base}/xrpc/app.bsky.feed.getAuthorFeed` — public posts for a handle (`actor`, `limit`, `filter`). Default `api_base` is `https://public.api.bsky.app`.
+- `GET https://api.bsky.app/xrpc/app.bsky.feed.searchPosts` — public keyword search (`q`, `limit`, `sort`, optional `lang` and `since`) when `api_base` is the default. `public.api.bsky.app` rejects unauthenticated `searchPosts` (HTTP 403), so search is sent to `https://api.bsky.app` unless a custom `api_base` is configured, in which case that origin is used for both methods.
+
+Author feeds use `filter=posts_no_replies` when `exclude_replies` is true, otherwise `posts_with_replies`. Reposts in an author feed are dropped when `exclude_reposts` is true. Keyword searches pass `since` as an ATProto timestamp so the AppView can bound the result set; items are still filtered to the collection window locally.
+
+Users and keyword queries are fetched independently with `result.collect(...)`, so one failing handle or query does not fail the rest of the Bluesky source. Posts are deduplicated by AT URI within a fetch run. HTTP 429 responses wait for `Retry-After` (capped at 60 seconds) and retry once.
+
+**Config** (`sources.bluesky`):
+
+```json
+{
+  "enabled": true,
+  "api_base": "https://public.api.bsky.app",
+  "users": [
+    {
+      "handle": "bsky.app",
+      "fetch_limit": 30,
+      "min_likes": 0,
+      "exclude_replies": true,
+      "exclude_reposts": true
+    }
+  ],
+  "keywords": [
+    {
+      "query": "open source LLM",
+      "fetch_limit": 30,
+      "min_likes": 0,
+      "lang": "en",
+      "sort": "latest"
+    }
+  ]
+}
+```
+
+- `enabled` — Bluesky is off until this is `true` (default: `false`)
+- `api_base` — AppView origin for author feeds (default: `https://public.api.bsky.app`). Keyword search uses `https://api.bsky.app` at that default because `public.api.bsky.app` rejects unauthenticated `searchPosts`; a custom origin is used for both feeds and searches.
+- `users[].handle` — account handle; a leading `@` is stripped
+- `keywords[].query` — search text
+- `fetch_limit` — posts requested per user or query (default: `30`, AppView cap `100`)
+- `min_likes` — minimum like count
+- `exclude_replies` / `exclude_reposts` — author-feed filters (defaults: `true`)
+- `lang` / `sort` — keyword-search language and `"latest"` / `"top"` ordering
+
+**Extracted data**: canonical `https://bsky.app/profile/{handle}/post/{rkey}` URL, a concise title from the first line or sentence (or an external embed title), post text plus external embed title/description/URI and quoted post text in `content`, and metadata for `handle`, `display_name`, `likes`, `reposts`, `replies`, `external_url`, and `query` when the item came from keyword search.
