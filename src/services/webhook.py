@@ -308,9 +308,9 @@ class WebhookNotifier:
         """Render the final request URL, body, and headers for the given variables."""
         request_url = cast(str, _render(self.url or "", variables))
         headers = _extract_headers(self.config.headers)
+        headers = {k: v for k, v in headers.items() if k.lower() != "content-type"}
         card = variables.get("_wecom_card")
         if card is not None:
-            headers = {k: v for k, v in headers.items() if k.lower() != "content-type"}
             headers["Content-Type"] = "application/json"
             return request_url, card.render(), headers
 

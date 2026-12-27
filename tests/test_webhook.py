@@ -341,6 +341,21 @@ class TestWebhookPreview:
         assert preview["headers"]["Content-Type"] == "application/json"
         del os.environ[_TEST_URL_ENV]
 
+    def test_build_preview_replaces_configured_content_type_in_any_case(self):
+        os.environ[_TEST_URL_ENV] = _TEST_URL
+        config = WebhookConfig(
+            enabled=True,
+            url_env=_TEST_URL_ENV,
+            request_body={"content": "hello"},
+            headers="content-type: text/plain\nX-Trace: ok",
+        )
+        notifier = WebhookNotifier(config)
+
+        preview = notifier.build_preview({})
+
+        assert preview["headers"] == {"X-Trace": "ok", "Content-Type": "application/json"}
+        del os.environ[_TEST_URL_ENV]
+
 
 class TestCollapsibleLayoutOtherMessages:
     @pytest.mark.parametrize("platform", ["feishu", "lark"])
