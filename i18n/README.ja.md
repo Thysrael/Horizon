@@ -263,7 +263,7 @@ cp data/config.example.json data/config.json  # 情報源をカスタマイズ
 }
 ```
 
-- `api_key_env`にはシークレット自体ではなく**環境変数名**を指定し、実際のキーは`.env`に記述します（例: `OPENAI_API_KEY=sk-your-key`、Geminiの場合は`"provider": "gemini"`、`"model": "gemini-2.0-flash"`、`"api_key_env": "GOOGLE_API_KEY"`）。
+- `api_key_env`にはシークレット自体ではなく**環境変数名**を指定し、実際のキーは`.env`に記述します（例: `OPENAI_API_KEY=sk-your-key`、Geminiの場合は`"provider": "gemini"`、`"model": "gemini-3.6-flash"`、`"api_key_env": "GOOGLE_API_KEY"`）。
 - `data/config.json`内の任意の文字列は`${VAR_NAME}`で環境変数を参照できます（`ai.base_url`、非公開RSS URL、webhookエンドポイント、カスタムヘッダー等に便利）。
 - 情報源で`"profile"`を明示するとそのプロファイルを直接使用し、省略または`"auto"`で全プロファイルから自動選択、`["tech-news", "finance-news"]`のような配列で候補を絞れます。
 
