@@ -317,13 +317,13 @@ class TestWebhookPreview:
         assert "<details>" not in preview["body"]
         del os.environ[_TEST_URL_ENV]
 
-    def test_build_preview_uses_request_body_override(self):
-        os.environ[_TEST_URL_ENV] = "https://example.com/webhook?token=secret"
+    def test_build_preview_overrides_body_and_content_type(self, monkeypatch):
+        monkeypatch.setenv(_TEST_URL_ENV, "https://example.com/webhook?token=secret")
         config = WebhookConfig(
             enabled=True,
             url_env=_TEST_URL_ENV,
             request_body={"content": "configured"},
-            headers="Authorization: Bearer secret\nX-Trace: ok",
+            headers="Authorization: Bearer secret\nX-Trace: ok\ncontent-type: text/plain",
         )
         notifier = WebhookNotifier(config)
 
@@ -336,25 +336,11 @@ class TestWebhookPreview:
         parsed = json.loads(preview["body"])
         assert parsed["content"] == "override"
         assert preview["url"] == _TEST_URL
-        assert preview["headers"]["Authorization"] == "<redacted>"
-        assert preview["headers"]["X-Trace"] == "ok"
-        assert preview["headers"]["Content-Type"] == "application/json"
-        del os.environ[_TEST_URL_ENV]
-
-    def test_build_preview_replaces_configured_content_type_in_any_case(self):
-        os.environ[_TEST_URL_ENV] = _TEST_URL
-        config = WebhookConfig(
-            enabled=True,
-            url_env=_TEST_URL_ENV,
-            request_body={"content": "hello"},
-            headers="content-type: text/plain\nX-Trace: ok",
-        )
-        notifier = WebhookNotifier(config)
-
-        preview = notifier.build_preview({})
-
-        assert preview["headers"] == {"X-Trace": "ok", "Content-Type": "application/json"}
-        del os.environ[_TEST_URL_ENV]
+        assert preview["headers"] == {
+            "Authorization": "<redacted>",
+            "X-Trace": "ok",
+            "Content-Type": "application/json",
+        }
 
 
 class TestCollapsibleLayoutOtherMessages:
