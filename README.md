@@ -263,7 +263,7 @@ Minimal `data/config.json`:
 }
 ```
 
-- `api_key_env` is the **name** of an environment variable, not the secret itself. Put the real key in `.env` (e.g. `OPENAI_API_KEY=sk-your-key`). For Gemini, set `"provider": "gemini"`, `"model": "gemini-2.0-flash"`, and `"api_key_env": "GOOGLE_API_KEY"`.
+- `api_key_env` is the **name** of an environment variable, not the secret itself. Put the real key in `.env` (e.g. `OPENAI_API_KEY=sk-your-key`). For Gemini, set `"provider": "gemini"`, `"model": "gemini-3.6-flash"`, and `"api_key_env": "GOOGLE_API_KEY"`.
 - Any string in `data/config.json` can reference environment variables via `${VAR_NAME}` (useful for `ai.base_url`, private RSS URLs, webhook endpoints, or custom headers).
 - Set `"profile"` on a source to use it directly, omit it (or set `"auto"`) to match against all profiles, or pass an array like `["tech-news", "finance-news"]` to match among selected candidates.
 
