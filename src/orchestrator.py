@@ -19,6 +19,7 @@ from .ai.analyzer import ContentAnalyzer
 from .ai.enricher import ContentEnricher, EnrichmentBatchResult
 from .ai.tokens import reset_usage
 from .processing import ProfileRegistry, deduplication, filtering
+from .processing.content_filters import apply_content_filters
 from .processing.filtering import BalancedDigestResult
 from .processing.selection import DigestSelector, FilteringPipelineResult
 from .processing.tools import ToolRegistry
@@ -155,7 +156,16 @@ class HorizonOrchestrator:
                 f"{self.icons['merge']} Merged {total - len(merged)} cross-source duplicates "
                 f"→ {len(merged)} unique items\n"
             )
-        return report, merged
+        result = apply_content_filters(merged, self.config.collection.filters)
+        if result.dropped_count > 0:
+            breakdown = ", ".join(
+                f"{reason}: {count}" for reason, count in result.dropped_by_reason.items()
+            )
+            self.console.print(
+                f"{self.icons['cleanup']} Filtered {result.dropped_count} items "
+                f"before AI analysis ({breakdown})\n"
+            )
+        return report, result.items
 
     def merge_cross_source_duplicates(self, items: List[ContentItem]) -> List[ContentItem]:
         """Merge same-URL items using the same content policy as topic dedup."""

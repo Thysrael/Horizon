@@ -759,18 +759,40 @@ configuration. Each profile can use a different `threshold`; set it to `null` or
 omit that profile's settings to disable score filtering. See [Processing
 Profiles](profiles.md#filtering) and [Scoring](scoring.md).
 
-The runtime `collection` section controls the fetch window and contains only
-`time_window_hours`:
+The runtime `collection` section controls the fetch window and optional
+pre-scoring content filters. Empty `filters` (the default) is a no-op and
+leaves existing configs unchanged:
 
 ```json
 {
   "collection": {
-    "time_window_hours": 24
+    "time_window_hours": 24,
+    "filters": {
+      "exclude_keywords": [],
+      "exclude_domains": [],
+      "exclude_authors": [],
+      "include_keywords": []
+    }
   }
 }
 ```
 
 - `time_window_hours`: Fetch content from last N hours
+- `filters.exclude_keywords`: Drop items whose title or body contains any of
+  these substrings (case-insensitive)
+- `filters.exclude_domains`: Drop items whose URL host — or a string
+  `metadata.external_url` / `metadata.card_url` — is this domain or a subdomain.
+  Configured values are normalized (scheme, path, port, leading `www.` / `.`,
+  lowercase). `spam.com` matches `sub.spam.com` but not `notspam.com`
+- `filters.exclude_authors`: Drop items whose author matches exactly after
+  case-folding and stripping a leading `@`
+- `filters.include_keywords`: When non-empty, keep only items that match at
+  least one substring in the title or body. Exclude rules always take
+  precedence over this allowlist
+
+Filters run after cross-source duplicate merging and before AI analysis, so
+muted items never consume scoring tokens. Omit `filters` or leave every list
+empty to keep previous behavior.
 
 The runtime `digest` section controls final section order and optional balanced
 digest limits:
