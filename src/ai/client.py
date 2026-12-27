@@ -180,7 +180,7 @@ class AnthropicClient(AIClient):
 
         api_key = _resolve_api_key(config)
 
-        kwargs = {"api_key": api_key}
+        kwargs = {"api_key": api_key, "timeout": httpx.Timeout(600.0, connect=10.0)}
         if config.base_url:
             kwargs["base_url"] = config.base_url
 

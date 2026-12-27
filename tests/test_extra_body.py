@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from pydantic import ValidationError
 
@@ -143,3 +145,27 @@ def test_provider_chain_applies_extra_body_only_to_primary_provider() -> None:
 def test_extra_body_must_be_an_object() -> None:
     with pytest.raises(ValidationError):
         _ollama_config(extra_body=["enable_thinking"])
+
+
+def test_anthropic_client_allows_long_answers(monkeypatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    client = AnthropicClient(
+        AIConfig(
+            provider=AIProvider.ANTHROPIC, model="claude-test", api_key_env="ANTHROPIC_API_KEY", max_tokens=32000,
+        )
+    )
+    requests = []
+
+    def answer(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={
+            "id": "1", "type": "message", "role": "assistant", "model": "claude-test", "stop_reason": "end_turn",
+            "content": [{"type": "text", "text": "{}"}], "usage": {"input_tokens": 1, "output_tokens": 1},
+        })
+
+    client.client = client.client.with_options(
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(answer))
+    )
+
+    assert asyncio.run(client.complete(system="s", user="u")) == "{}"
+    assert [request["max_tokens"] for request in requests] == [32000]
