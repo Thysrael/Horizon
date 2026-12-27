@@ -100,6 +100,40 @@ def test_fetch_channel_uses_alternate_domain_after_dns_failure() -> None:
     assert result.status == "success"
 
 
+@pytest.mark.parametrize("channels,status,titles", [
+    (["group"], "failure", []),
+    (["group", "news"], "partial_failure", ["Update"]),
+    (["quiet"], "empty", []),
+])
+def test_fetch_distinguishes_landing_pages_from_channel_previews(channels, status, titles):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/s/group":
+            return httpx.Response(302, headers={"Location": "https://t.me/group"})
+        if request.url.path == "/group":
+            return httpx.Response(200, text='<div class="tgme_page">Group</div>')
+        if request.url.path == "/s/quiet":
+            return httpx.Response(200, text='<section class="tgme_channel_history"></section>')
+        assert request.url.path == "/s/news"
+        return httpx.Response(200, text="""
+            <div class="tgme_widget_message" data-post="news/1">
+              <div class="tgme_widget_message_text js-message_text">Update</div>
+              <time datetime="2026-07-06T10:00:00+00:00"></time>
+            </div>
+        """)
+
+    async def run():
+        config = TelegramConfig(channels=[TelegramChannelConfig(channel=name) for name in channels])
+        since = datetime.fromisoformat("2026-07-06T00:00:00Z")
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await TelegramScraper(config, client).fetch(since)
+
+    result = asyncio.run(run())
+    assert result.status == status
+    assert [item.title for item in result.items] == titles
+    if "group" in channels:
+        assert "public channel" in result.failures["group"]
+
+
 def test_fetch_reports_failure_when_all_telegram_endpoints_fail() -> None:
     async def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("Name or service not known", request=request)
