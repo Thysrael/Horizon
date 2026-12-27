@@ -287,3 +287,37 @@ def test_nested_timeline_excludes_quotes_and_reposts(scrape):
     }
     tweets = scrape({**ACCOUNT, **_timeline(post, textless, field="timeline_v2")})
     assert [tweet["tweet_id"] for tweet in tweets] == ["1"]
+
+
+def test_long_posts_and_reposts_keep_their_full_text(scrape, tmp_path):
+    def post(id, text, note=None, **legacy):
+        extra = {"note_tweet": {"note_tweet_results": {"result": note}}} if note else {}
+        return {"rest_id": id, "legacy": {**POST["legacy"], "full_text": text, **legacy}, **extra}
+
+    def repost(id, original):
+        return post(id, "RT @bob: Cut…", retweeted_status_result={"result": original})
+
+    note = {"text": "Write &lt; for <"}
+    tweets = scrape(_timeline(
+        post("1", "Cut", note),
+        repost("2", post("20", "Write &amp;lt; for &lt;")),
+        repost("3", post("30", "Cut", note)),
+        repost("4", {"__typename": "TweetWithVisibilityResults", "tweet": post("40", "Whole")}),
+        repost("5", {"__typename": "TweetTombstone"}),
+        repost("6", post("60", 42)),
+        post("7", "Cut", ["unexpected"]),
+        post("8", "Cut", {"text": 42}),
+        post("9", "Last"),
+    ))
+    scraper = _make_scraper(tmp_path)
+    assert [scraper._parse_tweet(tweet, "alice").content for tweet in tweets] == [
+        "Write &lt; for <",
+        "RT @bob: Write &lt; for <",
+        "RT @bob: Write &lt; for <",
+        "RT @bob: Whole",
+        "RT @bob: Cut…",
+        "RT @bob: Cut…",
+        "Cut",
+        "Cut",
+        "Last",
+    ]
