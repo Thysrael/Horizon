@@ -448,7 +448,8 @@ class GeminiClient(AIClient):
 
         api_key = _resolve_api_key(config)
 
-        self.client = genai.Client(api_key=api_key)
+        base_url = (config.base_url or "").strip() or None
+        self.client = genai.Client(api_key=api_key, http_options=types.HttpOptions(base_url=base_url))
         self.model = config.model
         self.temperature = config.temperature
         self.max_tokens = config.max_tokens
