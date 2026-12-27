@@ -6,7 +6,7 @@ import re
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
 import httpx
-from aiohttp import ClientError as AiohttpClientError
+import aiohttp
 from openai import (
     APIConnectionError as OpenAIConnectionError,
     APIStatusError as OpenAIStatusError,
@@ -142,7 +142,7 @@ def _chat_extra_body(extra_body: dict, include_temperature: bool, use_max_comple
 def _warn_if_cut_off(stop_reason: Any, model: str, max_tokens: int) -> None:
     if stop_reason in ("length", "max_tokens", types.FinishReason.MAX_TOKENS):
         logger.warning(
-            "The answer of %s was cut off by the token limit. Raise ai.max_tokens (now %d) in data/config.json.",
+            "Response from %s was truncated at %d tokens. Consider increasing ai.max_tokens.",
             model, max_tokens,
         )
 
@@ -710,9 +710,12 @@ class ChainedAIClient(AIClient):
         """Determine if an error warrants fallback to the next provider."""
         if isinstance(exc, AIProviderUnavailableError):
             return False
+        # Do not infer a transport failure from an HTTP response or its message.
+        if isinstance(exc, aiohttp.ClientError):
+            return isinstance(exc, aiohttp.ClientConnectionError)
         if isinstance(
             exc,
-            (OpenAIConnectionError, AnthropicConnectionError, httpx.RequestError, AiohttpClientError),
+            (OpenAIConnectionError, AnthropicConnectionError, httpx.RequestError),
         ):
             return True
         # OpenAI, Anthropic and LiteLLM errors have status_code; google-genai has code.

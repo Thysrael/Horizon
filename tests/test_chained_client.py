@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from anthropic import APIConnectionError as AnthropicConnectionError
-from aiohttp import ServerDisconnectedError
+from aiohttp import ClientResponseError, ServerDisconnectedError
 from anthropic import APIStatusError as AnthropicStatusError
 from google.genai.errors import ServerError as GeminiServerError
 from openai import APIConnectionError as OpenAIConnectionError
@@ -249,6 +249,8 @@ def test_no_fallback_on_unexpected_error():
 
 def test_should_fallback_detects_retryable_errors():
     """_should_fallback correctly identifies retryable errors."""
+    bad_request = ClientResponseError(None, (), status=400, message="invalid input")
+    assert not ChainedAIClient._should_fallback(bad_request)
     assert ChainedAIClient._should_fallback(Exception("429 rate limit")) is True
     assert ChainedAIClient._should_fallback(Exception("401 unauthorized")) is True
     assert ChainedAIClient._should_fallback(Exception("403 forbidden")) is True
