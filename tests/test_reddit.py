@@ -222,6 +222,7 @@ def test_reddit_fetch_uses_browser_like_headers():
     assert requests[0].headers["user-agent"] == REDDIT_HEADERS["User-Agent"]
     assert requests[0].headers["accept-language"] == REDDIT_HEADERS["Accept-Language"]
     assert requests[0].headers["referer"] == REDDIT_HEADERS["Referer"]
+    assert "cookie" not in requests[0].headers
 
 
 def test_reddit_comment_403_degrades_to_post_without_comments():
@@ -766,3 +767,111 @@ def test_reddit_user_json_blocked_falls_back_to_old_html():
     assert len(result.items) == 1
     assert result.items[0].title == "Old HTML post"
     assert result.items[0].profile == "user-profile"
+
+
+def test_reddit_cookie_header_is_sent_on_html_json_rss_and_comments():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.host == "old.reddit.com" and request.url.path.endswith("/hot/"):
+            return httpx.Response(500, text="old reddit unavailable")
+        if request.url.path.endswith("/hot.json"):
+            return httpx.Response(403, text="blocked")
+        if request.url.path.endswith("/hot/.rss"):
+            return httpx.Response(200, text=_RSS_FEED)
+        if "/comments/" in request.url.path:
+            return httpx.Response(403, text="blocked")
+        raise AssertionError(f"unexpected url: {request.url}")
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            config = _make_config(fetch_comments=1)
+            config.cookie = "reddit_session=abc; token_v2=def"
+            scraper = RedditScraper(config, client)
+            return await scraper.fetch(datetime(2029, 12, 31, tzinfo=timezone.utc))
+
+    result = asyncio.run(run())
+
+    assert result.status == "success"
+    assert len(result.items) == 1
+    assert len(requests) >= 5
+    assert {request.headers["cookie"] for request in requests} == {
+        "reddit_session=abc; token_v2=def"
+    }
+
+
+def test_reddit_cookie_normalization_and_single_line_validation():
+    assert RedditConfig(cookie="  Cookie: reddit_session=abc  ").cookie == "reddit_session=abc"
+    assert RedditConfig(cookie="   ").cookie is None
+    assert RedditConfig().cookie is None
+    with pytest.raises(ValueError, match="single-line"):
+        RedditConfig(cookie="reddit_session=abc\nCookie: injected=1")
+
+
+def _login_page_html() -> str:
+    return "<html><head><title>Welcome to Reddit</title></head><body>log in</body></html>"
+
+
+def test_reddit_login_gate_reports_login_required():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.host == "old.reddit.com" and request.url.path.endswith("/hot/"):
+            return httpx.Response(200, text=_login_page_html())
+        if request.url.path.endswith("/hot.json"):
+            return httpx.Response(403, text="blocked")
+        if request.url.path.endswith("/hot/.rss"):
+            return httpx.Response(404, text="not found")
+        raise AssertionError(f"unexpected url: {request.url}")
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            scraper = RedditScraper(_make_config(fetch_comments=0), client)
+            return await scraper.fetch(datetime.now(timezone.utc) - timedelta(hours=1))
+
+    result = asyncio.run(run())
+
+    assert result.items == []
+    message = result.failures["r/LocalLLaMA"]
+    assert message.startswith("RedditLoginRequiredError:")
+    assert "logged-in session" in message
+    assert "sources.reddit.cookie" in message
+    assert "HTTP 404" in message
+    assert [request.url.path for request in requests] == [
+        "/r/LocalLLaMA/hot/",
+        "/r/LocalLLaMA/hot.json",
+        "/r/LocalLLaMA/hot/.rss",
+    ]
+
+
+def test_reddit_user_login_page_after_blocked_json_reports_login_required():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith("/submitted.json"):
+            return httpx.Response(403, text="blocked")
+        if request.url.host == "old.reddit.com" and request.url.path == "/user/spez/submitted/":
+            return httpx.Response(200, text=_login_page_html())
+        raise AssertionError(f"unexpected url: {request.url}")
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            config = RedditConfig(
+                enabled=True,
+                subreddits=[],
+                users=[RedditUserConfig(username="spez")],
+                fetch_comments=0,
+            )
+            scraper = RedditScraper(config, client)
+            return await scraper.fetch(datetime.now(timezone.utc) - timedelta(hours=1))
+
+    result = asyncio.run(run())
+
+    assert result.items == []
+    message = result.failures["u/spez"]
+    assert message.startswith("RedditLoginRequiredError:")
+    assert "sources.reddit.cookie" in message
+    assert len(requests) == 2

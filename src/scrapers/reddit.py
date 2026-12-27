@@ -48,6 +48,10 @@ class RedditBlockedError(Exception):
     """Raised when Reddit blocks an unauthenticated JSON listing request."""
 
 
+class RedditLoginRequiredError(Exception):
+    """Raised when every Reddit endpoint asks for a logged-in session."""
+
+
 class RedditScraper(BaseScraper):
     """Scraper for Reddit posts and comments."""
 
@@ -55,6 +59,38 @@ class RedditScraper(BaseScraper):
         super().__init__(config.model_dump(), http_client)
         self.reddit_config = config
         self._comment_semaphore = asyncio.Semaphore(MAX_COMMENT_CONCURRENCY)
+
+    def _headers(self, accept: Optional[str] = None) -> dict[str, str]:
+        headers = dict(REDDIT_HEADERS)
+        if accept is not None:
+            headers["Accept"] = accept
+        cookie = (self.reddit_config.cookie or "").strip()
+        if cookie:
+            headers["Cookie"] = cookie
+        return headers
+
+    @staticmethod
+    def _login_required_error(target: str, detail: str) -> RedditLoginRequiredError:
+        return RedditLoginRequiredError(
+            f"Reddit requires a logged-in session to fetch {target}: {detail}. "
+            "Set sources.reddit.cookie to the Cookie header from a logged-in "
+            "reddit.com browser session (for example via ${REDDIT_COOKIE})."
+        )
+
+    @staticmethod
+    def _is_login_page(response: httpx.Response) -> bool:
+        """Detect old.reddit redirects to Reddit's login or welcome page."""
+        final = response.url
+        if final.host != "old.reddit.com":
+            return True
+        if "login" in (final.path or "").lower():
+            return True
+        sample = response.text[:8192].lower()
+        return (
+            "<title>welcome to reddit</title>" in sample
+            or 'id="login-form"' in sample
+            or 'class="login-form' in sample
+        )
 
     async def fetch(self, since: datetime) -> FetchResult:
         result = FetchResult()
@@ -94,7 +130,17 @@ class RedditScraper(BaseScraper):
                 "Reddit blocked JSON listing for r/%s; falling back to RSS",
                 cfg.subreddit,
             )
-            return await self._fetch_subreddit_rss(cfg, since)
+            try:
+                return await self._fetch_subreddit_rss(cfg, since)
+            except Exception as exc:
+                response = getattr(exc, "response", None)
+                status = getattr(response, "status_code", None)
+                rss_detail = f"HTTP {status}" if status else type(exc).__name__
+                raise self._login_required_error(
+                    f"r/{cfg.subreddit}",
+                    "old Reddit HTML returned no posts, JSON listing was blocked, "
+                    f"and the RSS fallback failed ({rss_detail})",
+                ) from exc
         if not data:
             return []
 
@@ -124,10 +170,7 @@ class RedditScraper(BaseScraper):
         response = await self._get_with_retry(
             rss_url,
             params,
-            {
-                **REDDIT_HEADERS,
-                "Accept": "application/atom+xml,application/xml,text/xml,*/*",
-            },
+            self._headers("application/atom+xml,application/xml,text/xml,*/*"),
         )
         response.raise_for_status()
 
@@ -217,16 +260,19 @@ class RedditScraper(BaseScraper):
             response = await self.client.get(
                 url,
                 params=params,
-                headers={
-                    **REDDIT_HEADERS,
-                    "Accept": "text/html,application/xhtml+xml,*/*",
-                },
+                headers=self._headers("text/html,application/xhtml+xml,*/*"),
                 follow_redirects=True,
             )
             response.raise_for_status()
         except httpx.HTTPError as e:
             logger.warning(
                 "Reddit old HTML request failed for r/%s: %s", cfg.subreddit, e
+            )
+            return None
+        if self._is_login_page(response):
+            logger.warning(
+                "Reddit old HTML redirected to login for r/%s; falling back",
+                cfg.subreddit,
             )
             return None
 
@@ -378,9 +424,14 @@ class RedditScraper(BaseScraper):
         response = await self._get_with_retry(
             url,
             params,
-            {**REDDIT_HEADERS, "Accept": "text/html,application/xhtml+xml,*/*"},
+            self._headers("text/html,application/xhtml+xml,*/*"),
         )
         response.raise_for_status()
+        if self._is_login_page(response):
+            raise self._login_required_error(
+                f"u/{cfg.username}",
+                "old Reddit HTML redirected to login after JSON was blocked",
+            )
 
         posts = self._parse_old_reddit_posts(response.text, cfg.fetch_limit)
         return await self._process_posts(
@@ -496,15 +547,15 @@ class RedditScraper(BaseScraper):
             response = await self.client.get(
                 url,
                 params=params,
-                headers={
-                    **REDDIT_HEADERS,
-                    "Accept": "text/html,application/xhtml+xml,*/*",
-                },
+                headers=self._headers("text/html,application/xhtml+xml,*/*"),
                 follow_redirects=True,
             )
             response.raise_for_status()
         except httpx.HTTPError as e:
             logger.info("Reddit old HTML comments failed for %s: %s", post_id, e)
+            return []
+        if self._is_login_page(response):
+            logger.info("Reddit old HTML comments redirected to login for %s", post_id)
             return []
 
         soup = BeautifulSoup(response.text, "html.parser")
@@ -622,7 +673,7 @@ class RedditScraper(BaseScraper):
         return response
 
     async def _reddit_get(self, url: str, params: dict) -> Optional[Any]:
-        response = await self._get_with_retry(url, params, REDDIT_HEADERS)
+        response = await self._get_with_retry(url, params, self._headers())
         if response.status_code == 403 and "/comments/" in url:
             logger.info("Reddit blocked comments request for %s; continuing without comments", url)
             return None

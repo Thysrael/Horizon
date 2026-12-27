@@ -139,7 +139,7 @@ source configuration.
 
 **File**: `src/scrapers/reddit.py`
 
-Uses public, no-key Reddit endpoints. Subreddit listings and comments prefer `old.reddit.com` HTML because Reddit's unauthenticated JSON and RSS endpoints can intermittently block or fail:
+Uses Reddit's web endpoints without requiring API keys. Subreddit listings and comments prefer `old.reddit.com` HTML because Reddit's unauthenticated JSON and RSS endpoints can block or fail. Reddit also redirects logged-out `old.reddit.com` requests to a login or welcome page; when all endpoints are gated this way the scraper reports that a logged-in session is required. Setting `sources.reddit.cookie` adds that `Cookie` header to every Reddit request (HTML, JSON, RSS, and comments), which restores fetching for a logged-in browser session.
 
 - `GET https://old.reddit.com/r/{subreddit}/{sort}/` — subreddit posts
 - `GET https://old.reddit.com/r/{subreddit}/comments/{post_id}/` — post comments
@@ -157,6 +157,7 @@ Subreddits and users are fetched sequentially. Comments are sorted by score, lim
 {
   "enabled": true,
   "fetch_comments": 5,
+  "cookie": "${REDDIT_COOKIE}",
   "subreddits": [
     {
       "subreddit": "MachineLearning",
@@ -181,8 +182,9 @@ Subreddits and users are fetched sequentially. Comments are sorted by score, lim
 - `time_filter` — for `top` and `controversial` sorts: `hour`, `day`, `week`, `month`, `year`, `all`
 - `min_score` — minimum post score (subreddits only)
 - `category` — optional tag for balanced digest grouping; set per subreddit or per user entry
+- `cookie` — optional logged-in `reddit.com` `Cookie` header value; supports `${VAR}` environment expansion (recommended: `${REDDIT_COOKIE}`). A leading `Cookie:` prefix is stripped. Required when Reddit redirects logged-out listings to login and blocks JSON/RSS access.
 
-**Rate limiting**: Detects HTTP 429 responses on JSON and RSS requests, reads the `Retry-After` header, waits, and retries once. Uses browser-like request headers for no-key public access.
+**Rate limiting**: Detects HTTP 429 responses on JSON and RSS requests, reads the `Retry-After` header, waits, and retries once. Uses browser-like request headers for public access and sends `sources.reddit.cookie` when configured. Comments are best-effort: if both the HTML and JSON comment endpoints are blocked, the post is kept without comments.
 
 **Extracted data**: title, URL, author, score, upvote ratio, comment count, subreddit, flair, self-text in `content`, typed top comments in `comments`, and category.
 

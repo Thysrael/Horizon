@@ -446,6 +446,24 @@ class RedditConfig(BaseModel):
     subreddits: List[RedditSubredditConfig] = Field(default_factory=list)
     users: List[RedditUserConfig] = Field(default_factory=list)
     fetch_comments: int = 5  # top comments per post, 0 to disable
+    # Optional Cookie header from a logged-in reddit.com session. Reddit now
+    # redirects logged-out listings and blocks unauthenticated JSON/RSS from
+    # many networks, so this is needed for reliable fetching.
+    cookie: Optional[str] = Field(default=None, repr=False)
+
+    @field_validator("cookie")
+    @classmethod
+    def normalize_cookie(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        value = value.strip()
+        if value.lower().startswith("cookie:"):
+            value = value[7:].strip()
+        if not value:
+            return None
+        if "\r" in value or "\n" in value:
+            raise ValueError("Reddit cookie must be a single-line Cookie header value")
+        return value
 
 
 class TelegramChannelConfig(BaseModel):

@@ -547,7 +547,9 @@ Trending items are snapshots of the live chart: item ids are date-scoped (`githu
 
 ### Reddit
 
-Reddit scraping is free and does not require API keys. Subreddit posts and comments prefer `old.reddit.com`; JSON and RSS endpoints are used as fallbacks when needed.
+Reddit scraping does not require API keys, but Reddit increasingly blocks logged-out access: `old.reddit.com` can redirect to a login or welcome page, and the unauthenticated JSON and RSS fallbacks can return 403 or 404. Subreddit posts and comments still try `old.reddit.com` first, then JSON and RSS, but for reliable fetching set `cookie` to the `Cookie` request header from a logged-in `reddit.com` browser session.
+
+Use environment expansion so the cookie is not committed to `data/config.json`:
 
 ```json
 {
@@ -555,6 +557,7 @@ Reddit scraping is free and does not require API keys. Subreddit posts and comme
     "reddit": {
       "enabled": true,
       "fetch_comments": 5,
+      "cookie": "${REDDIT_COOKIE}",
       "subreddits": [
         {
           "subreddit": "MachineLearning",
@@ -576,6 +579,10 @@ Reddit scraping is free and does not require API keys. Subreddit posts and comme
   }
 }
 ```
+
+Put the cookie in `.env`, for example `REDDIT_COOKIE=reddit_session=...; token_v2=...`. You can copy the whole cookie value from the `Cookie` request header of a logged-in `www.reddit.com` request in browser developer tools; a leading `Cookie:` prefix is stripped automatically. The cookie grants access to the Reddit account it belongs to, so keep it private and rotate it if it leaks. It may expire or be invalidated when the session ends.
+
+When logged-out requests are blocked and no valid cookie is configured, Horizon reports a `RedditLoginRequiredError` explaining that a logged-in session is required instead of only surfacing a raw RSS 404.
 
 ### Telegram
 
