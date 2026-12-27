@@ -748,3 +748,25 @@ def test_reddit_user_json_blocked_falls_back_to_old_html():
     assert len(result.items) == 1
     assert result.items[0].title == "Old HTML post"
     assert result.items[0].profile == "user-profile"
+
+
+def test_comments_of_at_most_two_posts_are_requested_at_once():
+    running, most = 0, 0
+
+    async def handler(request):
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.01)
+        running -= 1
+        return httpx.Response(200, text=_old_comments_html())
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            scraper = RedditScraper(_make_config(fetch_comments=2), client)
+            return await asyncio.gather(*(scraper._fetch_comments("LocalLLaMA", f"p{i}") for i in range(6)))
+
+    comments = asyncio.run(run())
+
+    assert [len(found) for found in comments] == [2] * 6
+    assert most == 2
