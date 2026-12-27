@@ -766,3 +766,58 @@ def test_reddit_user_json_blocked_falls_back_to_old_html():
     assert len(result.items) == 1
     assert result.items[0].title == "Old HTML post"
     assert result.items[0].profile == "user-profile"
+
+
+def test_reddit_all_routes_fail_reports_each_route():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "old.reddit.com":
+            if request.url.path.startswith("/login"):
+                return httpx.Response(200, text="<html><body></body></html>")
+            return httpx.Response(
+                302, headers={"Location": "https://old.reddit.com/login/"}
+            )
+        if request.url.path.endswith("/hot.json"):
+            return httpx.Response(403, text="blocked")
+        if request.url.path.endswith("/hot/.rss"):
+            return httpx.Response(404, text="gone")
+        raise AssertionError(f"unexpected url: {request.url}")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    scraper = RedditScraper(_make_config(fetch_comments=0), client)
+
+    result = asyncio.run(scraper.fetch(datetime(2029, 12, 31, tzinfo=timezone.utc)))
+    asyncio.run(client.aclose())
+
+    assert result.status == "failure"
+    message = result.failures["r/LocalLLaMA"]
+    assert "RedditUnavailableError" in message
+    assert "login" in message
+    assert "HTTP 403" in message
+    assert "404" in message
+
+
+def test_reddit_user_routes_fail_reports_both_routes():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/user/tester/submitted.json":
+            return httpx.Response(403, text="blocked")
+        if request.url.path == "/user/tester/submitted/":
+            return httpx.Response(500, text="old reddit unavailable")
+        raise AssertionError(f"unexpected url: {request.url}")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    config = RedditConfig(
+        enabled=True,
+        subreddits=[],
+        users=[RedditUserConfig(username="tester")],
+        fetch_comments=0,
+    )
+    scraper = RedditScraper(config, client)
+
+    result = asyncio.run(scraper.fetch(datetime(2029, 12, 31, tzinfo=timezone.utc)))
+    asyncio.run(client.aclose())
+
+    assert result.status == "failure"
+    message = result.failures["u/tester"]
+    assert "RedditUnavailableError" in message
+    assert "HTTP 403" in message
+    assert "500" in message

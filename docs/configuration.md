@@ -547,7 +547,7 @@ Trending items are snapshots of the live chart: item ids are date-scoped (`githu
 
 ### Reddit
 
-Reddit scraping is free and does not require API keys. Subreddit posts and comments prefer `old.reddit.com`; JSON and RSS endpoints are used as fallbacks when needed.
+Reddit restricts unauthenticated access, and since November 2026 it no longer serves listings to logged-out clients. Subreddit posts and comments prefer `old.reddit.com`; JSON and RSS endpoints are used as fallbacks, and when every route fails the scraper reports what each one returned instead of a single last error.
 
 ```json
 {

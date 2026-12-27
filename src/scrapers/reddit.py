@@ -48,6 +48,16 @@ class RedditBlockedError(Exception):
     """Raised when Reddit blocks an unauthenticated JSON listing request."""
 
 
+class RedditUnavailableError(Exception):
+    """Raised when every Reddit route fails; the message lists each outcome."""
+
+
+def _describe_error(exc: BaseException) -> str:
+    """First line of an exception message, prefixed with its type."""
+    text = str(exc).splitlines()[0].strip() if str(exc) else ""
+    return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+
+
 class RedditScraper(BaseScraper):
     """Scraper for Reddit posts and comments."""
 
@@ -55,6 +65,12 @@ class RedditScraper(BaseScraper):
         super().__init__(config.model_dump(), http_client)
         self.reddit_config = config
         self._comment_semaphore = asyncio.Semaphore(MAX_COMMENT_CONCURRENCY)
+
+    @staticmethod
+    def _unavailable(source: str, notes: List[str]) -> RedditUnavailableError:
+        """Build the error reported when every Reddit route came up empty."""
+        detail = "; ".join(notes) if notes else "no route reported an outcome"
+        return RedditUnavailableError(f"{source}: every Reddit route failed ({detail})")
 
     async def fetch(self, since: datetime) -> FetchResult:
         result = FetchResult()
@@ -74,7 +90,8 @@ class RedditScraper(BaseScraper):
     async def _fetch_subreddit(
         self, cfg: RedditSubredditConfig, since: datetime
     ) -> List[ContentItem]:
-        html_items = await self._fetch_subreddit_html(cfg, since)
+        notes: List[str] = []
+        html_items = await self._fetch_subreddit_html(cfg, since, notes)
         if html_items is not None:
             return html_items
 
@@ -90,11 +107,16 @@ class RedditScraper(BaseScraper):
         try:
             data = await self._reddit_get(url, params)
         except RedditBlockedError:
+            notes.append("JSON listing answered HTTP 403")
             logger.warning(
                 "Reddit blocked JSON listing for r/%s; falling back to RSS",
                 cfg.subreddit,
             )
-            return await self._fetch_subreddit_rss(cfg, since)
+            try:
+                return await self._fetch_subreddit_rss(cfg, since)
+            except Exception as exc:
+                notes.append(f"RSS: {_describe_error(exc)}")
+                raise self._unavailable(f"r/{cfg.subreddit}", notes) from exc
         if not data:
             return []
 
@@ -201,13 +223,19 @@ class RedditScraper(BaseScraper):
         return match.group(1) if match else None
 
     async def _fetch_subreddit_html(
-        self, cfg: RedditSubredditConfig, since: datetime
+        self,
+        cfg: RedditSubredditConfig,
+        since: datetime,
+        notes: Optional[List[str]] = None,
     ) -> Optional[List[ContentItem]]:
         """Return None when old Reddit gave no posts, so the caller tries JSON.
 
         An empty list means every post was filtered out. Falling back then would
-        reach RSS, which has no scores and cannot apply min_score.
+        reach RSS, which has no scores and cannot apply min_score. Route
+        outcomes are appended to ``notes`` so the caller can report why every
+        route failed.
         """
+        notes = notes if notes is not None else []
         url = f"{OLD_REDDIT_BASE}/r/{cfg.subreddit}/{cfg.sort}/"
         params: dict[str, Any] = {"limit": min(cfg.fetch_limit, 100)}
         if cfg.sort in ("top", "controversial"):
@@ -225,8 +253,16 @@ class RedditScraper(BaseScraper):
             )
             response.raise_for_status()
         except httpx.HTTPError as e:
+            notes.append(f"old HTML request failed: {_describe_error(e)}")
             logger.warning(
                 "Reddit old HTML request failed for r/%s: %s", cfg.subreddit, e
+            )
+            return None
+
+        if urlsplit(str(response.url)).path.startswith("/login"):
+            notes.append("old HTML redirected to the login page")
+            logger.warning(
+                "Reddit old HTML redirected r/%s to the login page", cfg.subreddit
             )
             return None
 
@@ -234,6 +270,7 @@ class RedditScraper(BaseScraper):
             response.text, cfg.fetch_limit, cfg.subreddit
         )
         if not posts:
+            notes.append("old HTML listed no posts")
             return None
         return await self._process_posts(
             posts,
@@ -348,7 +385,12 @@ class RedditScraper(BaseScraper):
                 "Reddit blocked JSON listing for u/%s; falling back to old HTML",
                 cfg.username,
             )
-            return await self._fetch_user_html(cfg, since)
+            notes = ["JSON listing answered HTTP 403"]
+            try:
+                return await self._fetch_user_html(cfg, since, notes)
+            except Exception as exc:
+                notes.append(f"old HTML request failed: {_describe_error(exc)}")
+                raise self._unavailable(f"u/{cfg.username}", notes) from exc
         if not data:
             return []
 
@@ -368,8 +410,12 @@ class RedditScraper(BaseScraper):
         )
 
     async def _fetch_user_html(
-        self, cfg: RedditUserConfig, since: datetime
+        self,
+        cfg: RedditUserConfig,
+        since: datetime,
+        notes: Optional[List[str]] = None,
     ) -> List[ContentItem]:
+        notes = notes if notes is not None else []
         url = f"{OLD_REDDIT_BASE}/user/{cfg.username}/submitted/"
         params: dict[str, Any] = {
             "limit": min(cfg.fetch_limit, 100),
@@ -383,6 +429,13 @@ class RedditScraper(BaseScraper):
         response.raise_for_status()
 
         posts = self._parse_old_reddit_posts(response.text, cfg.fetch_limit)
+        if urlsplit(str(response.url)).path.startswith("/login"):
+            notes.append("old HTML redirected to the login page")
+            logger.warning(
+                "Reddit old HTML redirected u/%s to the login page", cfg.username
+            )
+        elif not posts:
+            notes.append("old HTML listed no posts")
         return await self._process_posts(
             posts,
             since,
