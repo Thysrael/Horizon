@@ -1,10 +1,12 @@
 """AI client abstraction supporting multiple providers."""
 
+import asyncio
 import os
 import re
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
 import httpx
+from aiohttp import ClientError as AiohttpClientError
 from openai import (
     APIConnectionError as OpenAIConnectionError,
     APIStatusError as OpenAIStatusError,
@@ -29,6 +31,7 @@ from .errors import AIProviderUnavailableError
 logger = logging.getLogger(__name__)
 
 
+_GEMINI_TIMEOUT_SECONDS = 600
 _ENV_VAR_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _SECRET_PREFIXES = (
     "sk-",
@@ -471,7 +474,7 @@ class GeminiClient(AIClient):
         temperature = self.temperature if temperature is None else temperature
         max_tokens = self.max_tokens if max_tokens is None else max_tokens
 
-        response = await self.client.aio.models.generate_content(
+        request = self.client.aio.models.generate_content(
             model=self.model,
             contents=user,
             config=types.GenerateContentConfig(
@@ -481,6 +484,10 @@ class GeminiClient(AIClient):
                 response_mime_type="application/json"
             )
         )
+        try:
+            response = await asyncio.wait_for(request, _GEMINI_TIMEOUT_SECONDS)
+        except TimeoutError:
+            raise httpx.ReadTimeout(f"Gemini did not answer within {_GEMINI_TIMEOUT_SECONDS} seconds") from None
         usage = getattr(response, "usage_metadata", None)
         candidates = getattr(response, "candidates", None)
         if candidates:
@@ -705,7 +712,7 @@ class ChainedAIClient(AIClient):
             return False
         if isinstance(
             exc,
-            (OpenAIConnectionError, AnthropicConnectionError, httpx.RequestError),
+            (OpenAIConnectionError, AnthropicConnectionError, httpx.RequestError, AiohttpClientError),
         ):
             return True
         # OpenAI, Anthropic and LiteLLM errors have status_code; google-genai has code.

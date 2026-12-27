@@ -8,12 +8,13 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from anthropic import APIConnectionError as AnthropicConnectionError
+from aiohttp import ServerDisconnectedError
 from anthropic import APIStatusError as AnthropicStatusError
 from google.genai.errors import ServerError as GeminiServerError
 from openai import APIConnectionError as OpenAIConnectionError
 from openai import APIStatusError as OpenAIStatusError
 
-from src.ai.client import ChainedAIClient, _create_chained_client, _OpenAIChatClient, create_ai_client
+from src.ai.client import ChainedAIClient, GeminiClient, _create_chained_client, _OpenAIChatClient, create_ai_client
 from src.models import AIConfig, AIProvider, AI_PROVIDER_DEFAULTS, Config
 
 
@@ -151,7 +152,20 @@ def _connection_errors():
         OpenAIConnectionError(request=request),
         AnthropicConnectionError(request=request),
         httpx.ConnectError("connection refused", request=request),
+        ServerDisconnectedError(),
     ]
+
+
+def test_gemini_request_has_a_time_limit(monkeypatch):
+    monkeypatch.setenv("K", "key")
+    monkeypatch.setattr("src.ai.client._GEMINI_TIMEOUT_SECONDS", 0.01)
+    client = GeminiClient(_make_config(AIProvider.GEMINI))
+    monkeypatch.setattr(client.client.aio.models, "generate_content", lambda **kwargs: asyncio.sleep(5))
+
+    with pytest.raises(httpx.ReadTimeout, match="Gemini did not answer within 0.01 seconds"):
+        asyncio.run(client.complete("sys", "usr"))
+    chained = ChainedAIClient([client.config] * 2, clients=[client, _DummyClient(result="fallback ok")])
+    assert asyncio.run(chained.complete("sys", "usr")) == "fallback ok"
 
 
 def _status_error(error_type, status, message):
@@ -170,7 +184,7 @@ def _status_error(error_type, status, message):
         _status_error(AnthropicStatusError, 529, "Overloaded"),
         GeminiServerError(500, {"error": {"code": 500, "status": "INTERNAL"}}),
     ],
-    ids=["openai-connect", "anthropic-connect", "httpx-connect",
+    ids=["openai-connect", "anthropic-connect", "httpx-connect", "aiohttp-disconnect",
          "openai-402", "openai-500", "openai-504", "anthropic-529", "gemini-500"],
 )
 def test_fallback_on_transport_billing_and_server_errors(error):
