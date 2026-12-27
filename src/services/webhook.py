@@ -7,7 +7,6 @@ import os
 import re
 from rich.console import Console
 from dataclasses import asdict, dataclass
-from email.utils import parsedate_to_datetime
 from enum import Enum
 from urllib.parse import urlsplit, urlunsplit
 from datetime import datetime, timezone
@@ -18,6 +17,7 @@ from ..ai.localization import get_labels
 from ..ai.markdown_utils import clean_app_summary_markdown
 from ..ai.summarizer import DailySummarizer
 from ..cli.icons import get_icons
+from ..common.retry import retry_after_seconds
 from ..common.url_security import UnsafeURLError, safe_request, validate_http_url
 from ..models import ContentItem, WebhookConfig
 from . import feishu, wecom
@@ -26,8 +26,13 @@ logger = logging.getLogger(__name__)
 
 _MAX_RESPONSE_DETAIL_CHARS = 500
 RATE_LIMIT_RETRIES = 3
-RATE_LIMIT_DEFAULT_WAIT_SEC = 5.0
-RATE_LIMIT_MAX_WAIT_SEC = 60.0
+
+
+@dataclass
+class _RetryBudget:
+    """Total sleep allowance for one delivery batch, not per message."""
+
+    remaining: float = 60.0
 
 
 class WebhookDeliveryStatus(str, Enum):
@@ -229,19 +234,6 @@ def redact_url(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
 
 
-def _rate_limit_wait(response: httpx.Response) -> float:
-    header = response.headers.get("Retry-After", "")
-    try:
-        wait = float(header)
-    except ValueError:
-        try:
-            wait = (parsedate_to_datetime(header) - datetime.now(timezone.utc)).total_seconds()
-        except (TypeError, ValueError):
-            return RATE_LIMIT_DEFAULT_WAIT_SEC
-    wait = max(wait, 0)
-    return wait if wait <= RATE_LIMIT_MAX_WAIT_SEC else RATE_LIMIT_MAX_WAIT_SEC
-
-
 def redact_headers(headers: dict[str, str]) -> dict[str, str]:
     """Mask sensitive header values for logs and dry-run output."""
     return {
@@ -258,7 +250,6 @@ class WebhookNotifier:
         self.console = console if console is not None else Console(stderr=True)
         self.icons = icons if icons is not None else get_icons()
         self.url = None
-        self._rate_limited = False
         self._validate_config()  # sets self.url or raises ValueError
 
     def _validate_url(self, url: str) -> str:
@@ -479,7 +470,7 @@ class WebhookNotifier:
                 )
         return [message]
 
-    async def notify(self, variables: dict) -> WebhookDeliveryResult:
+    async def notify(self, variables: dict, *, budget: _RetryBudget | None = None) -> WebhookDeliveryResult:
         """Send a webhook notification with template variable substitution.
 
         If request_body is empty, sends a GET request.
@@ -543,27 +534,19 @@ class WebhookNotifier:
                             WebhookDeliveryStatus.PLATFORM_FAILURE, status_code=upload.status_code, detail=detail,
                         )
                     body_content = card.render(media_id)
-                retries = 0 if self._rate_limited else RATE_LIMIT_RETRIES
-                while True:
-                    if body_content is None:
-                        response = await safe_request(
-                            client, "GET", request_url, headers=headers
-                        )
-                    else:
-                        response = await safe_request(
-                            client,
-                            "POST",
-                            request_url,
-                            content=body_content.encode("utf-8"),
-                            headers=headers,
-                        )
-                    if response.status_code != 429 or not retries:
+                budget = budget or _RetryBudget()
+                method = "GET" if body_content is None else "POST"
+                content = None if body_content is None else body_content.encode("utf-8")
+                for attempt in range(RATE_LIMIT_RETRIES + 1):
+                    response = await safe_request(client, method, request_url, content=content, headers=headers)
+                    if response.status_code != 429 or attempt == RATE_LIMIT_RETRIES:
                         break
-                    retries -= 1
-                    wait = _rate_limit_wait(response)
+                    wait = retry_after_seconds(response.headers.get("Retry-After"))
+                    if wait > budget.remaining:
+                        break
+                    budget.remaining -= wait
                     self.console.print(f"[yellow]Webhook rate limited, retrying in {wait:g}s[/yellow]")
                     await asyncio.sleep(wait)
-                self._rate_limited = response.status_code == 429
 
             return self._handle_response_status(response, safe_url)
 
@@ -771,7 +754,19 @@ class WebhookNotifier:
         self.console.print(
             f"{self.icons['webhook']} Sending {lang.upper()} webhook notification...", markup=False,
         )
-        return [await self.notify(message) for message in messages]
+        budget = _RetryBudget()
+        results = []
+        for message in messages:
+            result = await self.notify(message, budget=budget)
+            results.append(result)
+            if result.status_code == 429:
+                remaining = len(messages) - len(results)
+                if remaining:
+                    detail = "Not sent because the webhook is still rate limited."
+                    self.console.print(f"Skipping {remaining} webhook messages: rate limit.", style="yellow")
+                    results.extend([WebhookDeliveryResult(WebhookDeliveryStatus.SKIPPED, detail=detail)] * remaining)
+                break
+        return results
 
     async def send_failure(
         self,

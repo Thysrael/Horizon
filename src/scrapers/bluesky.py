@@ -21,7 +21,8 @@ from ..models import (
     SourceType,
     profile_route_key,
 )
-from .base import BaseScraper, FetchResult, retry_after_seconds
+from .base import BaseScraper, FetchResult
+from ..common.retry import retry_after_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -194,7 +195,7 @@ class BlueskyScraper(BaseScraper):
         response = await self.client.get(url, params=params, headers=headers, follow_redirects=True)
         if response.status_code == 429:
             retry_after = min(retry_after_seconds(response.headers.get("Retry-After")), MAX_RETRY_AFTER_SEC)
-            logger.warning("Bluesky rate limited, retrying after %ds", retry_after)
+            logger.warning("Bluesky rate limited, retrying after %gs", retry_after)
             await asyncio.sleep(retry_after)
             response = await self.client.get(url, params=params, headers=headers, follow_redirects=True)
         response.raise_for_status()

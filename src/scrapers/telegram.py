@@ -2,10 +2,8 @@
 
 import asyncio
 import logging
-import math
 import re
-from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
+from datetime import datetime
 from typing import List, Optional
 
 import httpx
@@ -14,6 +12,7 @@ from pydantic import HttpUrl, ValidationError
 
 from .base import BaseScraper, FetchResult
 from .. import __version__
+from ..common.retry import retry_after_seconds
 from ..models import ContentItem, TelegramConfig, TelegramChannelConfig, SourceType
 
 logger = logging.getLogger(__name__)
@@ -56,18 +55,8 @@ class TelegramScraper(BaseScraper):
             try:
                 response = await self.client.get(url, headers=headers, follow_redirects=True, timeout=120.0)
                 if response.status_code == 429:
-                    try:
-                        retry_after = int(response.headers.get("Retry-After", 5))
-                    except ValueError:
-                        try:
-                            retry_at = parsedate_to_datetime(response.headers["Retry-After"])
-                            if retry_at.tzinfo is None:
-                                retry_at = retry_at.replace(tzinfo=timezone.utc)
-                            retry_after = math.ceil((retry_at - datetime.now(timezone.utc)).total_seconds())
-                        except (TypeError, ValueError, OverflowError):
-                            retry_after = 5
-                    retry_after = max(0, retry_after)
-                    logger.warning("Telegram rate limited for %s, retrying after %ds", cfg.channel, retry_after)
+                    retry_after = retry_after_seconds(response.headers.get("Retry-After"))
+                    logger.warning("Telegram rate limited for %s, retrying after %gs", cfg.channel, retry_after)
                     await asyncio.sleep(retry_after)
                     response = await self.client.get(url, headers=headers, follow_redirects=True, timeout=120.0)
                 response.raise_for_status()

@@ -13,7 +13,6 @@ from src.models import (
     RedditUserConfig,
     SourceType,
 )
-from src.scrapers.base import retry_after_seconds
 from src.scrapers.reddit import REDDIT_HEADERS, RedditScraper
 
 
@@ -83,28 +82,6 @@ def _listing_payload() -> dict:
             ]
         }
     }
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        ("7", 7),
-        ("not a date", 5),
-        (None, 5),
-    ],
-)
-def test_retry_after_delta_and_invalid_fallback(value, expected):
-    assert retry_after_seconds(value) == expected
-
-
-def test_retry_after_http_date_rounds_up_and_expired_date_is_zero():
-    now = datetime(2026, 1, 5, 0, 0, 0, tzinfo=timezone.utc)
-    assert retry_after_seconds(
-        format_datetime(now + timedelta(seconds=1), usegmt=True), now
-    ) == 1
-    assert retry_after_seconds(
-        format_datetime(now - timedelta(seconds=1), usegmt=True), now
-    ) == 0
 
 
 def test_reddit_429_http_date_retries_once(monkeypatch):

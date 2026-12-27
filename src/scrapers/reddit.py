@@ -14,7 +14,8 @@ import feedparser
 import httpx
 from bs4 import BeautifulSoup
 
-from .base import BaseScraper, FetchResult, retry_after_seconds
+from .base import BaseScraper, FetchResult
+from ..common.retry import retry_after_seconds
 from .feed_text import feed_field
 from ..models import (
     Comment,
@@ -614,7 +615,7 @@ class RedditScraper(BaseScraper):
         )
         if response.status_code == 429:
             retry_after = retry_after_seconds(response.headers.get("Retry-After"))
-            logger.warning("Reddit rate limited, retrying after %ds", retry_after)
+            logger.warning("Reddit rate limited, retrying after %gs", retry_after)
             await asyncio.sleep(retry_after)
             response = await self.client.get(
                 url, params=params, headers=headers, follow_redirects=True,

@@ -1,10 +1,8 @@
 """Base scraper interface."""
 
-import math
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timezone
-from email.utils import parsedate_to_datetime
+from datetime import datetime
 from typing import Awaitable, List, Literal
 
 import httpx
@@ -14,27 +12,6 @@ from ..models import ContentItem
 # Metadata flag for items whose ``url`` is a stand-in (for example the feed URL
 # of an RSS entry that has no link) rather than a link to that item.
 URL_IS_FALLBACK_KEY = "url_is_fallback"
-
-
-def retry_after_seconds(value: str | None, now: datetime | None = None) -> int:
-    """Parse Retry-After delta-seconds or HTTP-date, defaulting to five seconds."""
-    if not value:
-        return 5
-    try:
-        return max(0, int(value))
-    except ValueError:
-        pass
-
-    try:
-        retry_at = parsedate_to_datetime(value)
-        if retry_at.tzinfo is None:
-            retry_at = retry_at.replace(tzinfo=UTC)
-        current = now or datetime.now(UTC)
-        if current.tzinfo is None:
-            current = current.replace(tzinfo=UTC)
-        return max(0, math.ceil((retry_at - current).total_seconds()))
-    except (TypeError, ValueError, OverflowError):
-        return 5
 
 
 @dataclass

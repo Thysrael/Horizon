@@ -1487,45 +1487,32 @@ def notify(monkeypatch):
     return send
 
 
-class TestRateLimit:
-    @pytest.fixture
-    def sleep(self, monkeypatch):
-        sleep = AsyncMock()
-        monkeypatch.setattr("src.services.webhook.asyncio.sleep", sleep)
-        return sleep
+def test_rate_limit_budget_is_shared_within_one_batch(monkeypatch):
+    monkeypatch.setenv(_TEST_URL_ENV, _TEST_URL)
+    config = WebhookConfig(enabled=True, url_env=_TEST_URL_ENV, delivery="summary_and_items")
+    notifier = WebhookNotifier(config, console=MagicMock())
+    limited = httpx.Response(429, headers={"Retry-After": "40"})
+    ok = httpx.Response(204)
+    sleep = AsyncMock()
+    monkeypatch.setattr("src.services.webhook.asyncio.sleep", sleep)
+    with patch("src.services.webhook.safe_request", side_effect=[limited, ok, limited, limited, ok]) as request:
+        results = _run_async(notifier.send_daily_summary(
+            "# News", [_make_item(title="A"), _make_item(title="B")], 2, "2026-04-24", "en", DailySummarizer()
+        ))
+        assert [r.status for r in results] == [
+            WebhookDeliveryStatus.SUCCESS, WebhookDeliveryStatus.HTTP_FAILURE, WebhookDeliveryStatus.SKIPPED,
+        ]
+        assert request.await_count == 3
+        sleep.assert_awaited_once_with(40)
+        assert _run_async(notifier.notify({})).sent  # A new delivery has a fresh budget.
 
-    def _notify(self, monkeypatch, outcomes, times=1):
-        monkeypatch.setenv(_TEST_URL_ENV, _TEST_URL)
-        notifier = WebhookNotifier(WebhookConfig(enabled=True, url_env=_TEST_URL_ENV), console=MagicMock())
-        with patch("src.services.webhook.safe_request", AsyncMock(side_effect=outcomes)):
-            return [_run_async(notifier.notify({})) for _ in range(times)]
 
-    @pytest.mark.parametrize("header, wait", [
-        ("7", 7), ("0.5", 0.5), ("3600", 60), ("-1", 0), ("nan", 60), ("", 5), ("soon", 5),
-        ("Wed, 21 Oct 2015 07:28:00 GMT", 0), ("Wed, 21 Oct 2099 07:28:00 GMT", 60),
-    ])
-    def test_message_is_sent_again_after_the_wait(self, monkeypatch, sleep, header, wait):
-        limited = httpx.Response(429, headers={"Retry-After": header})
-
-        [result] = self._notify(monkeypatch, [limited, httpx.Response(204)])
-
-        assert result.sent
-        sleep.assert_awaited_once_with(wait)
-
-    def test_later_messages_do_not_wait_after_one_was_given_up(self, monkeypatch, sleep):
-        outcomes = [httpx.Response(429)] * 5 + [httpx.Response(204), httpx.Response(429), httpx.Response(204)]
-
-        results = self._notify(monkeypatch, outcomes, times=4)
-
-        assert [result.sent for result in results] == [False, False, True, True]
-        assert sleep.await_count == 4
-
-    def test_connection_error_after_a_wait_keeps_the_retries(self, monkeypatch, sleep):
-        limited = httpx.Response(429)
-
-        results = self._notify(monkeypatch, [limited, httpx.ConnectError("down"), limited, httpx.Response(204)], times=2)
-
-        assert [result.sent for result in results] == [False, True]
+def test_rate_limit_retries_are_bounded_even_for_zero_delay(monkeypatch):
+    monkeypatch.setenv(_TEST_URL_ENV, _TEST_URL)
+    notifier = WebhookNotifier(WebhookConfig(enabled=True, url_env=_TEST_URL_ENV), console=MagicMock())
+    with patch("src.services.webhook.safe_request", return_value=httpx.Response(429, headers={"Retry-After": "0"})) as request:
+        assert _run_async(notifier.notify({})).status_code == 429
+        assert request.await_count == 4
 
 
 class TestHTTPStatusHandling:

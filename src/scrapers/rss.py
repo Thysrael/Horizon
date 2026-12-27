@@ -5,7 +5,6 @@ import calendar
 import hashlib
 import io
 import logging
-import math
 import os
 import re
 from datetime import datetime, timezone
@@ -18,6 +17,7 @@ import feedparser
 from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
 from .feed_text import feed_field, feed_text
 from .. import __version__
+from ..common.retry import retry_after_seconds
 from ..extractors import ExtractorRegistry
 from ..models import ContentItem, SourceType, RSSSourceConfig
 
@@ -78,24 +78,6 @@ def _redact_feed_error(exc: Exception, raw_urls: List[str], safe_url: str) -> st
             message = message.replace(raw, safe_url)
     message = _URL_IN_TEXT_RE.sub(lambda m: _sanitize_feed_url(m.group(0)), message)
     return f"{type(exc).__name__}: {message}"
-
-
-def _rate_limit_delay(response: httpx.Response, attempt: int) -> float:
-    """Seconds to wait before retry number ``attempt`` (1-based)."""
-    retry_after = response.headers.get("Retry-After", "")
-    try:
-        delay = float(retry_after)
-    except ValueError:
-        try:
-            retry_at = parsedate_to_datetime(retry_after)
-            if retry_at.tzinfo is None:
-                retry_at = retry_at.replace(tzinfo=timezone.utc)
-            delay = math.ceil(
-                (retry_at - datetime.now(timezone.utc)).total_seconds()
-            )
-        except (TypeError, ValueError, OverflowError):
-            delay = RATE_LIMIT_BACKOFF_SEC * attempt
-    return max(0.0, min(delay, RATE_LIMIT_MAX_WAIT_SEC))
 
 
 def _link_entries(response: httpx.Response, base_url: str, entries: list) -> list:
@@ -204,7 +186,10 @@ class RSSScraper(BaseScraper):
             )
             if response.status_code != 429 or attempt == RATE_LIMIT_RETRIES:
                 break
-            delay = _rate_limit_delay(response, attempt + 1)
+            delay = retry_after_seconds(
+                response.headers.get("Retry-After"), default=RATE_LIMIT_BACKOFF_SEC * (attempt + 1)
+            )
+            delay = min(delay, RATE_LIMIT_MAX_WAIT_SEC)
             logger.info(
                 "RSS feed %s rate-limited (429); retrying in %.0fs (%d/%d)",
                 source.name, delay, attempt + 1, RATE_LIMIT_RETRIES,

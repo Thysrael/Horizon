@@ -3,7 +3,6 @@ from datetime import datetime, timezone
 from unittest.mock import AsyncMock
 
 import httpx
-import pytest
 from bs4 import BeautifulSoup
 
 from src.models import TelegramChannelConfig, TelegramConfig
@@ -134,21 +133,9 @@ def test_canonical_link_uses_hosts_instead_of_telegram_text():
     assert str(item.url) == "https://example.org/t.me-analysis"
 
 
-@pytest.mark.parametrize("header,expected", [
-    ("7", 7),
-    ("Mon, 01 Jan 2029 00:00:07 GMT", 7),
-    ("Sun, 31 Dec 2028 23:59:00 GMT", 0),
-    ("try later", 5),
-])
-def test_retry_after_supports_delay_and_http_date(header, expected, monkeypatch):
+def test_rate_limit_retries_before_switching_domain(monkeypatch):
     import src.scrapers.telegram as module
 
-    class Clock(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return cls(2029, 1, 1, tzinfo=timezone.utc)
-
-    monkeypatch.setattr(module, "datetime", Clock)
     sleep = AsyncMock()
     monkeypatch.setattr(module.asyncio, "sleep", sleep)
     requests = []
@@ -156,7 +143,7 @@ def test_retry_after_supports_delay_and_http_date(header, expected, monkeypatch)
     def handler(request):
         requests.append(request)
         if len(requests) <= 2:
-            return httpx.Response(429, headers={"Retry-After": header})
+            return httpx.Response(429, headers={"Retry-After": "7"})
         return httpx.Response(200, text="<html><body>No posts</body></html>")
 
     async def run():
@@ -169,5 +156,5 @@ def test_retry_after_supports_delay_and_http_date(header, expected, monkeypatch)
     result = asyncio.run(run())
     assert result.status == "empty"
     assert result.successful == 1
-    sleep.assert_awaited_once_with(expected)
+    sleep.assert_awaited_once_with(7)
     assert [request.url.host for request in requests] == ["telegram.me", "telegram.me", "telegram.dog"]
