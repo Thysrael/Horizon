@@ -476,7 +476,7 @@ class GeminiClient(AIClient):
             prompt = getattr(usage, "prompt_token_count", 0) or 0
             completion = max(0, total - prompt)
             record_usage("gemini", input_tokens=prompt, output_tokens=completion)
-        return response.text
+        return response.text or ""
 
 
 class LiteLLMClient(AIClient):
