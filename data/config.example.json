@@ -173,6 +173,32 @@
         }
       ]
     },
+    "bluesky": {
+      "enabled": false,
+      "api_base": "https://public.api.bsky.app",
+      "users": [
+        {
+          "handle": "bsky.app",
+          "enabled": true,
+          "fetch_limit": 30,
+          "min_likes": 0,
+          "exclude_replies": true,
+          "exclude_reposts": true,
+          "profile": "tech-news"
+        }
+      ],
+      "keywords": [
+        {
+          "query": "open source LLM",
+          "enabled": true,
+          "fetch_limit": 30,
+          "min_likes": 0,
+          "lang": "en",
+          "sort": "latest",
+          "profile": "tech-news"
+        }
+      ]
+    },
     "gdelt": {
       "enabled": false,
       "query": "artificial intelligence",

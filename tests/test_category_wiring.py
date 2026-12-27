@@ -138,7 +138,7 @@ def test_reddit_listing_propagates_route(route, source):
         items = asyncio.run(scraper._fetch_user(cfg, _SINCE))
     else:
         cfg = RedditSubredditConfig(subreddit="LocalLLaMA", min_score=1, **route)
-        scraper._fetch_subreddit_html = AsyncMock(return_value=[])
+        scraper._fetch_subreddit_html = AsyncMock(return_value=None)
         items = asyncio.run(scraper._fetch_subreddit(cfg, _SINCE))
     [item] = items
     assert_route(item, route)
