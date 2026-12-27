@@ -53,6 +53,13 @@ RETIRED_SOURCE_TYPES = frozenset({SourceType.OSSINSIGHT.value})
 ProfileRoute = Optional[Union[str, List[str]]]
 
 
+def profile_route_key(profile: ProfileRoute) -> str | tuple[str, ...]:
+    """Keep distinct editorial routes separate when deduplicating items."""
+    if isinstance(profile, list):
+        return tuple(name.strip() for name in profile)
+    return (profile or "auto").strip() or "auto"
+
+
 class ClassificationResult(BaseModel):
     """Resolved processing profile for a content item."""
 
@@ -492,7 +499,7 @@ class BlueskyConfig(BaseModel):
 
     Uses the unauthenticated ATProto AppView HTTP API, so no session or
     app password is required. Author feeds and keyword searches are
-    independent targets and are merged with deduplication by AT URI.
+    independent targets, deduplicated by AT URI within each profile route.
     """
 
     enabled: bool = False
