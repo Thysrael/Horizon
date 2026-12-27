@@ -1,9 +1,11 @@
 """Unit tests for daily summary rendering."""
 
 import asyncio
+import html
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from xml.etree import ElementTree
 
 import markdown
 import pytest
@@ -582,6 +584,27 @@ def test_generate_empty_summary_zh_uses_localized_analyzed_line():
 
     assert "> 已分析 10 条内容，但没有达到重要性阈值的条目。" in result
     assert "Analyzed 10 items" not in result
+
+
+def test_generate_summary_keeps_only_characters_allowed_in_feeds():
+    bad = "set \x08eta\x1b\ufffe\ud83d\x0c🦊 ok"
+    item = _make_item(1)
+    item.author = bad
+    item.processing.analysis.tags = [bad]
+    item.processing.artifacts["en"] = ContentArtifact(
+        language="en",
+        title=bad,
+        blocks=[
+            ContentBlock(id="summary", title="Summary", content=bad, primary=True),
+            ContentBlock(id="background", title=bad, content=bad),
+        ],
+        sources=[ArtifactSource(id="ref-1", title=bad, url="https://example.com/ref")],
+    )
+
+    result = _run_async(DailySummarizer().generate_summary([item], "2026-04-25", 1))
+
+    assert result.count("set eta 🦊 ok") >= 6
+    assert ElementTree.fromstring(f"<p>{html.escape(result)}</p>").text == result
 
 
 def test_generate_summary_escapes_untrusted_text_in_all_output_contexts():
