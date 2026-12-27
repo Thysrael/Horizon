@@ -107,6 +107,7 @@ A profile is a reusable set of editorial rules: **what belongs, what's worth kee
 | Financial news | `finance-news` | Market/company summary and background, with direct impact when useful |
 | AI creator material | `ai-creator` | Summary, with timely hooks and content angles when useful |
 | Flight simulation | `flightsim-news` | Releases and background, with what it means for simmers and community discussion |
+| Science and research | `science-news` | Findings and background, with the strength and limits of the evidence and community discussion when useful |
 
 Pin a profile to a source, pass a candidate list, or let AI choose automatically. Want your own criteria? Copy a profile folder and edit Markdown—no Python changes required. [Customize a profile →](docs/profiles.md)
 

@@ -32,6 +32,10 @@
       "flightsim-news": {
         "threshold": 7.0,
         "topic_dedup": true
+      },
+      "science-news": {
+        "threshold": 7.0,
+        "topic_dedup": true
       }
     }
   },
