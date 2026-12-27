@@ -114,7 +114,10 @@ def test_build_config_hackernews_follows_selection_and_count():
     assert wizard._count_sources(rss_config) == 1
     assert default_config.sources.hackernews.enabled is False
     assert wizard._count_sources(default_config) == 0
-    assert default_config.processing.profile_settings["tech-news"].threshold == 7.0
+    settings = default_config.processing.profile_settings
+    assert settings["tech-news"].threshold == 7.0
+    assert set(settings) == {path.parent.name for path in Path("profiles").glob("*/profile.json")}
+    assert all(profile.threshold is not None for profile in settings.values())
     assert default_config.processing.profile_settings["tech-blog"].topic_dedup is False
     assert default_config.digest.profile_order == [
         "tech-news",

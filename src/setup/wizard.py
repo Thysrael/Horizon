@@ -344,6 +344,8 @@ def build_config(
                     threshold=4.0, topic_dedup=False
                 ),
                 "finance-news": ProfileSettingsConfig(threshold=7.0),
+                "ai-creator": ProfileSettingsConfig(threshold=7.0),
+                "flightsim-news": ProfileSettingsConfig(threshold=7.0),
             }
         ),
     )
