@@ -43,5 +43,10 @@ def feed_text(value: object, media_type: object) -> str:
 
 def feed_field(entry: dict, field: str) -> str:
     detail = entry.get(f"{field}_detail")
+    if detail is None:
+        # feedparser copies content into a missing summary without its type.
+        value, content = entry.get(field), entry.get("content")
+        parts = content if isinstance(content, (list, tuple)) else []
+        detail = next((part for part in parts if isinstance(part, dict) and part.get("value") == value), None)
     media_type = detail.get("type") if isinstance(detail, dict) else None
     return feed_text(entry.get(field), media_type)
