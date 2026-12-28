@@ -35,6 +35,15 @@ TRENDING_HTML = """
 TRENDING_HTML_WEEKLY = TRENDING_HTML.replace("stars today", "stars this week")
 
 
+def _fetch_charts(sources, handler):
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            scraper = GitHubScraper(sources, client)
+            return await scraper.fetch(datetime(2026, 12, 25, tzinfo=timezone.utc))
+
+    return asyncio.run(run())
+
+
 def _fetch(source, html=TRENDING_HTML):
     """Fetch one trending source; returns (result, captured request URLs)."""
     captured = []
@@ -43,13 +52,37 @@ def _fetch(source, html=TRENDING_HTML):
         captured.append(str(request.url))
         return httpx.Response(200, text=html)
 
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            scraper = GitHubScraper([source], client)
-            result = await scraper.fetch(datetime(2026, 12, 25, tzinfo=timezone.utc))
-            return result, captured
+    return _fetch_charts([source], handler), captured
 
-    return asyncio.run(run())
+
+def test_trending_reports_each_failed_chart_and_keeps_successful_items():
+    sources = [
+        GitHubSourceConfig(type="trending"),
+        GitHubSourceConfig(type="trending", since="weekly"),
+        GitHubSourceConfig(type="trending", since=" WEEKLY ", language="Python"),
+        GitHubSourceConfig(type="trending", since="weekly", language="python", spoken_language="zh"),
+        GitHubSourceConfig(type="trending", since="monthly"),
+    ]
+
+    def handler(request):
+        if request.url.params["since"] == "monthly":
+            return httpx.Response(200, text=TRENDING_HTML.replace("stars today", "stars this month"))
+        if "spoken_language_code" in request.url.params:
+            return httpx.Response(429)
+        return httpx.Response(503)
+
+    result = _fetch_charts(sources, handler)
+
+    assert result.status == "partial_failure"
+    assert result.successful == 1
+    [item] = result.items
+    assert item.metadata["trending_period"] == "monthly"
+    assert set(result.failures) == {
+        "trending", "trending:weekly", "trending:weekly:lang=python",
+        "trending:weekly:lang=python:spoken=zh",
+    }
+    assert "503" in result.failures["trending"]
+    assert "429" in result.failures["trending:weekly:lang=python:spoken=zh"]
 
 
 def test_trending_item_is_parsed():
