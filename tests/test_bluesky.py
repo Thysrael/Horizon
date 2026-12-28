@@ -114,6 +114,19 @@ def test_author_filters_and_limit(include):
     assert [p.title for p in result.items] == (["reply", "repost"] if include else ["original", "another"])
 
 
+def test_repost_time_decides_the_collection_window():
+    old = {"text": "old post", "createdAt": "2026-12-01T00:00:00Z"}
+    payload = feed(post("recent-repost", record=old), post("old-repost", record=old))
+    for entry, reposted_at in zip(payload["feed"], ["2026-12-26T09:00:00Z", "2026-12-24T09:00:00Z"]):
+        entry["reason"] = {"$type": "app.bsky.feed.defs#reasonRepost", "indexedAt": reposted_at}
+
+    result = fetch(lambda _: httpx.Response(200, json=payload), users=[dict(USER, exclude_reposts=False)])
+
+    item, = result.items
+    assert item.id.endswith("/recent-repost")
+    assert item.published_at == datetime(2026, 12, 26, 9, tzinfo=UTC)
+
+
 def test_embeds_and_malformed_posts():
     card = {"external": {"title": "Headline", "description": "Details", "uri": "https://example.com"}}
     quote = {"record": {"record": {"value": {"text": "Quoted post"}}}}

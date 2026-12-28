@@ -106,13 +106,10 @@ class BlueskyScraper(BaseScraper):
         if not isinstance(post, dict):
             return None
         record = post.get("record") if isinstance(post.get("record"), dict) else {}
+        reason = entry.get("reason")
+        is_repost = isinstance(reason, dict) and "reasonRepost" in str(reason.get("$type"))
         if isinstance(cfg, BlueskyUserConfig):
-            reason = entry.get("reason")
-            if (
-                cfg.exclude_reposts
-                and isinstance(reason, dict)
-                and "reasonRepost" in str(reason.get("$type"))
-            ):
+            if cfg.exclude_reposts and is_repost:
                 return None
             if cfg.exclude_replies and record.get("reply") is not None:
                 return None
@@ -122,7 +119,9 @@ class BlueskyScraper(BaseScraper):
         if not rkey:
             return None
 
-        published_at = parse_timestamp(record.get("createdAt") or post.get("indexedAt"))
+        # An older post reposted within the window is new to this feed.
+        reposted_at = parse_timestamp(reason.get("indexedAt")) if is_repost else None
+        published_at = reposted_at or parse_timestamp(record.get("createdAt") or post.get("indexedAt"))
         if published_at is None or published_at < since:
             return None
 
