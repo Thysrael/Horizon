@@ -338,3 +338,58 @@ Users and keyword queries are fetched independently, so one failing handle or qu
 - `lang` / `sort` — keyword-search language and `"latest"` / `"top"` ordering
 
 **Extracted data**: canonical `https://bsky.app/profile/{handle}/post/{rkey}` URL, a concise title from the first line or sentence (or an external embed title), post text plus external embed title/description/URI and quoted post text in `content`, and metadata for `handle`, `display_name`, `likes`, `reposts`, `replies`, `external_url`, and `query` when the item came from keyword search.
+
+## Mastodon
+
+**File**: `src/scrapers/mastodon.py`
+
+Uses the unauthenticated Mastodon REST API:
+
+- `GET https://{instance}/api/v1/accounts/lookup?acct={username}` — resolve a public account
+- `GET https://{instance}/api/v1/accounts/{id}/statuses` — that account's statuses (`limit`, `exclude_replies`, `exclude_reblogs`)
+- `GET https://{instance}/api/v1/timelines/tag/{tag}` — a hashtag timeline (`limit`, and `local` when enabled)
+
+HTML `content` is converted to plain text. A boost uses the reblogged status for text, URL, id, account, language, and engagement counts; the boost's `created_at` is used for the collection window. A `spoiler_text` content warning is prepended when present; link preview `card` title/description/url and `poll` option titles are appended. Canonical URL is `status.url`, falling back to `status.uri`.
+
+Accounts and hashtags are fetched independently, so one failing target does not fail the rest of the Mastodon source. Within each profile route, duplicate status IDs keep the first configured match (accounts before hashtags), regardless of response order. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early.
+
+**Config** (`sources.mastodon`):
+
+```json
+{
+  "enabled": true,
+  "default_instance": "mastodon.social",
+  "accounts": [
+    {
+      "acct": "@Gargron@mastodon.social",
+      "fetch_limit": 40,
+      "min_favourites": 0,
+      "exclude_replies": true,
+      "exclude_reblogs": true
+    }
+  ],
+  "hashtags": [
+    {
+      "tag": "opensource",
+      "local": false,
+      "fetch_limit": 40,
+      "min_favourites": 0,
+      "exclude_replies": true,
+      "language": "en"
+    }
+  ]
+}
+```
+
+- `enabled` — Mastodon is off until this is `true` (default: `false`)
+- `default_instance` — hostname used when an account or hashtag omits `instance` (default: `mastodon.social`)
+- `accounts[].acct` — account address; a leading `@` is stripped. `user@instance` selects that instance unless `instance` is set
+- `hashtags[].tag` — hashtag name; a leading `#` is stripped
+- `instance` — optional hostname (scheme and trailing slashes are stripped)
+- `local` — hashtag-only; limit results to the selected instance
+- `fetch_limit` — statuses requested per account or hashtag (default: `40`, API cap `40`)
+- `min_favourites` — minimum favourite count
+- `exclude_replies` / `exclude_reblogs` — skip replies and, on account feeds, boosts (defaults: `true`)
+- `language` — optional case-insensitive `status.language` filter
+
+**Extracted data**: canonical status URL, a concise title from the first line or sentence (or a content warning, link card, or poll option), plain-text content plus card and poll text, and metadata for `instance`, `acct`, `display_name`, `favourites`, `reblogs`, `replies`, `language`, `card_url`, `hashtag` when the item came from a hashtag fetch, and `category`.
