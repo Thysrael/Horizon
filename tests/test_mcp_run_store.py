@@ -107,6 +107,29 @@ def test_saving_upstream_stage_invalidates_downstream_artifacts(tmp_path: Path) 
     assert "summary_stage" not in meta
 
 
+def test_failed_invalidation_keeps_previous_upstream_artifact(
+    tmp_path: Path, monkeypatch
+) -> None:
+    store = RunStore(tmp_path)
+    run_id = store.create_run("run-failed-invalidation")
+    store.save_items(run_id, "raw", [{"id": "old"}])
+    store.save_items(run_id, "filtered", [{"id": "old"}])
+    store.save_summary(run_id, "en", "old summary")
+
+    def fail_invalidation(*args, **kwargs):
+        raise OSError("invalidation failed")
+
+    monkeypatch.setattr(store, "invalidate_after", fail_invalidation)
+
+    with pytest.raises(OSError, match="invalidation failed"):
+        store.save_items(run_id, "raw", [{"id": "new"}])
+
+    assert store.load_items(run_id, "raw") == [{"id": "old"}]
+    assert store.has_stage(run_id, "filtered") is True
+    assert store.load_items(run_id, "filtered") == [{"id": "old"}]
+    assert store.load_summary(run_id, "en") == "old summary"
+
+
 def test_failed_enrichment_discards_old_results_but_keeps_filter_stats(tmp_path: Path) -> None:
     store = RunStore(tmp_path)
     run_id = store.create_run()
