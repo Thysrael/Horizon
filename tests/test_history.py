@@ -151,6 +151,26 @@ def test_search_in_other_languages(tmp_path, title, summary, query, unrelated):
     assert search(tool, unrelated) == []
 
 
+@pytest.mark.parametrize(
+    ("title", "query", "unrelated"),
+    [
+        ("生成ＡＩの普及", "AI", "AI2"),
+        ("OpenAI", "ＯｐｅｎＡＩ", "ＡＩ"),
+        ("Ｃ＋＋入門", "C++", "C#"),
+        ("Python 3.13", "３．１３", "３．１２"),
+        ("Ｘ２", "X2", "X²"),
+        ("ＩＴ企業", "ＩＴ", "it"),
+    ],
+)
+def test_search_fullwidth_ascii(tmp_path, title, query, unrelated):
+    (tmp_path / "horizon-2026-04-01.md").write_text(story(title, "News"), encoding="utf-8")
+    tool = HistorySearchTool(tmp_path)
+
+    [result] = search(tool, query)
+    assert result["title"].endswith(title)
+    assert search(tool, unrelated) == []
+
+
 @pytest.mark.parametrize("language", LABELS)
 def test_indexes_the_localized_tags_line(tmp_path, language):
     item = ContentItem(
