@@ -1,0 +1,203 @@
+{
+  "ai": {
+    "provider": "gemini",
+    "model": "gemini-2.0-flash",
+    "api_key_env": "GOOGLE_API_KEY",
+    "languages": ["zh"],
+    "analysis_concurrency": 4,
+    "enrichment_concurrency": 3,
+    "throttle_sec": 0
+  },
+  "collection": {
+    "time_window_hours": 24
+  },
+  "processing": {
+    "default_profile": "finance-news",
+    "profile_settings": {
+      "finance-news": {
+        "threshold": 7.0,
+        "topic_dedup": true
+      }
+    }
+  },
+  "digest": {
+    "max_items": 20,
+    "profile_order": ["finance-news"],
+    "category_groups": {
+      "tier1_media": {
+        "name": "核心深度财经外媒",
+        "limit": 8,
+        "categories": ["wsj", "bloomberg", "reuters", "barrons"]
+      },
+      "fast_wire": {
+        "name": "美股快讯与播客",
+        "limit": 6,
+        "categories": ["cnbc", "marketwatch", "fortune", "wsj-podcast"]
+      },
+      "social_sentiment": {
+        "name": "Reddit 与 X 市场情绪",
+        "limit": 6,
+        "categories": ["reddit-us-stocks", "x-finance"]
+      }
+    },
+    "default_group": "other",
+    "default_group_limit": 3
+  },
+  "sources": {
+    "rss": [
+      {
+        "name": "WSJ Markets",
+        "url": "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain",
+        "enabled": true,
+        "category": "wsj",
+        "profile": "finance-news"
+      },
+      {
+        "name": "WSJ US Business",
+        "url": "https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness",
+        "enabled": true,
+        "category": "wsj",
+        "profile": "finance-news"
+      },
+      {
+        "name": "WSJ Economy",
+        "url": "https://feeds.content.dowjones.io/public/rss/socialeconomyfeed",
+        "enabled": true,
+        "category": "wsj",
+        "profile": "finance-news"
+      },
+      {
+        "name": "WSJ Podcast - What's News",
+        "url": "https://feeds.simplecast.com/BA5QWI2p",
+        "enabled": true,
+        "category": "wsj-podcast",
+        "profile": "finance-news"
+      },
+      {
+        "name": "WSJ Podcast - The Journal",
+        "url": "https://video-api.wsj.com/podcast/rss/wsj/the-journal",
+        "enabled": true,
+        "category": "wsj-podcast",
+        "profile": "finance-news"
+      },
+      {
+        "name": "CNBC Top News",
+        "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+        "enabled": true,
+        "category": "cnbc",
+        "profile": "finance-news"
+      },
+      {
+        "name": "MarketWatch Top Stories",
+        "url": "https://feeds.marketwatch.com/marketwatch/topstories",
+        "enabled": true,
+        "category": "marketwatch",
+        "profile": "finance-news"
+      },
+      {
+        "name": "MarketWatch Bulletins",
+        "url": "https://feeds.marketwatch.com/marketwatch/bulletins",
+        "enabled": true,
+        "category": "marketwatch",
+        "profile": "finance-news"
+      },
+      {
+        "name": "Bloomberg Markets",
+        "url": "https://www.bloomberg.com/feeds/markets/news.rss",
+        "enabled": true,
+        "category": "bloomberg",
+        "profile": "finance-news"
+      },
+      {
+        "name": "Bloomberg Economics",
+        "url": "https://www.bloomberg.com/feeds/economics/news.rss",
+        "enabled": true,
+        "category": "bloomberg",
+        "profile": "finance-news"
+      },
+      {
+        "name": "Bloomberg Technology",
+        "url": "https://www.bloomberg.com/feeds/technology/news.rss",
+        "enabled": true,
+        "category": "bloomberg",
+        "profile": "finance-news"
+      },
+      {
+        "name": "Fortune",
+        "url": "https://fortune.com/feed/",
+        "enabled": true,
+        "category": "fortune",
+        "profile": "finance-news"
+      },
+      {
+        "name": "Reuters Business & Markets (via Google News)",
+        "url": "https://news.google.com/rss/search?q=when:24h+site:reuters.com+(markets+OR+stocks+OR+Fed+OR+earnings)&hl=en-US&gl=US&ceid=US:en",
+        "enabled": true,
+        "category": "reuters",
+        "profile": "finance-news"
+      },
+      {
+        "name": "Barron's (via Google News)",
+        "url": "https://news.google.com/rss/search?q=when:24h+site:barrons.com&hl=en-US&gl=US&ceid=US:en",
+        "enabled": true,
+        "category": "barrons",
+        "profile": "finance-news"
+      }
+    ],
+    "reddit": {
+      "enabled": true,
+      "fetch_comments": 5,
+      "subreddits": [
+        {
+          "subreddit": "stocks",
+          "sort": "hot",
+          "fetch_limit": 20,
+          "min_score": 30,
+          "category": "reddit-us-stocks",
+          "profile": "finance-news"
+        },
+        {
+          "subreddit": "wallstreetbets",
+          "sort": "hot",
+          "fetch_limit": 20,
+          "min_score": 150,
+          "category": "reddit-us-stocks",
+          "profile": "finance-news"
+        },
+        {
+          "subreddit": "investing",
+          "sort": "hot",
+          "fetch_limit": 15,
+          "min_score": 25,
+          "category": "reddit-us-stocks",
+          "profile": "finance-news"
+        },
+        {
+          "subreddit": "SecurityAnalysis",
+          "sort": "hot",
+          "fetch_limit": 10,
+          "min_score": 15,
+          "category": "reddit-us-stocks",
+          "profile": "finance-news"
+        }
+      ]
+    },
+    "twitter": {
+      "enabled": false,
+      "profile": "finance-news",
+      "category": "x-finance",
+      "users": [
+        "NickTimiraos",
+        "DeItaone",
+        "KobeissiLetter",
+        "unusual_whales",
+        "WSJmarkets",
+        "markets"
+      ],
+      "keywords": [
+        "Federal Reserve OR CPI OR FOMC",
+        "US stocks earnings guidance"
+      ]
+    }
+  }
+}
