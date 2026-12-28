@@ -725,11 +725,11 @@ class ChainedAIClient(AIClient):
             return status in {401, 402, 403, 429} or status >= 500
         # No HTTP status, so go by the error text.
         msg = str(exc).lower()
-        if "429" in msg or "rate limit" in msg:
+        if re.search(r"\b429\b", msg) or "rate limit" in msg:
             return True
-        if "401" in msg or "403" in msg or "quota" in msg or "exceeded" in msg:
+        if re.search(r"\b401\b", msg) or re.search(r"\b403\b", msg) or "quota" in msg or "exceeded" in msg:
             return True
-        if "502" in msg or "503" in msg or "service unavailable" in msg:
+        if re.search(r"\b502\b", msg) or re.search(r"\b503\b", msg) or "service unavailable" in msg:
             return True
         if "empty response" in msg:
             return True
