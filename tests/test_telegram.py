@@ -117,6 +117,26 @@ def test_fetch_reports_failure_when_all_telegram_endpoints_fail() -> None:
     assert "All Telegram endpoints failed" in result.failures["channel"]
 
 
+def test_overflowing_timestamp_does_not_drop_later_channel_posts():
+    html = """
+    <div class="tgme_widget_message" data-post="channel/1">
+      <div class="tgme_widget_message_text js-message_text">Too old to convert</div>
+      <time datetime="0001-01-01T00:00:00+01:00">00:00</time>
+    </div>
+    <div class="tgme_widget_message" data-post="channel/2">
+      <div class="tgme_widget_message_text js-message_text">Healthy post</div>
+      <time datetime="2026-07-06T10:00:00+00:00">10:00</time>
+    </div>
+    """
+
+    async def handler(request):
+        return httpx.Response(200, text=html)
+
+    result = _fetch(handler, "channel")
+    assert [item.title for item in result.items] == ["Healthy post"]
+    assert result.status == "success"
+
+
 def test_canonical_link_uses_hosts_instead_of_telegram_text():
     cfg = TelegramChannelConfig(channel="example")
     scraper = TelegramScraper(TelegramConfig(channels=[cfg]), AsyncMock())

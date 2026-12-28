@@ -14,4 +14,9 @@ def parse_timestamp(value: object) -> datetime | None:
             value = datetime.fromisoformat(value)
         except ValueError:
             return None
-    return ensure_utc(value) if isinstance(value, datetime) else None
+    if not isinstance(value, datetime):
+        return None
+    try:
+        return ensure_utc(value)
+    except OverflowError:
+        return None

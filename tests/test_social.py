@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -28,3 +28,15 @@ def test_timestamps_normalize_to_utc():
     assert parse_timestamp("2025-01-01T12:00:00+08:00") == expected
     for invalid in ("not-a-date", 42, None):
         assert parse_timestamp(invalid) is None
+
+
+def test_timestamps_outside_the_utc_range_are_invalid():
+    assert parse_timestamp("0001-01-01T00:00:00+00:00") == datetime(1, 1, 1, tzinfo=UTC)
+    assert parse_timestamp("0001-01-01T00:00:00") == datetime(1, 1, 1, tzinfo=UTC)
+    assert parse_timestamp("9999-12-31T23:00:00+00:00") == datetime(9999, 12, 31, 23, tzinfo=UTC)
+    for overflow in (
+        "0001-01-01T00:00:00+01:00",
+        "9999-12-31T23:59:59-01:00",
+        datetime(1, 1, 1, tzinfo=UTC).replace(tzinfo=timezone(timedelta(hours=1))),
+    ):
+        assert parse_timestamp(overflow) is None
