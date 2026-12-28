@@ -173,6 +173,19 @@ def test_non_json_body_returns_empty() -> None:
     assert asyncio.run(scraper.fetch(SINCE)).items == []
 
 
+def test_plain_text_error_is_shown_to_the_user() -> None:
+    message = "Queries containing OR'd terms must be surrounded by ()."
+    response = httpx.Response(200, text=f"\x1b{message}\n", request=httpx.Request("GET", "https://example.com"))
+    client = AsyncMock()
+    client.get.return_value = response
+    scraper = GDELTScraper(GDELTConfig(enabled=True, query="ai OR robots"), client)
+
+    result = asyncio.run(scraper.fetch(SINCE))
+
+    assert result.items == []
+    assert f"GDELT returned no JSON: {message}" in result.failures.popitem()[1]
+
+
 def test_non_string_article_fields_do_not_discard_valid_siblings() -> None:
     good = _articles_payload()["articles"][0]
     payload = {"articles": [
