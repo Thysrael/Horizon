@@ -60,9 +60,9 @@ _CHANNEL_HTML = """
 """
 
 
-def _fetch(handler, *channels):
+def _fetch(handler, *channels, **options):
     async def run():
-        config = TelegramConfig(channels=[TelegramChannelConfig(channel=name) for name in channels])
+        config = TelegramConfig(channels=[TelegramChannelConfig(channel=name, **options) for name in channels])
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             return await TelegramScraper(config, client).fetch(datetime(2026, 7, 6, tzinfo=timezone.utc))
 
@@ -115,6 +115,67 @@ def test_fetch_reports_failure_when_all_telegram_endpoints_fail() -> None:
     result = _fetch(handler, "channel")
     assert result.status == "failure"
     assert "All Telegram endpoints failed" in result.failures["channel"]
+
+
+def _history(posts):
+    """Serve posts as {id: timestamp} in pages of two, linked like Telegram's preview."""
+    requested = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        before = request.url.params.get("before")
+        requested.append(before)
+        page = [post for post in sorted(posts) if before is None or post < int(before)][-2:]
+        html = "".join(
+            f'<div class="tgme_widget_message" data-post="channel/{post}">'
+            f'<div class="tgme_widget_message_text js-message_text">Post {post}</div>'
+            f'<time datetime="{posts[post]}"></time></div>'
+            for post in page
+        )
+        if page and page[0] > min(posts):
+            html = f'<a class="tme_messages_more" data-before="{page[0]}"></a>' + html
+        if page and page[-1] < max(posts):
+            html += f'<a class="tme_messages_more" data-after="{page[-1]}"></a>'
+        return httpx.Response(200, text=html)
+
+    return handler, requested
+
+
+def _post_ids(result):
+    return sorted(int(item.id.rsplit(":", 1)[1]) for item in result.items)
+
+
+@pytest.mark.parametrize("fetch_limit,expected,cursors", [
+    (2, [5, 6], [None]),
+    (3, [4, 5, 6], [None, "5"]),
+    (50, [1, 2, 3, 4, 5, 6], [None, "5", "3"]),
+])
+def test_fetch_follows_older_pages_up_to_fetch_limit(fetch_limit, expected, cursors):
+    handler, requested = _history({post: "2026-07-06T10:00:00+00:00" for post in range(1, 7)})
+    result = _fetch(handler, "channel", fetch_limit=fetch_limit)
+    assert result.status == "success"
+    assert _post_ids(result) == expected
+    assert requested == cursors
+
+
+def test_fetch_stops_at_the_start_of_the_collection_window():
+    posts = {post: "2026-07-06T10:00:00+00:00" for post in range(4, 7)}
+    posts |= {post: "2026-07-05T10:00:00+00:00" for post in range(1, 4)}
+    handler, requested = _history(posts)
+    result = _fetch(handler, "channel", fetch_limit=50)
+    assert _post_ids(result) == [4, 5, 6]
+    assert requested == [None, "5"]
+
+
+def test_fetch_keeps_newer_posts_when_an_older_page_fails():
+    history, _ = _history({post: "2026-07-06T10:00:00+00:00" for post in range(1, 7)})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503) if "before" in request.url.params else history(request)
+
+    result = _fetch(handler, "channel", fetch_limit=50)
+    assert result.status == "partial_failure"
+    assert _post_ids(result) == [5, 6]
+    assert "503" in result.failures["channel"]
 
 
 def test_canonical_link_uses_hosts_instead_of_telegram_text():
