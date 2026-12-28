@@ -362,6 +362,7 @@ def build_config(
                 "finance-news": ProfileSettingsConfig(threshold=7.0),
                 "ai-creator": ProfileSettingsConfig(threshold=7.0),
                 "flightsim-news": ProfileSettingsConfig(threshold=7.0),
+                "science-news": ProfileSettingsConfig(threshold=7.0),
             }
         ),
     )

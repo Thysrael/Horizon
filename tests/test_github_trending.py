@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime, timezone
 
 import httpx
+import pytest
 
 from src.models import GitHubSourceConfig
 from src.processing.deduplication import merge_cross_source_duplicates
@@ -35,6 +36,15 @@ TRENDING_HTML = """
 TRENDING_HTML_WEEKLY = TRENDING_HTML.replace("stars today", "stars this week")
 
 
+def _fetch_charts(sources, handler):
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            scraper = GitHubScraper(sources, client)
+            return await scraper.fetch(datetime(2026, 12, 25, tzinfo=timezone.utc))
+
+    return asyncio.run(run())
+
+
 def _fetch(source, html=TRENDING_HTML):
     """Fetch one trending source; returns (result, captured request URLs)."""
     captured = []
@@ -43,13 +53,37 @@ def _fetch(source, html=TRENDING_HTML):
         captured.append(str(request.url))
         return httpx.Response(200, text=html)
 
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            scraper = GitHubScraper([source], client)
-            result = await scraper.fetch(datetime(2026, 12, 25, tzinfo=timezone.utc))
-            return result, captured
+    return _fetch_charts([source], handler), captured
 
-    return asyncio.run(run())
+
+def test_trending_reports_each_failed_chart_and_keeps_successful_items():
+    sources = [
+        GitHubSourceConfig(type="trending"),
+        GitHubSourceConfig(type="trending", since="weekly"),
+        GitHubSourceConfig(type="trending", since=" WEEKLY ", language="Python"),
+        GitHubSourceConfig(type="trending", since="weekly", language="python", spoken_language="zh"),
+        GitHubSourceConfig(type="trending", since="monthly"),
+    ]
+
+    def handler(request):
+        if request.url.params["since"] == "monthly":
+            return httpx.Response(200, text=TRENDING_HTML.replace("stars today", "stars this month"))
+        if "spoken_language_code" in request.url.params:
+            return httpx.Response(429)
+        return httpx.Response(503)
+
+    result = _fetch_charts(sources, handler)
+
+    assert result.status == "partial_failure"
+    assert result.successful == 1
+    [item] = result.items
+    assert item.metadata["trending_period"] == "monthly"
+    assert set(result.failures) == {
+        "trending", "trending:weekly", "trending:weekly:lang=python",
+        "trending:weekly:lang=python:spoken=zh",
+    }
+    assert "503" in result.failures["trending"]
+    assert "429" in result.failures["trending:weekly:lang=python:spoken=zh"]
 
 
 def test_trending_item_is_parsed():
@@ -80,13 +114,31 @@ def test_trending_item_is_parsed():
     assert item.metadata["category"] == "github-trending"
 
 
-def test_trending_skips_malformed_articles():
-    # The fixture contains two malformed articles (href without owner/repo,
-    # missing repository link); only the well-formed one is collected.
-    result, _ = _fetch(GitHubSourceConfig(type="trending"))
+@pytest.mark.parametrize("heading", [
+    "It looks like we don’t\n have  any trending repositories for APL.",
+    "No trending repositories",
+])
+def test_trending_empty_chart_is_successful(heading):
+    html = f'<main><h2 class="blankslate-heading">{heading}</h2></main>'
+    result, _ = _fetch(GitHubSourceConfig(type="trending", language="apl"), html)
+    assert result.status == "empty"
+    assert result.successful == 1
+    assert not result.failures
 
-    assert len(result.items) == 1
-    assert result.items[0].title == "Thysrael/Horizon"
+
+@pytest.mark.parametrize("html", [
+    "",
+    "<html><body>Unavailable</body></html>",
+    '<article class="Box-row"><h2>Missing link</h2></article>',
+    '<article class="Box-row"><h2><a href="/org/repo/issues">Issues</a></h2></article>',
+    '<article class="Box-row"><h2><a href="https://example.com/">Site</a></h2></article>',
+    '<main><h2 class="blankslate-heading">Sign in</h2></main>',
+], ids=["blank", "error", "missing-link", "extra-path", "external", "login"])
+def test_trending_reports_unrecognized_pages(html):
+    result, _ = _fetch(GitHubSourceConfig(type="trending"), html)
+    assert result.status == "failure"
+    assert result.successful == 0
+    assert "Invalid GitHub Trending page" in result.failures["trending"]
 
 
 def test_trending_filtered_weekly_request():

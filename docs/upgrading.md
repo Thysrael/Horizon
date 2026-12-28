@@ -39,7 +39,7 @@ Before, using the [pre-profile example](https://github.com/Thysrael/Horizon/blob
 }
 ```
 
-After, keeping the same numeric cutoff for all five built-in profiles:
+After, keeping the same numeric cutoff for all six built-in profiles:
 
 ```json
 {
@@ -53,7 +53,8 @@ After, keeping the same numeric cutoff for all five built-in profiles:
       "tech-blog":      { "threshold": 6.0 },
       "finance-news":   { "threshold": 6.0 },
       "ai-creator":     { "threshold": 6.0 },
-      "flightsim-news": { "threshold": 6.0 }
+      "flightsim-news": { "threshold": 6.0 },
+      "science-news":   { "threshold": 6.0 }
     }
   },
   "digest": {

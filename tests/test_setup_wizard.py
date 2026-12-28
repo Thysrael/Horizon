@@ -147,7 +147,7 @@ def test_wizard_profile_defaults_match_example():
     settings = default_config.processing.profile_settings
     assert settings == example.processing.profile_settings
     assert default_config.digest.profile_order == example.digest.profile_order
-    for name in ("tech-news", "finance-news", "ai-creator", "flightsim-news"):
+    for name in ("tech-news", "finance-news", "ai-creator", "flightsim-news", "science-news"):
         assert settings[name].threshold == 7.0
     assert settings["tech-blog"].threshold == 4.0
     assert settings["tech-blog"].topic_dedup is False

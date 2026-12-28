@@ -29,11 +29,17 @@ _TAG_LABELS = "|".join(re.escape(labels["tags"]) for labels in LABELS.values())
 _TAGS = re.compile(rf"^\*\*(?:{_TAG_LABELS})\*\*[:：]\s*(.*)$", re.MULTILINE)
 # A source name can include a Markdown-escaped underscore, e.g. google\_news.
 _SOURCE_LINE = re.compile(r"^(?:[a-z]|\\?_)+ · ")
+
+# Search-only normalization. NFKC would also conflate technical terms like X² and X2.
+_FULLWIDTH_ASCII = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
+_ARABIC_VOWEL_SIGNS = re.compile("[\u064b-\u065f\u0670]")
+_STOP_WORDS = set("a an and are as at be by for from in is it of on or the to was with".split())
+
 # A word ends where the script changes: Arabic writes "and" or "to" together with the next
 # word, also with a Latin name, and Japanese writes kana right behind kanji.
 # Group 1 is indexed in pairs of characters: Chinese and Japanese have no spaces, and
 # Korean words carry endings.
-_LATIN = "0-9a-z\u00e0-\u00f6\u00f8-\u02af\u1e00-\u1eff"  # with digits and accents
+_LATIN = "0-9a-z\u00e0-\u00f6\u00f8-\u02af\u1e00-\u1eff"
 _HAN = "\u3005-\u3007\u3400-\u9fff"
 _KANA = "\u3041-\u30fa\u30fc-\u30ff"  # without the middle dot
 _HANGUL = "\uac00-\ud7a3"
@@ -42,9 +48,6 @@ _WORDS = re.compile(
     rf"|[{_LATIN}]+(?:\.[{_LATIN}]+)*[+#]*"
     rf"|[^\W_{_LATIN}{_HAN}{_KANA}{_HANGUL}]+"
 )
-# Arabic vowel signs are optional, and \w does not include them.
-_ARABIC_VOWEL_SIGNS = re.compile("[\u064b-\u065f\u0670]")
-_STOP_WORDS = set("a an and are as at be by for from in is it of on or the to was with".split())
 
 
 def _plain_text(text: str) -> str:
@@ -54,13 +57,18 @@ def _plain_text(text: str) -> str:
 
 def _tokenize(text: str) -> list[str]:
     """Use whole words and overlapping CJK bigrams, without a segmenter."""
+    # Strip optional marks before splitting words. Fold width last: it preserves
+    # character offsets, so we can still distinguish fullwidth ＩＴ from English it.
+    text = unicodedata.normalize("NFC", text).casefold()
+    text = _ARABIC_VOWEL_SIGNS.sub("", text)
+    normalized = text if text.isascii() else text.translate(_FULLWIDTH_ASCII)
+
     terms = []
-    text = _ARABIC_VOWEL_SIGNS.sub("", unicodedata.normalize("NFC", text).casefold())
-    for match in _WORDS.finditer(text):
+    for match in _WORDS.finditer(normalized):
         word = match[0]
         if match[1] and len(word) > 1:
             terms.extend(word[index:index + 2] for index in range(len(word) - 1))
-        elif word not in _STOP_WORDS:
+        elif text[match.start():match.end()] not in _STOP_WORDS:
             terms.append(word)
     return terms
 

@@ -703,7 +703,7 @@ Bluesky scraping uses the unauthenticated ATProto AppView HTTP API, so no app pa
 - `sort` — keyword search order: `"latest"` (default) or `"top"`
 - `profile` — optional processing profile on the source, a user, or a query
 
-Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (capped at 60 seconds) and retry once. A failing handle or query is reported without aborting the rest of the Bluesky fetch.
+Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early. A failing handle or query is reported without aborting the rest of the Bluesky fetch.
 
 ### Mastodon
 
@@ -747,7 +747,7 @@ Horizon uses the public Mastodon REST API without a login or app token. Some ins
 - `enabled` — enable or disable Mastodon fetching globally (default: `false`)
 - `default_instance` — hostname used when an account or hashtag omits `instance` (default: `mastodon.social`)
 - `accounts` — public accounts to monitor
-- `acct` — Mastodon address; a leading `@` is stripped. `user@instance` selects that instance unless `instance` is set
+- `acct` — Mastodon address; a leading `@` is stripped. `user@instance` selects that instance. If `instance` names another server, the account is read through that server
 - `hashtags` — public hashtag timelines
 - `tag` — hashtag name; a leading `#` is stripped
 - `instance` — optional hostname for that account or hashtag (scheme and trailing slashes are stripped)
@@ -1239,7 +1239,7 @@ With this layout, Horizon sends one interactive card containing the overview and
 
 Use `horizon-webhook` to preview or send a test notification without running the full pipeline:
 
-Dry-run previews remove URL query strings and redact token-bearing Discord and Slack webhook paths.
+Dry-run previews remove URL query strings and redact token-bearing Discord, Slack, and Feishu/Lark webhook paths.
 
 ```bash
 uv run horizon-webhook --dry-run

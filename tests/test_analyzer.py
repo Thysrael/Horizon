@@ -149,19 +149,23 @@ def test_analyze_item_requires_processing_after_resolution(monkeypatch):
     complete.assert_not_awaited()
 
 
-def test_analyze_item_accepts_valid_result():
+@pytest.mark.parametrize("fenced", [False, True], ids=["plain", "fenced-after-example"])
+def test_analyze_item_accepts_valid_result(fenced):
     result = {
         "score": 8.5,
         "reason": "Relevant",
         "summary": "A useful update",
         "tags": ["ai", "research"],
     }
-    client = SimpleNamespace(complete=lambda **kwargs: None)
 
     async def complete(**kwargs):
-        return json.dumps(result)
+        answer = json.dumps(result)
+        if fenced:
+            example = json.dumps({"score": 1, "reason": "example", "summary": "Example", "tags": []})
+            return f"Example: {example}\n```JSON\n{answer}\n```"
+        return answer
 
-    client.complete = complete
+    client = SimpleNamespace(complete=complete)
     item = _make_item("rss:test:valid")
 
     asyncio.run(ContentAnalyzer(client, PROFILES)._analyze_item(item))

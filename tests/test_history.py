@@ -136,10 +136,17 @@ def test_legacy_headings_and_chinese_search(tmp_path, level):
         ("한글", "News", "\u1112\u1161\u11ab\u1100\u1173\u11af", "한국"),
         ("أول هاتف مطوَّر محليًا", "News", "مطور", "محل"),
         ("هاتف مطور محليا", "News", "محليًا", "محل"),
+        ("生成ＡＩの普及", "News", "AI", "AI2"),
+        ("OpenAI", "News", "ＯｐｅｎＡＩ", "ＡＩ"),
+        ("Ｃ＋＋入門", "News", "C++", "C#"),
+        ("Python 3.13", "News", "３．１３", "３．１２"),
+        ("Ｘ２", "News", "X2", "X²"),
+        ("ＩＴ企業", "News", "ＩＴ", "it"),
     ],
     ids=[
         "ru", "ar", "ar-latin-name", "ja", "ja-one-kanji", "ko", "de", "fr-nfd", "de-nfd", "ko-nfd",
         "ar-marks-in-digest", "ar-marks-in-query",
+        "ja-fullwidth", "fullwidth-query", "cpp", "version", "superscript", "fullwidth-stopword",
     ],
 )
 def test_search_in_other_languages(tmp_path, title, summary, query, unrelated):

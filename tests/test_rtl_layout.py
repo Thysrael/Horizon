@@ -37,6 +37,13 @@ def test_pages_post_is_wrapped_in_a_right_to_left_markdown_block(tmp_path, monke
     assert body.endswith("{% endraw %}\n\n</div>\n")
 
 
+def test_pages_post_quotes_the_language_for_yaml(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    post = save_pages_post("# Nyheter\n\nTekst", "2026-12-24", "no")
+
+    assert 'lang: "no"\n' in post.read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("language", ["en", "zh", "ru", "fr", "si"])
 def test_left_to_right_pages_post_is_unchanged(tmp_path, monkeypatch, language) -> None:
     assert _post_body(tmp_path, monkeypatch, language) == "{% raw %}\n## عنوان\n\n- بند\n{% endraw %}\n"

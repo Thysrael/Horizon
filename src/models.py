@@ -568,9 +568,14 @@ class MastodonAccountConfig(MastodonTargetConfig):
             return self
         username, embedded = self.acct.rsplit("@", 1)
         self.acct = username.replace("@", "").strip()
-        host = embedded.strip()
-        if self.instance is None and host:
-            self.instance = normalize_mastodon_instance(host)
+        if not self.acct or not embedded.strip():
+            return self
+        host = normalize_mastodon_instance(embedded)
+        if self.instance is None:
+            self.instance = host
+        elif self.instance != host:
+            # The selected instance knows this remote account only by its full address.
+            self.acct = f"{self.acct}@{host}"
         return self
 
     def resolve(self, default_instance: str) -> tuple[str, str]:

@@ -22,6 +22,13 @@ def test_telegram_keeps_english_punctuation_until_a_cjk_sentence_end():
     assert post_title("One. Two。" + "x" * 90, cjk_only=True) == "One. Two。"
 
 
+def test_long_post_title_keeps_a_non_ascii_domain_after_a_handle():
+    line = "Following @alice.例え.jp " + "x" * 90 + ". End"
+    assert post_title(line) == line[:80]
+    assert post_title("Café au lait. Suite " + "x" * 90) == "Café au lait."
+    assert post_title("It works!🔥 " + "x" * 90 + ". End") == "It works!"
+
+
 def test_timestamps_normalize_to_utc():
     expected = datetime(2025, 1, 1, 4, tzinfo=UTC)
     assert parse_timestamp(datetime(2025, 1, 1, 4)) == expected
