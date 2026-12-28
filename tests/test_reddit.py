@@ -295,6 +295,33 @@ def test_login_redirect_is_not_an_empty_listing():
     assert "JSON: HTTP 403; HTML: redirected to login" in result.failures["u/tester"]
 
 
+@pytest.mark.parametrize("body, status", [
+    ("", "failure"),
+    ("<html><body>Unavailable</body></html>", "failure"),
+    ('<feed xmlns="http://www.w3.org/2005/Atom"><title>Posts</title></feed>', "empty"),
+])
+def test_only_a_real_feed_can_be_an_empty_rss_fallback(body, status):
+    def handler(request):
+        if request.url.host == "old.reddit.com":
+            return httpx.Response(500)
+        if request.url.path.endswith("/hot.json"):
+            return httpx.Response(403)
+        assert request.url.path.endswith("/hot/.rss")
+        return httpx.Response(200, text=body)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            scraper = RedditScraper(_make_config(fetch_comments=0), client)
+            return await scraper.fetch(datetime.now(timezone.utc))
+
+    result = asyncio.run(run())
+    assert result.items == []
+    assert result.status == status
+    assert result.successful == (1 if status == "empty" else 0)
+    if status == "failure":
+        assert "HTML: HTTP 500; JSON: HTTP 403; RSS: invalid feed" in result.failures["r/LocalLLaMA"]
+
+
 def test_reddit_listing_old_failure_falls_back_to_json_then_rss():
     requests = []
 

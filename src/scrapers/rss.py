@@ -200,7 +200,7 @@ class RSSScraper(BaseScraper):
         # No version means the body is not a feed at all (e.g. a block page answered with 200);
         # a real but mislabelled feed still has one.
         if not feed.entries and (
-            not feed.version
+            not feed.get("version")
             or (feed.bozo and not isinstance(feed.bozo_exception, feedparser.NonXMLContentType))
         ):
             raise ValueError("Invalid RSS/Atom feed")

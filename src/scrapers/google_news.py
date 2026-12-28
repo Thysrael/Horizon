@@ -96,7 +96,7 @@ class GoogleNewsScraper(BaseScraper):
         )
         response.raise_for_status()
         feed = feedparser.parse(io.BytesIO(response.content))
-        if feed.bozo and not feed.entries:
+        if not feed.entries and (not feed.get("version") or feed.bozo):
             raise ValueError("Invalid Google News RSS feed")
 
         items: List[ContentItem] = []
