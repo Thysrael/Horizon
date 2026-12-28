@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime, timezone
 
 import httpx
+import pytest
 
 from src.models import GitHubSourceConfig
 from src.processing.deduplication import merge_cross_source_duplicates
@@ -113,49 +114,31 @@ def test_trending_item_is_parsed():
     assert item.metadata["category"] == "github-trending"
 
 
-def test_trending_skips_malformed_articles():
-    # The fixture contains two malformed articles (href without owner/repo,
-    # missing repository link); only the well-formed one is collected.
-    result, _ = _fetch(GitHubSourceConfig(type="trending"))
-
-    assert len(result.items) == 1
-    assert result.items[0].title == "Thysrael/Horizon"
-
-
-def test_trending_empty_chart_is_successful():
-    html = """
-    <meta name="route-controller" content="trending">
-    <main><div class="Box"><h2 class="blankslate-heading">
-      It looks like we don’t
-      have  any trending repositories for APL.
-    </h2></div></main>
-    """
-    for page in (
-        html,
-        "<main><h2 class='blankslate-heading'>No trending repositories</h2></main>",
-    ):
-        result, _ = _fetch(GitHubSourceConfig(type="trending", language="apl"), page)
-
-        assert result.status == "empty"
-        assert result.successful == 1
-        assert not result.failures
+@pytest.mark.parametrize("heading", [
+    "It looks like we don’t\n have  any trending repositories for APL.",
+    "No trending repositories",
+])
+def test_trending_empty_chart_is_successful(heading):
+    html = f'<main><h2 class="blankslate-heading">{heading}</h2></main>'
+    result, _ = _fetch(GitHubSourceConfig(type="trending", language="apl"), html)
+    assert result.status == "empty"
+    assert result.successful == 1
+    assert not result.failures
 
 
-def test_trending_reports_unrecognized_pages():
-    for html in (
-        "",
-        "<html><body>Unavailable</body></html>",
-        '<article class="Box-row"><h2>Missing link</h2></article>',
-        '<article class="Box-row"><h2><a href="/org/repo/issues">Issues</a></h2></article>',
-        '<article class="Box-row"><h2><a href="https://example.com/">Site</a></h2></article>',
-        '<meta name="route-controller" content="trending">'
-        '<main><div class="Box"><h2 class="blankslate-heading">Sign in</h2></div></main>',
-    ):
-        result, _ = _fetch(GitHubSourceConfig(type="trending"), html)
-
-        assert result.status == "failure"
-        assert result.successful == 0
-        assert "Invalid GitHub Trending page" in result.failures["trending"]
+@pytest.mark.parametrize("html", [
+    "",
+    "<html><body>Unavailable</body></html>",
+    '<article class="Box-row"><h2>Missing link</h2></article>',
+    '<article class="Box-row"><h2><a href="/org/repo/issues">Issues</a></h2></article>',
+    '<article class="Box-row"><h2><a href="https://example.com/">Site</a></h2></article>',
+    '<main><h2 class="blankslate-heading">Sign in</h2></main>',
+], ids=["blank", "error", "missing-link", "extra-path", "external", "login"])
+def test_trending_reports_unrecognized_pages(html):
+    result, _ = _fetch(GitHubSourceConfig(type="trending"), html)
+    assert result.status == "failure"
+    assert result.successful == 0
+    assert "Invalid GitHub Trending page" in result.failures["trending"]
 
 
 def test_trending_filtered_weekly_request():

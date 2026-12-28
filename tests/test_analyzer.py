@@ -149,19 +149,23 @@ def test_analyze_item_requires_processing_after_resolution(monkeypatch):
     complete.assert_not_awaited()
 
 
-def test_analyze_item_accepts_valid_result():
+@pytest.mark.parametrize("fenced", [False, True], ids=["plain", "fenced-after-example"])
+def test_analyze_item_accepts_valid_result(fenced):
     result = {
         "score": 8.5,
         "reason": "Relevant",
         "summary": "A useful update",
         "tags": ["ai", "research"],
     }
-    client = SimpleNamespace(complete=lambda **kwargs: None)
 
     async def complete(**kwargs):
-        return json.dumps(result)
+        answer = json.dumps(result)
+        if fenced:
+            example = json.dumps({"score": 1, "reason": "example", "summary": "Example", "tags": []})
+            return f"Example: {example}\n```JSON\n{answer}\n```"
+        return answer
 
-    client.complete = complete
+    client = SimpleNamespace(complete=complete)
     item = _make_item("rss:test:valid")
 
     asyncio.run(ContentAnalyzer(client, PROFILES)._analyze_item(item))
@@ -245,38 +249,6 @@ def test_analysis_prompt_combines_common_rules_and_profile_policy():
     assert "# Profile policy" in prompt
     assert "9-10: Groundbreaking" in prompt
     assert "# Output contract" in prompt
-
-
-def test_analyze_item_uses_fenced_json_answer_instead_of_an_example():
-    example = {
-        "score": 1,
-        "reason": "example",
-        "summary": "Example",
-        "tags": [],
-    }
-    final = {
-        "score": 9,
-        "reason": "final",
-        "summary": "Final",
-        "tags": [],
-    }
-
-    async def complete(**kwargs):
-        return (
-            f"Example: {json.dumps(example)}\n"
-            f"```JSON\n{json.dumps(final)}\n```"
-        )
-
-    item = _make_item("rss:test:fenced-json")
-    asyncio.run(
-        ContentAnalyzer(SimpleNamespace(complete=complete), PROFILES)._analyze_item(item)
-    )
-
-    assert item.processing is not None
-    assert item.processing.analysis is not None
-    assert item.processing.analysis.score == 9
-    assert item.processing.analysis.reason == "final"
-    assert item.processing.analysis.summary == "Final"
 
 
 def test_analyze_item_repairs_invalid_result_once():
