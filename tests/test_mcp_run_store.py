@@ -234,3 +234,23 @@ def test_replace_failure_preserves_destination_and_cleans_temp(
 
     assert destination.read_text(encoding="utf-8") == "existing"
     assert list(destination.parent.glob(f".{destination.name}.*.tmp")) == []
+
+
+def test_failed_invalidation_keeps_old_upstream_with_downstream(
+    tmp_path: Path, monkeypatch
+) -> None:
+    store = RunStore(tmp_path)
+    run_id = store.create_run("run-interrupted")
+    store.save_items(run_id, "raw", [{"id": "old"}])
+    store.save_items(run_id, "filtered", [{"id": "old"}])
+    store.save_summary(run_id, "en", "old summary")
+
+    def fail_invalidate(run_id: str, stage: str) -> None:
+        raise OSError("interrupted")
+
+    monkeypatch.setattr(store, "invalidate_after", fail_invalidate)
+    with pytest.raises(OSError, match="interrupted"):
+        store.save_items(run_id, "raw", [{"id": "new"}])
+
+    assert store.load_items(run_id, "raw") == [{"id": "old"}]
+    assert store.latest_stage(run_id) == "filtered"

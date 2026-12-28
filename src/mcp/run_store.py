@@ -75,9 +75,11 @@ class RunStore:
         return None
 
     def save_items(self, run_id: str, stage: str, items: list[dict[str, Any]]) -> Path:
-        path = self.write_json(run_id, self._stage_file(stage), items)
+        # Invalidate first: if it fails, the old upstream artifact stays and
+        # downstream results still match it. Writing first could commit new
+        # upstream data alongside stale downstream artifacts.
         self.invalidate_after(run_id, stage)
-        return path
+        return self.write_json(run_id, self._stage_file(stage), items)
 
     def invalidate_after(self, run_id: str, stage: str) -> None:
         """Remove artifacts derived from the newly saved stage."""
