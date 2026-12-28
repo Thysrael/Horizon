@@ -309,6 +309,31 @@ def test_stage_errors_match_across_read_and_pipeline_tools(tmp_path, pipeline_co
         assert exc.value.details == read_error.value.details
 
 
+@pytest.mark.parametrize("source_stage", ["raw", "filtered", "enriched"])
+def test_score_retry_preserves_source_on_preparation_failure(
+    tmp_path, monkeypatch, pipeline_config, source_stage
+):
+    from src.mcp import run_store
+
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    run_id = service.run_store.create_run()
+    for stage in ("raw", "scored", "filtered", "enriched"):
+        service.run_store.save_items(run_id, stage, horizon_adapter.items_to_dicts([make_item(stage, 8)]))
+    monkeypatch.setattr(HorizonOrchestrator, "analyze_items", AsyncMock(side_effect=lambda items: items))
+
+    def no_space(*args):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(run_store, "prepare_text_file", no_space)
+        with pytest.raises(OSError, match="disk full"):
+            asyncio.run(service.score_items(run_id, source_stage=source_stage, **pipeline_config))
+    assert service.run_store.has_stage(run_id, source_stage)
+    result = asyncio.run(service.score_items(run_id, source_stage=source_stage, **pipeline_config))
+    assert result["scored"] == 1
+    assert service.run_store.load_items(run_id, "scored")[0]["id"] == source_stage
+
+
 def test_pipeline_counts_before_merging_but_scores_only_unique_items(
     tmp_path, monkeypatch, pipeline_config
 ) -> None:

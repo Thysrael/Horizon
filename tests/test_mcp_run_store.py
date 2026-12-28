@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import errno
+import os
 
 import pytest
 
@@ -234,3 +236,197 @@ def test_replace_failure_preserves_destination_and_cleans_temp(
 
     assert destination.read_text(encoding="utf-8") == "existing"
     assert list(destination.parent.glob(f".{destination.name}.*.tmp")) == []
+
+
+def seed_stages(store):
+    run_id = store.create_run("replacement")
+    for stage in ("raw", "scored", "filtered", "enriched"):
+        store.save_items(run_id, stage, [{"id": stage}])
+    store.save_summary(run_id, "en", "old summary")
+    store.save_summary(run_id, "zh", "old summary zh")
+    store.update_meta(run_id, {
+        "raw_count": 1, "scored_count": 1, "filtered_count": 1,
+        "enriched_count": 1, "summary_language": "en",
+    })
+    return run_id
+
+
+def artifact_snapshot(store, run_id):
+    return {
+        path.name: path.read_bytes()
+        for path in store.run_dir(run_id).iterdir() if path.is_file()
+    }
+
+
+@pytest.mark.parametrize("failure", ["create", "write", "flush", "close"])
+@pytest.mark.parametrize("source", ["raw", "filtered", "enriched"])
+def test_preparation_failure_preserves_source_and_all_artifacts(
+    tmp_path, monkeypatch, failure, source
+):
+    store = RunStore(tmp_path)
+    run_id = seed_stages(store)
+    before = artifact_snapshot(store, run_id)
+    original = file_utils.tempfile.NamedTemporaryFile
+
+    class FaultyFile:
+        def __init__(self, *args, **kwargs):
+            if failure == "create":
+                raise OSError(errno.ENOSPC, "create failed")
+            self.file = original(*args, **kwargs)
+
+        def __enter__(self):
+            self.file.__enter__()
+            self.name = self.file.name
+            return self
+
+        def write(self, content):
+            if failure == "write":
+                raise OSError(errno.ENOSPC, "write failed")
+            return self.file.write(content)
+
+        def flush(self):
+            if failure == "flush":
+                raise OSError(errno.ENOSPC, "flush failed")
+            return self.file.flush()
+
+        def __exit__(self, *args):
+            result = self.file.__exit__(*args)
+            if failure == "close":
+                raise OSError(errno.ENOSPC, "close failed")
+            return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(file_utils.tempfile, "NamedTemporaryFile", FaultyFile)
+        with pytest.raises(OSError, match=f"{failure} failed"):
+            store.save_items(run_id, "scored", store.load_items(run_id, source))
+    assert artifact_snapshot(store, run_id) == before
+    assert not list(store.run_dir(run_id).glob(".*"))
+    store.save_items(run_id, "scored", store.load_items(run_id, source))
+    assert store.load_items(run_id, "scored") == [{"id": source}]
+
+
+@pytest.mark.parametrize("failure", ["invalidation", "replacement"])
+def test_failed_stage_replacement_restores_all_artifacts(tmp_path, monkeypatch, failure):
+    store = RunStore(tmp_path)
+    run_id = seed_stages(store)
+    before = artifact_snapshot(store, run_id)
+    original = os.replace
+
+    def replace(source, destination):
+        if Path(destination).name == "scored_items.json":
+            raise OSError("replacement failed")
+        return original(source, destination)
+
+    invalidate = store.invalidate_after
+
+    def partial_invalidation(*args):
+        (store.run_dir(run_id) / "filtered_items.json").unlink()
+        (store.run_dir(run_id) / "summary-en.md").unlink()
+        store.update_meta(run_id, {"filtered_count": 99})
+        raise OSError("invalidation failed")
+
+    with monkeypatch.context() as patch:
+        if failure == "invalidation":
+            patch.setattr(store, "invalidate_after", partial_invalidation)
+        else:
+            patch.setattr(os, "replace", replace)
+        with pytest.raises(OSError, match=f"{failure} failed"):
+            store.save_items(run_id, "scored", [{"id": "new"}])
+    assert artifact_snapshot(store, run_id) == before
+    assert store.latest_stage(run_id) == "enriched"
+    assert not list(store.run_dir(run_id).glob(".*"))
+    store.save_items(run_id, "scored", [{"id": "new"}])
+    assert store.load_items(run_id, "scored") == [{"id": "new"}]
+    assert store.latest_stage(run_id) == "scored"
+    meta = store.load_meta(run_id)
+    assert not {"filtered_count", "enriched_count", "summary_language"} & meta.keys()
+    assert not list(store.run_dir(run_id).glob("summary-*.md"))
+
+
+def test_rollback_failure_keeps_recovery_copies(tmp_path, monkeypatch):
+    store = RunStore(tmp_path)
+    run_id = seed_stages(store)
+    original = os.replace
+
+    def fail_restore(source, destination):
+        if Path(destination).name == "filtered_items.json":
+            raise OSError("restore failed")
+        return original(source, destination)
+
+    def fail_invalidation(*args):
+        (store.run_dir(run_id) / "filtered_items.json").unlink()
+        raise OSError("invalidation failed")
+
+    monkeypatch.setattr(store, "invalidate_after", fail_invalidation)
+    monkeypatch.setattr(os, "replace", fail_restore)
+    with pytest.raises(RuntimeError, match="invalidation failed.*restore failed.*Backups retained"):
+        store.save_items(run_id, "scored", [{"id": "new"}])
+    backups = list(store.run_dir(run_id).glob(".stage-backup-*"))
+    assert len(backups) == 1
+    assert (backups[0] / "filtered_items.json").read_bytes()
+
+
+def test_interrupted_rollback_keeps_remaining_recovery_copies(tmp_path, monkeypatch):
+    store = RunStore(tmp_path)
+    run_id = seed_stages(store)
+    run_dir = store.run_dir(run_id)
+    filtered = (run_dir / "filtered_items.json").read_bytes()
+    enriched = (run_dir / "enriched_items.json").read_bytes()
+
+    def fail_invalidation(*args):
+        (run_dir / "filtered_items.json").unlink()
+        (run_dir / "enriched_items.json").unlink()
+        raise OSError("invalidation failed")
+
+    def interrupt_restore(source, destination):
+        raise KeyboardInterrupt()
+
+    monkeypatch.setattr(store, "invalidate_after", fail_invalidation)
+    monkeypatch.setattr(os, "replace", interrupt_restore)
+    with pytest.raises(KeyboardInterrupt) as exc:
+        store.save_items(run_id, "scored", [{"id": "new"}])
+    assert isinstance(exc.value.__context__, OSError)
+    backups = list(run_dir.glob(".stage-backup-*"))
+    assert len(backups) == 1
+    assert (backups[0] / "filtered_items.json").read_bytes() == filtered
+    assert (backups[0] / "enriched_items.json").read_bytes() == enriched
+
+
+def test_successful_rollback_removes_backup_directory(tmp_path, monkeypatch):
+    store = RunStore(tmp_path)
+    run_id = seed_stages(store)
+    before = artifact_snapshot(store, run_id)
+
+    def fail_invalidation(*args):
+        (store.run_dir(run_id) / "filtered_items.json").unlink()
+        raise OSError("invalidation failed")
+
+    monkeypatch.setattr(store, "invalidate_after", fail_invalidation)
+    with pytest.raises(OSError, match="invalidation failed"):
+        store.save_items(run_id, "scored", [{"id": "new"}])
+    assert artifact_snapshot(store, run_id) == before
+    assert not list(store.run_dir(run_id).glob(".stage-backup-*"))
+
+
+def test_replace_then_interrupt_does_not_restore_stale_artifacts(tmp_path, monkeypatch):
+    store = RunStore(tmp_path)
+    run_id = seed_stages(store)
+    run_dir = store.run_dir(run_id)
+    original = os.replace
+
+    def replace_then_interrupt(source, destination):
+        result = original(source, destination)
+        if Path(destination).name == "scored_items.json":
+            raise KeyboardInterrupt()
+        return result
+
+    monkeypatch.setattr(os, "replace", replace_then_interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        store.save_items(run_id, "scored", [{"id": "new"}])
+    assert store.load_items(run_id, "scored") == [{"id": "new"}]
+    assert store.latest_stage(run_id) == "scored"
+    assert not list(run_dir.glob("summary-*.md"))
+    backups = list(run_dir.glob(".stage-backup-*"))
+    assert len(backups) == 1
+    assert (backups[0] / "filtered_items.json").exists()
+    assert (backups[0] / "enriched_items.json").exists()

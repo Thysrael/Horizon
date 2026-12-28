@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import filecmp
 import json
 import logging
+import os
 import re
+import shutil
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from ..common.files import atomic_write_text
+from ..common.files import atomic_write_text, prepare_text_file
 
 
 logger = logging.getLogger(__name__)
@@ -75,8 +79,77 @@ class RunStore:
         return None
 
     def save_items(self, run_id: str, stage: str, items: list[dict[str, Any]]) -> Path:
-        path = self.write_json(run_id, self._stage_file(stage), items)
-        self.invalidate_after(run_id, stage)
+        path = self.run_dir(run_id) / self._stage_file(stage)
+        content = json.dumps(items, ensure_ascii=False, indent=2)
+        prepared = prepare_text_file(path, content)
+        backup_dir: Path | None = None
+        keep_backup = False
+        try:
+            # The target remains untouched until the final replace. Preserve
+            # everything invalidate_after can remove or rewrite.
+            run_dir = path.parent
+            downstream = STAGE_ORDER[STAGE_ORDER.index(stage) + 1:]
+            affected = [
+                *(run_dir / STAGES[name] for name in downstream),
+                *run_dir.glob("summary-*.md"),
+                run_dir / "meta.json",
+            ]
+            backup_dir = Path(tempfile.mkdtemp(prefix=".stage-backup-", dir=run_dir))
+            backups: dict[Path, Path] = {}
+            for original in affected:
+                if original.exists():
+                    backup = backup_dir / original.name
+                    shutil.copy2(original, backup)
+                    backups[original] = backup
+
+            replacing = False
+            try:
+                self.invalidate_after(run_id, stage)
+                replacing = True
+                os.replace(prepared, path)
+            except BaseException as original_error:
+                # Keep recovery copies unless the entire rollback completes.
+                keep_backup = True
+                if replacing:
+                    try:
+                        prepared_exists = prepared.exists()
+                    except Exception:
+                        logger.warning(
+                            "Cannot determine replacement outcome; backups retained at %s",
+                            backup_dir, exc_info=True,
+                        )
+                        raise original_error
+                    if not prepared_exists:
+                        logger.warning(
+                            "Replacement outcome uncertain; backups retained at %s",
+                            backup_dir,
+                        )
+                        raise
+                rollback_errors = []
+                for original, backup in backups.items():
+                    try:
+                        if original.exists() and filecmp.cmp(original, backup, shallow=False):
+                            continue
+                        os.replace(backup, original)
+                    except Exception as exc:
+                        rollback_errors.append(f"{original}: {exc}")
+                if rollback_errors:
+                    raise RuntimeError(
+                        f"Stage replacement failed ({original_error}); rollback failed "
+                        f"({'; '.join(rollback_errors)}). Backups retained at {backup_dir}"
+                    ) from original_error
+                keep_backup = False
+                raise
+        finally:
+            try:
+                prepared.unlink(missing_ok=True)
+            except OSError:
+                logger.warning("Could not remove prepared file %s", prepared, exc_info=True)
+            if backup_dir is not None and not keep_backup:
+                try:
+                    shutil.rmtree(backup_dir)
+                except OSError:
+                    logger.warning("Could not remove backup directory %s", backup_dir, exc_info=True)
         return path
 
     def invalidate_after(self, run_id: str, stage: str) -> None:
