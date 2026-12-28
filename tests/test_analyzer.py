@@ -9,9 +9,21 @@ import pytest
 import src.ai.analyzer as analyzer_module
 from src.ai.analyzer import ContentAnalyzer
 from src.ai.prompting.analysis import analysis_system_prompt
-from src.models import Comment, ContentArtifact, ContentItem, SourceType, TwitterConfig
+from src.models import (
+    BlueskyConfig,
+    BlueskyUserConfig,
+    Comment,
+    ContentArtifact,
+    ContentItem,
+    MastodonAccountConfig,
+    MastodonConfig,
+    SourceType,
+    TwitterConfig,
+)
 from src.processing import ProfileRegistry
 from src.processing.content import render_comments
+from src.scrapers.bluesky import BlueskyScraper
+from src.scrapers.mastodon import MastodonScraper
 from src.scrapers.twitter import TwitterScraper
 
 
@@ -211,6 +223,51 @@ def test_analyze_item_includes_twitter_view_count_in_prompt():
 
     assert len(requests) == 1
     assert "Engagement: 10 likes, 12345 views" in requests[0]["user"]
+
+
+def test_bluesky_engagement_reaches_analysis_prompt():
+    cfg = BlueskyUserConfig(handle="alice.bsky.social", profile="tech-news")
+    scraper = BlueskyScraper(BlueskyConfig(users=[cfg]), http_client=None)
+    item = scraper._parse_entry(
+        {
+            "post": {
+                "uri": "at://did:plc:abc/app.bsky.feed.post/1",
+                "author": {"handle": "alice.bsky.social"},
+                "record": {"text": "A useful update", "createdAt": "2026-04-26T12:00:00Z"},
+                "likeCount": 1908,
+                "repostCount": 142,
+                "replyCount": 2698,
+            }
+        },
+        datetime(2026, 4, 26, tzinfo=timezone.utc),
+        cfg,
+    )
+    assert item is not None
+
+    assert "Engagement: 1908 likes, 142 reposts, 2698 replies" in _capture_analysis_prompt(item)
+
+
+def test_mastodon_engagement_reaches_analysis_prompt():
+    cfg = MastodonAccountConfig(acct="alice", profile="tech-news")
+    scraper = MastodonScraper(MastodonConfig(accounts=[cfg]), http_client=None)
+    item = scraper._parse_status(
+        {
+            "id": "1",
+            "url": "https://mastodon.social/@alice/1",
+            "created_at": "2026-04-26T12:00:00Z",
+            "content": "<p>A useful update</p>",
+            "account": {"acct": "alice"},
+            "favourites_count": 768,
+            "reblogs_count": 607,
+            "replies_count": 20,
+        },
+        cfg,
+        "mastodon.social",
+        datetime(2026, 4, 26, tzinfo=timezone.utc),
+    )
+    assert item is not None
+
+    assert "Engagement: 768 favourites, 607 boosts, 20 replies" in _capture_analysis_prompt(item)
 
 
 def test_reanalysis_clears_stale_artifacts():
