@@ -67,6 +67,24 @@ def test_search_reads_current_renderer_and_does_not_index_background(tmp_path):
     assert search(tool, "Zephyr") == []
 
 
+def test_history_skips_google_news_source_line_without_summary(tmp_path):
+    item = ContentItem(
+        id="google_news:article:atlas",
+        source_type=SourceType.GOOGLE_NEWS,
+        title="Atlas preview",
+        url="https://example.com/atlas",
+        author="Zephyr",
+        published_at=datetime(2026, 4, 1, tzinfo=timezone.utc),
+    )
+    digest = asyncio.run(DailySummarizer().generate_summary([item], "2026-04-01", 1))
+    (tmp_path / "horizon-2026-04-01-en.md").write_text(digest, encoding="utf-8")
+    tool = HistorySearchTool(tmp_path)
+
+    assert search(tool, "Zephyr") == []
+    [result] = search(tool, "Atlas")
+    assert result["text"].endswith("Archived summary: Atlas preview")
+
+
 @pytest.mark.parametrize(
     "url",
     [
