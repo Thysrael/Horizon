@@ -747,7 +747,7 @@ Horizon uses the public Mastodon REST API without a login or app token. Some ins
 - `enabled` — enable or disable Mastodon fetching globally (default: `false`)
 - `default_instance` — hostname used when an account or hashtag omits `instance` (default: `mastodon.social`)
 - `accounts` — public accounts to monitor
-- `acct` — Mastodon address; a leading `@` is stripped. `user@instance` selects that instance unless `instance` is set
+- `acct` — Mastodon address; a leading `@` is stripped. `user@instance` selects that instance. If `instance` names another server, the account is read through that server
 - `hashtags` — public hashtag timelines
 - `tag` — hashtag name; a leading `#` is stripped
 - `instance` — optional hostname for that account or hashtag (scheme and trailing slashes are stripped)
