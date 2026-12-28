@@ -186,8 +186,8 @@ def test_same_uri_keeps_distinct_profiles_and_prefers_config_order():
     assert [sub_source_label(item) for item in result.items] == ["@jay.bsky.social", "search:finance"]
 
 
-@pytest.mark.parametrize("header, delay", [("3", 3), ("99999", 60)])
-def test_rate_limit_retries_once(monkeypatch, header, delay):
+@pytest.mark.parametrize("header, waits", [("3", [3]), ("60", [60]), ("99999", [])])
+def test_rate_limit_retries_once_within_budget(monkeypatch, header, waits):
     sleep = AsyncMock()
     monkeypatch.setattr("src.scrapers.bluesky.asyncio.sleep", sleep)
     responses = iter(
@@ -197,8 +197,8 @@ def test_rate_limit_retries_once(monkeypatch, header, delay):
         ]
     )
     result = fetch(lambda _: next(responses), users=[USER])
-    sleep.assert_awaited_once_with(delay)
-    assert result.status == "success"
+    assert [call.args[0] for call in sleep.await_args_list] == waits
+    assert result.status == ("success" if waits else "failure")
 
 
 def test_invalid_or_disabled_targets():

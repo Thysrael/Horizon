@@ -299,7 +299,7 @@ Uses the unauthenticated ATProto AppView HTTP API:
 
 Author feeds use `filter=posts_no_replies` when `exclude_replies` is true, otherwise `posts_with_replies`. Reposts in an author feed are dropped when `exclude_reposts` is true. Keyword searches pass `since` as an ATProto timestamp so the AppView can bound the result set; items are still filtered to the collection window locally.
 
-Users and keyword queries are fetched independently, so one failing handle or query does not fail the rest of the Bluesky source. Within each profile route, duplicate AT URIs keep the first configured match (users before keywords), regardless of response order. HTTP 429 responses wait for `Retry-After` (capped at 60 seconds) and retry once.
+Users and keyword queries are fetched independently, so one failing handle or query does not fail the rest of the Bluesky source. Within each profile route, duplicate AT URIs keep the first configured match (users before keywords), regardless of response order. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early.
 
 **Config** (`sources.bluesky`):
 

@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from .. import __version__
 from ..common.datetime import ensure_utc, parse_timestamp
 from ..common.links import http_link
-from ..common.retry import retry_after_seconds
+from ..common.retry import retry_delay_within_budget
 from ..models import (
     BlueskyConfig,
     BlueskyKeywordConfig,
@@ -181,10 +181,17 @@ class BlueskyScraper(BaseScraper):
         headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
         response = await self.client.get(url, params=params, headers=headers, follow_redirects=True)
         if response.status_code == 429:
-            retry_after = min(retry_after_seconds(response.headers.get("Retry-After")), MAX_RETRY_AFTER_SEC)
-            logger.warning("Bluesky rate limited, retrying after %gs", retry_after)
-            await asyncio.sleep(retry_after)
-            response = await self.client.get(url, params=params, headers=headers, follow_redirects=True)
+            retry_after = retry_delay_within_budget(
+                response.headers.get("Retry-After"), budget=MAX_RETRY_AFTER_SEC
+            )
+            if retry_after is None:
+                logger.warning(
+                    "Bluesky requested more than %gs of backoff; skipping retry", MAX_RETRY_AFTER_SEC
+                )
+            else:
+                logger.warning("Bluesky rate limited, retrying after %gs", retry_after)
+                await asyncio.sleep(retry_after)
+                response = await self.client.get(url, params=params, headers=headers, follow_redirects=True)
         response.raise_for_status()
         payload = response.json()
         if not isinstance(payload, dict):
