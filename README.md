@@ -78,6 +78,7 @@
 ## What's New
 
 <!-- whats-new:start -->
+- **[v2.1.0: Bluesky, GitHub Trending & WeCom Delivery](https://github.com/Thysrael/Horizon/releases/tag/v2.1.0)**
 - **[v2.0.0: Custom Profiles](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->
 
