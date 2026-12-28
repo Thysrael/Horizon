@@ -450,61 +450,28 @@ class TestWebhookRedaction:
             "https://hooks.slack.com/services/T000/B000/secret-token"
         ) == "https://hooks.slack.com/services/<redacted>"
 
-    @pytest.mark.parametrize(
-        "url, expected",
-        [
-            (
-                "https://open.feishu.cn/open-apis/bot/v2/hook/secret-feishu-token?foo=bar#frag",
-                "https://open.feishu.cn/open-apis/bot/v2/hook/<redacted>",
-            ),
-            (
-                "https://open.larksuite.com/open-apis/bot/v2/hook/secret-lark-token",
-                "https://open.larksuite.com/open-apis/bot/v2/hook/<redacted>",
-            ),
-            (
-                "https://open.larkoffice.com/open-apis/bot/v2/hook/secret-larkoffice-token",
-                "https://open.larkoffice.com/open-apis/bot/v2/hook/<redacted>",
-            ),
-            (
-                "https://open.feishu.cn/docs/bot",
-                "https://open.feishu.cn/docs/bot",
-            ),
-            (
-                "https://evilfeishu.cn/open-apis/bot/v2/hook/keep-non-feishu-host",
-                "https://evilfeishu.cn/open-apis/bot/v2/hook/keep-non-feishu-host",
-            ),
-        ],
-    )
-    def test_redact_url_hides_feishu_and_lark_webhook_token_in_path(self, url, expected):
-        assert redact_url(url) == expected
+    @pytest.mark.parametrize("domain", ["feishu.cn", "larksuite.com", "larkoffice.com"])
+    def test_redact_feishu_and_lark_hooks(self, domain):
+        prefix = f"https://open.{domain}/open-apis/bot/v2/hook/"
+        assert redact_url(prefix + "secret?foo=bar#frag") == prefix + "<redacted>"
 
-    @pytest.mark.parametrize(
-        "url, expected",
-        [
-            (
-                "https://alice:super-secret@example.com:8443/hook?token=q",
-                "https://<redacted>@example.com:8443/hook",
-            ),
-            (
-                "https://secret-token@example.com/hook",
-                "https://<redacted>@example.com/hook",
-            ),
-            (
-                "https://alice:super-secret@[2001:db8::1]:8443/hook",
-                "https://<redacted>@[2001:db8::1]:8443/hook",
-            ),
-            (
-                "https://alice:super-secret@example.com:abc/hook",
-                "https://<redacted>@example.com:abc/hook",
-            ),
-            (
-                "https://alice:super-secret@/hook",
-                "<redacted-url>",
-            ),
-        ],
-    )
-    def test_redact_url_hides_embedded_userinfo_credentials(self, url, expected):
-        assert redact_url(url) == expected
+    @pytest.mark.parametrize("url", [
+        "https://open.feishu.cn/docs/bot",
+        "https://evilfeishu.cn/open-apis/bot/v2/hook/other",
+    ])
+    def test_unrelated_paths_are_unchanged(self, url):
+        assert redact_url(url) == url
+
+    @pytest.mark.parametrize("userinfo, host", [
+        ("alice:secret", "example.com:8443"),
+        ("secret", "example.com"),
+        ("alice:secret", "[2001:db8::1]:8443"),
+        ("alice:secret", "example.com:abc"),
+        ("alice:secret", ""),
+    ])
+    def test_redact_embedded_credentials(self, userinfo, host):
+        expected = f"https://<redacted>@{host}/hook" if host else "<redacted-url>"
+        assert redact_url(f"https://{userinfo}@{host}/hook?token=q") == expected
 
     def test_redact_headers_masks_sensitive_values(self):
         assert redact_headers({"Authorization": "Bearer secret", "X-Trace": "ok"}) == {

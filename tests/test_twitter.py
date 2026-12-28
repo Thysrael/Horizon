@@ -774,26 +774,24 @@ def test_poll_wall_clock_budget_cancels_a_blocked_request(monkeypatch):
 
 
 def test_poll_error_warning_redacts_apify_token(monkeypatch, caplog):
-    import src.scrapers.twitter as module
-
     token = "synthetic-secret-token"
-    monkeypatch.setattr(module, "_MAX_WAIT", 0.05)
+    monkeypatch.setattr("src.scrapers.twitter.asyncio.sleep", AsyncMock())
+    responses = iter([
+        httpx.Response(500),
+        httpx.Response(200, json={"data": {"status": "SUCCEEDED"}}),
+    ])
 
     def handler(request):
-        return httpx.Response(500)
+        return next(responses)
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             return await TwitterScraper(_make_config(), client)._wait_for_run(token, "run1")
 
     with caplog.at_level(logging.WARNING, logger="src.scrapers.twitter"):
-        assert asyncio.run(run()) is False
-
-    warnings = [r.getMessage() for r in caplog.records if "Error polling Apify run" in r.getMessage()]
-    assert warnings
-    assert all(token not in message for message in warnings)
-    assert all("Error polling Apify run run1" in message for message in warnings)
-    assert any("500" in message for message in warnings)
+        assert asyncio.run(run()) is True
+    assert "Error polling Apify run run1: HTTP 500" in caplog.text
+    assert token not in caplog.text
 
 
 def test_playwright_does_not_attribute_nested_quoted_tweets_to_timeline_owner(monkeypatch):
