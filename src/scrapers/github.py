@@ -47,7 +47,7 @@ class GitHubScraper(BaseScraper):
             since: Only fetch items published after this time
 
         Returns:
-            FetchResult: Items and per-user/repository failures
+            FetchResult: Items and per-user, repository or chart failures
         """
         result = FetchResult()
         sources = self.config["sources"]
@@ -67,7 +67,16 @@ class GitHubScraper(BaseScraper):
             elif source.type == "repo_releases" and source.owner and source.repo:
                 await result.collect(f"{source.owner}/{source.repo}", self._fetch_repo_releases(source, since))
             elif source.type == "trending":
-                await result.collect("trending", self._fetch_trending(source, since))
+                # Failures are keyed by source. Keep the default chart's existing name.
+                period, language, spoken = source.trending_filters()
+                label = "trending"
+                if period != "daily" or language or spoken:
+                    label += f":{period}"
+                if language:
+                    label += f":lang={quote(language, safe='+#')}"
+                if spoken:
+                    label += f":spoken={quote(spoken, safe='')}"
+                await result.collect(label, self._fetch_trending(source, since))
             else:
                 result.fail(source.username or source.repo or source.type, ValueError("Invalid GitHub source configuration"))
 
@@ -111,11 +120,12 @@ class GitHubScraper(BaseScraper):
         soup = BeautifulSoup(response.text, "html.parser")
         today = datetime.now(timezone.utc).date().isoformat()
         items: List[ContentItem] = []
-        for article in soup.select("article.Box-row"):
+        articles = soup.select("article.Box-row")
+        for article in articles:
             link = article.select_one("h2 a")
             href = (link.get("href") or "").strip() if link else ""
             repo_path = href.strip("/")
-            if not repo_path or "/" not in repo_path:
+            if repo_path.count("/") != 1:
                 continue
             owner, _, repo = repo_path.partition("/")
             desc_el = article.select_one("p")
@@ -154,6 +164,17 @@ class GitHubScraper(BaseScraper):
                     },
                 )
             )
+        if not items:
+            # This request asks GitHub for English. Only a real empty chart
+            # should count as a successful fetch with no repositories.
+            heading = soup.select_one("main .blankslate-heading")
+            if not articles and heading and re.search(
+                r"\b(?:no|don['’]t\s+have\s+any)\s+trending\s+repositories\b",
+                heading.get_text(" ", strip=True),
+                re.IGNORECASE,
+            ):
+                return []
+            raise ValueError("Invalid GitHub Trending page")
         return items
 
     async def _user_event_pages(

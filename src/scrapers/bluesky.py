@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from .. import __version__
 from ..common.datetime import ensure_utc, parse_timestamp
 from ..common.links import http_link
-from ..common.retry import retry_after_seconds
+from ..common.retry import retry_delay_within_budget
 from ..models import (
     BlueskyConfig,
     BlueskyKeywordConfig,
@@ -23,7 +23,14 @@ from ..models import (
     SourceType,
 )
 from .base import BaseScraper, FetchResult
-from .social import FeedRequest, card_text, collect_feeds, count_or_zero, post_title
+from .social import (
+    FeedRequest,
+    card_text,
+    collect_feeds,
+    count_or_zero,
+    post_title,
+    repost_metadata,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -106,13 +113,10 @@ class BlueskyScraper(BaseScraper):
         if not isinstance(post, dict):
             return None
         record = post.get("record") if isinstance(post.get("record"), dict) else {}
+        reason = entry.get("reason")
+        is_repost = isinstance(reason, dict) and "reasonRepost" in str(reason.get("$type"))
         if isinstance(cfg, BlueskyUserConfig):
-            reason = entry.get("reason")
-            if (
-                cfg.exclude_reposts
-                and isinstance(reason, dict)
-                and "reasonRepost" in str(reason.get("$type"))
-            ):
+            if cfg.exclude_reposts and is_repost:
                 return None
             if cfg.exclude_replies and record.get("reply") is not None:
                 return None
@@ -122,7 +126,10 @@ class BlueskyScraper(BaseScraper):
         if not rkey:
             return None
 
-        published_at = parse_timestamp(record.get("createdAt") or post.get("indexedAt"))
+        # An older post reposted within the window is new to this feed.
+        reposted_at = parse_timestamp(reason.get("indexedAt")) if is_repost else None
+        created_at = record.get("createdAt")
+        published_at = reposted_at or parse_timestamp(created_at or post.get("indexedAt"))
         if published_at is None or published_at < since:
             return None
 
@@ -157,6 +164,8 @@ class BlueskyScraper(BaseScraper):
             "replies": count_or_zero(post.get("replyCount")),
             "external_url": card_url or None,
         }
+        if is_repost:
+            metadata.update(repost_metadata(parse_timestamp(created_at), reposted_at))
         if isinstance(cfg, BlueskyKeywordConfig):
             metadata["query"] = cfg.query.strip()
 
@@ -181,10 +190,17 @@ class BlueskyScraper(BaseScraper):
         headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
         response = await self.client.get(url, params=params, headers=headers, follow_redirects=True)
         if response.status_code == 429:
-            retry_after = min(retry_after_seconds(response.headers.get("Retry-After")), MAX_RETRY_AFTER_SEC)
-            logger.warning("Bluesky rate limited, retrying after %gs", retry_after)
-            await asyncio.sleep(retry_after)
-            response = await self.client.get(url, params=params, headers=headers, follow_redirects=True)
+            retry_after = retry_delay_within_budget(
+                response.headers.get("Retry-After"), budget=MAX_RETRY_AFTER_SEC
+            )
+            if retry_after is None:
+                logger.warning(
+                    "Bluesky requested more than %gs of backoff; skipping retry", MAX_RETRY_AFTER_SEC
+                )
+            else:
+                logger.warning("Bluesky rate limited, retrying after %gs", retry_after)
+                await asyncio.sleep(retry_after)
+                response = await self.client.get(url, params=params, headers=headers, follow_redirects=True)
         response.raise_for_status()
         payload = response.json()
         if not isinstance(payload, dict):

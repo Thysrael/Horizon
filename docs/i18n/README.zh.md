@@ -5,6 +5,7 @@
 <p><strong>你只需享受新闻，剩下交给 Horizon。</strong></p>
 
 <a href="https://trendshift.io/repositories/22864?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-22864" target="_blank" rel="noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/repositories/22864?theme=dark"/><img src="https://trendshift.io/api/badge/repositories/22864" alt="Thysrael/Horizon | Trendshift" width="250" height="55"/></picture></a>
+<a href="https://trendoday.com/github/trending/weekly/2026/12/28?entry=%2FThysrael%2FHorizon#entry-%2FThysrael%2FHorizon" target="_blank" rel="noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://trendoday.com/badge/github/repo/thysrael/horizon.svg?v=rank-history-4&amp;source=github-trending-weekly&amp;date=2026-12-28&amp;theme=dark"/><img src="https://trendoday.com/badge/github/repo/thysrael/horizon.svg?v=rank-history-4&amp;source=github-trending-weekly&amp;date=2026-12-28" alt="GitHub Trending 周榜第 1 名 · 2026-12-28" width="264" height="54"/></picture></a>
 <a href="https://hellogithub.com/repository/Thysrael/Horizon" target="_blank"><img src="https://abroad.hellogithub.com/v1/widgets/recommend.svg?rid=7a4b606e28e4477998d35851cf4fdddf&claim_uid=rtjnLkYT7ziQJUG" alt="Featured｜HelloGitHub" style="width: 250px; height: 54px;" width="250" height="54" /></a>
 <br>
 

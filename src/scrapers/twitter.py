@@ -190,7 +190,12 @@ class TwitterScraper(BaseScraper):
                     logger.error(f"Apify run {run_id} ended with status: {status}")
                     return False
             except Exception as exc:
-                logger.warning(f"Error polling Apify run {run_id}: {exc}")
+                # Exception text may include the full request URL and API token.
+                reason = (
+                    f"HTTP {exc.response.status_code}"
+                    if isinstance(exc, httpx.HTTPStatusError) else type(exc).__name__
+                )
+                logger.warning("Error polling Apify run %s: %s", run_id, reason)
             remaining = deadline - time.monotonic()
             if remaining > 0:
                 await asyncio.sleep(min(_POLL_INTERVAL, remaining))

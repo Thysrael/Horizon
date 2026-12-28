@@ -105,24 +105,26 @@ def _normalize_ollama_base_url(base_url: str) -> str:
 
 
 def _is_temperature_unsupported(message: str) -> bool:
-    lowered = message.lower()
-    return "temperature" in lowered and (
-        "deprecated" in lowered
-        or "not support" in lowered
-        or "unsupported" in lowered
-        or "only the default" in lowered
-        or "may only be set to 1" in lowered
-        or "only 1 is allowed" in lowered
-        # Anthropic: "temperature: Extra inputs are not permitted"
-        or "extra inputs are not permitted" in lowered
-    )
+    for clause in re.split(r"[.;\n]", message.lower()):
+        if "temperature" in clause and (
+            "deprecated" in clause
+            or "not support" in clause
+            or "unsupported" in clause
+            or "only the default" in clause
+            or "may only be set to 1" in clause
+            or "only 1 is allowed" in clause
+            # Anthropic: "temperature: Extra inputs are not permitted"
+            or "extra inputs are not permitted" in clause
+        ):
+            return True
+    return False
 
 
 def _is_token_limit_unsupported(message: str, use_max_completion_tokens: bool) -> bool:
     """Only switch token-limit parameters when the sent parameter is rejected."""
     lowered = message.lower()
     token_param = "max_completion_tokens" if use_max_completion_tokens else "max_tokens"
-    return token_param in lowered and any(
+    return re.search(rf"\b{re.escape(token_param)}\b", lowered) is not None and any(
         marker in lowered for marker in ("unsupported", "not support", "unknown parameter")
     )
 

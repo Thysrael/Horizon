@@ -297,9 +297,11 @@ Uses the unauthenticated ATProto AppView HTTP API:
 - `GET {api_base}/xrpc/app.bsky.feed.getAuthorFeed` — public posts for a handle (`actor`, `limit`, `filter`). Default `api_base` is `https://public.api.bsky.app`.
 - `GET https://api.bsky.app/xrpc/app.bsky.feed.searchPosts` — public keyword search (`q`, `limit`, `sort`, optional `lang` and `since`) when `api_base` is the default. `public.api.bsky.app` rejects unauthenticated `searchPosts` (HTTP 403), so search is sent to `https://api.bsky.app` unless a custom `api_base` is configured, in which case that origin is used for both methods.
 
-Author feeds use `filter=posts_no_replies` when `exclude_replies` is true, otherwise `posts_with_replies`. Reposts in an author feed are dropped when `exclude_reposts` is true. Keyword searches pass `since` as an ATProto timestamp so the AppView can bound the result set; items are still filtered to the collection window locally.
+Author feeds use `filter=posts_no_replies` when `exclude_replies` is true, otherwise `posts_with_replies`. Reposts in an author feed are dropped when `exclude_reposts` is true; otherwise the repost time is used for the collection window. Keyword searches pass `since` as an ATProto timestamp so the AppView can bound the result set; items are still filtered to the collection window locally.
 
-Users and keyword queries are fetched independently, so one failing handle or query does not fail the rest of the Bluesky source. Within each profile route, duplicate AT URIs keep the first configured match (users before keywords), regardless of response order. HTTP 429 responses wait for `Retry-After` (capped at 60 seconds) and retry once.
+For reposts, `published_at` uses the repost's `indexedAt` when available, otherwise the original post's timestamp. Metadata records `original_published_at` and `reposted_at` separately as UTC ISO 8601 strings, omitting unavailable timestamps.
+
+Users and keyword queries are fetched independently, so one failing handle or query does not fail the rest of the Bluesky source. Within each profile route, duplicate AT URIs keep the first configured match (users before keywords), regardless of response order. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early.
 
 **Config** (`sources.bluesky`):
 
@@ -351,6 +353,8 @@ Uses the unauthenticated Mastodon REST API:
 
 HTML `content` is converted to plain text. A boost uses the reblogged status for text, URL, id, account, language, and engagement counts; the boost's `created_at` is used for the collection window. A `spoiler_text` content warning is prepended when present; link preview `card` title/description/url and `poll` option titles are appended. Canonical URL is `status.url`, falling back to `status.uri`.
 
+For boosts, `published_at` is the boost time. As on Bluesky, metadata records `reposted_at` and, when available, `original_published_at` as UTC ISO 8601 strings.
+
 Accounts and hashtags are fetched independently, so one failing target does not fail the rest of the Mastodon source. Within each profile route, duplicate status IDs keep the first configured match (accounts before hashtags), regardless of response order. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early.
 
 **Config** (`sources.mastodon`):
@@ -383,7 +387,7 @@ Accounts and hashtags are fetched independently, so one failing target does not 
 
 - `enabled` — Mastodon is off until this is `true` (default: `false`)
 - `default_instance` — hostname used when an account or hashtag omits `instance` (default: `mastodon.social`)
-- `accounts[].acct` — account address; a leading `@` is stripped. `user@instance` selects that instance unless `instance` is set
+- `accounts[].acct` — account address; a leading `@` is stripped. `user@instance` selects that instance. If `instance` names another server, the account is read through that server
 - `hashtags[].tag` — hashtag name; a leading `#` is stripped
 - `instance` — optional hostname (scheme and trailing slashes are stripped)
 - `local` — hashtag-only; limit results to the selected instance

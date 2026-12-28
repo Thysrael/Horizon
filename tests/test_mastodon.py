@@ -133,6 +133,9 @@ def test_handle_and_instance_normalization():
     local = MastodonAccountConfig(acct="bob", instance="https://hachyderm.io/")
     assert local.resolve("mastodon.social") == ("bob", "hachyderm.io")
 
+    same = MastodonAccountConfig(acct="bob@Hachyderm.io", instance="hachyderm.io")
+    assert same.resolve("mastodon.social") == ("bob", "hachyderm.io")
+
     defaulted = MastodonAccountConfig(acct="@carol")
     assert defaulted.instance is None
     assert defaulted.resolve("mastodon.social") == ("carol", "mastodon.social")
@@ -285,6 +288,8 @@ def test_boost_uses_reblogged_status_when_own_content_is_empty():
     assert str(item.url) == "https://fosstodon.org/@bob/orig-99"
     assert item.author == "Bob"
     assert item.published_at == datetime(2026, 12, 26, 9, tzinfo=UTC)
+    assert item.metadata["original_published_at"] == "2026-01-01T00:00:00+00:00"
+    assert item.metadata["reposted_at"] == item.published_at.isoformat()
     assert item.metadata["acct"] == "bob@fosstodon.org"
     assert sub_source_label(item) == "@bob@fosstodon.org"
     assert item.metadata["favourites"] == 50
@@ -356,3 +361,18 @@ def test_collector_preserves_posts_and_reports_failed_targets():
     assert outcome.status == "partial_failure"
     assert [item.title for item in outcome.items] == ["ok"]
     assert set(outcome.failures) == {"@missing@mastodon.social", "#fediverse@mastodon.social"}
+
+
+def test_remote_account_is_looked_up_by_full_address_on_the_selected_instance():
+    lookups = []
+
+    def handler(request):
+        if request.url.path.endswith("/lookup"):
+            lookups.append((request.url.host, request.url.params["acct"]))
+            return httpx.Response(404)
+        raise AssertionError(request.url)
+
+    servers = ["fosstodon.org", "mastodon.social"]
+    result = fetch(handler, accounts=[{"acct": "@bob@Remote.example", "instance": server} for server in servers])
+    assert lookups == [(server, "bob@remote.example") for server in servers]
+    assert list(result.failures) == [f"@bob@remote.example via {server}" for server in servers]
