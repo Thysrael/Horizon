@@ -1,5 +1,6 @@
 """Main orchestrator coordinating the entire workflow."""
 
+import logging
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
@@ -22,6 +23,8 @@ from .processing import ProfileRegistry, deduplication, filtering
 from .processing.filtering import BalancedDigestResult
 from .processing.selection import DigestSelector, FilteringPipelineResult
 from .processing.tools import ToolRegistry
+
+logger = logging.getLogger(__name__)
 
 
 class HorizonOrchestrator:
@@ -125,7 +128,12 @@ class HorizonOrchestrator:
             summary.publication(published)
         except Exception as exc:
             summary.finish(error=exc)
-            await self.publisher.notify_failure(exc)
+            try:
+                await self.publisher.notify_failure(exc)
+            except Exception as notify_error:
+                logger.warning(
+                    "Failure notification could not be delivered: %s", notify_error
+                )
             raise
 
         summary.finish()
