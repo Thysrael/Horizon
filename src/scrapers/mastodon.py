@@ -28,6 +28,7 @@ from .social import (
     card_text,
     collect_feeds,
     count_or_zero,
+    join_field,
     post_title,
     repost_metadata,
 )
@@ -168,11 +169,14 @@ class MastodonScraper(BaseScraper):
         spoiler = str(source.get("spoiler_text") or "").strip()
         card = source.get("card") if isinstance(source.get("card"), dict) else {}
         card_url = str(card.get("url") or "").strip()
-        options = self._poll_options(source.get("poll"))
+        poll = source.get("poll") if isinstance(source.get("poll"), dict) else {}
+        options = join_field(poll.get("options"), "title")
+        alt_text = join_field(source.get("media_attachments"), "description")
         title = post_title(body, fallback=spoiler or str(card.get("title") or "").strip() or options)
+        title = title or post_title(alt_text)
         if not title:
             return None
-        parts = (f"CW: {spoiler}" if spoiler else "", body, card_text(card, card_url), options)
+        parts = (f"CW: {spoiler}" if spoiler else "", body, card_text(card, card_url), options, alt_text)
         content = "\n\n".join(filter(None, parts))
         metadata = {
             "instance": instance,
@@ -229,10 +233,3 @@ class MastodonScraper(BaseScraper):
                 )
         response.raise_for_status()
         return response.json()
-
-    @staticmethod
-    def _poll_options(poll: Any) -> str:
-        if not isinstance(poll, dict) or not isinstance(poll.get("options"), list):
-            return ""
-        titles = (str(option.get("title") or "").strip() for option in poll["options"] if isinstance(option, dict))
-        return "\n".join(filter(None, titles))

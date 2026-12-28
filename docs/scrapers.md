@@ -339,7 +339,7 @@ Users and keyword queries are fetched independently, so one failing handle or qu
 - `exclude_replies` / `exclude_reposts` — author-feed filters (defaults: `true`)
 - `lang` / `sort` — keyword-search language and `"latest"` / `"top"` ordering
 
-**Extracted data**: canonical `https://bsky.app/profile/{handle}/post/{rkey}` URL, a concise title from the first line or sentence (or an external embed title), post text plus external embed title/description/URI and quoted post text in `content`, and metadata for `handle`, `display_name`, `likes`, `reposts`, `replies`, `external_url`, and `query` when the item came from keyword search.
+**Extracted data**: canonical `https://bsky.app/profile/{handle}/post/{rkey}` URL, a concise title from the first line or sentence (or an external embed title, quoted post, or image description), post text plus external embed title/description/URI, image and video descriptions, and quoted post text in `content`, and metadata for `handle`, `display_name`, `likes`, `reposts`, `replies`, `external_url`, and `query` when the item came from keyword search.
 
 ## Mastodon
 
@@ -351,7 +351,7 @@ Uses the unauthenticated Mastodon REST API:
 - `GET https://{instance}/api/v1/accounts/{id}/statuses` — that account's statuses (`limit`, `exclude_replies`, `exclude_reblogs`)
 - `GET https://{instance}/api/v1/timelines/tag/{tag}` — a hashtag timeline (`limit`, and `local` when enabled)
 
-HTML `content` is converted to plain text. A boost uses the reblogged status for text, URL, id, account, language, and engagement counts; the boost's `created_at` is used for the collection window. A `spoiler_text` content warning is prepended when present; link preview `card` title/description/url and `poll` option titles are appended. Canonical URL is `status.url`, falling back to `status.uri`.
+HTML `content` is converted to plain text. A boost uses the reblogged status for text, URL, id, account, language, and engagement counts; the boost's `created_at` is used for the collection window. A `spoiler_text` content warning is prepended when present; link preview `card` title/description/url, `poll` option titles, and media descriptions are appended. Canonical URL is `status.url`, falling back to `status.uri`.
 
 For boosts, `published_at` is the boost time. As on Bluesky, metadata records `reposted_at` and, when available, `original_published_at` as UTC ISO 8601 strings.
 
@@ -396,4 +396,4 @@ Accounts and hashtags are fetched independently, so one failing target does not 
 - `exclude_replies` / `exclude_reblogs` — skip replies and, on account feeds, boosts (defaults: `true`)
 - `language` — optional case-insensitive `status.language` filter
 
-**Extracted data**: canonical status URL, a concise title from the first line or sentence (or a content warning, link card, or poll option), plain-text content plus card and poll text, and metadata for `instance`, `acct`, `display_name`, `favourites`, `reblogs`, `replies`, `language`, `card_url`, `hashtag` when the item came from a hashtag fetch, and `category`. `instance` identifies the server queried; `acct` retains the home domain of remote authors, e.g. `bob@fosstodon.org`.
+**Extracted data**: canonical status URL, a concise title from the first line or sentence (or a content warning, link card, poll option, or media description), plain-text content plus card, poll, and media description text, and metadata for `instance`, `acct`, `display_name`, `favourites`, `reblogs`, `replies`, `language`, `card_url`, `hashtag` when the item came from a hashtag fetch, and `category`. `instance` identifies the server queried; `acct` retains the home domain of remote authors, e.g. `bob@fosstodon.org`.

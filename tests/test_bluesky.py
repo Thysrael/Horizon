@@ -166,6 +166,24 @@ def test_embeds_and_malformed_posts():
     assert "Headline" in both.content and "Quoted post" in both.content
 
 
+def test_image_descriptions_keep_posts_without_text():
+    images = {"images": [{"alt": "Chart: 3x faster"}, {"alt": ""}, {"alt": "Table of results"}]}
+    payload = {
+        "posts": [
+            post("images", "", embed=images),
+            post("video", "", embed={"alt": "Demo of the robot. " + "x" * 90}),
+            post("text", "Our results", embed={"record": {}, "media": images}),
+            post("no-description", "", embed={"images": [{"alt": ""}]}),
+        ]
+    }
+    result = fetch(lambda _: httpx.Response(200, json=payload), keywords=[SEARCH])
+    assert [(item.title, item.content) for item in result.items] == [
+        ("Chart: 3x faster", "Chart: 3x faster\nTable of results"),
+        ("Demo of the robot.", "Demo of the robot. " + "x" * 90),
+        ("Our results", "Our results\n\nChart: 3x faster\nTable of results"),
+    ]
+
+
 def test_facet_links_append_after_original_text():
     # Labels and shortened stubs stay as written; the complete URI is
     # appended only when it is not already in the text or the link card.

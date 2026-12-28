@@ -62,6 +62,14 @@ def card_text(card: dict, url: str) -> str:
     return "\n".join(filter(None, parts))
 
 
+def join_field(entries: Any, key: str) -> str:
+    """Join one text field of an API list, such as poll options or image descriptions."""
+    if not isinstance(entries, list):
+        return ""
+    values = (str(entry.get(key) or "").strip() for entry in entries if isinstance(entry, dict))
+    return "\n".join(filter(None, values))
+
+
 def count_or_zero(value: Any) -> int:
     try:
         return int(value)
