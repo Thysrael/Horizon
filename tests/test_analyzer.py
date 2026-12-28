@@ -247,6 +247,38 @@ def test_analysis_prompt_combines_common_rules_and_profile_policy():
     assert "# Output contract" in prompt
 
 
+def test_analyze_item_uses_fenced_json_answer_instead_of_an_example():
+    example = {
+        "score": 1,
+        "reason": "example",
+        "summary": "Example",
+        "tags": [],
+    }
+    final = {
+        "score": 9,
+        "reason": "final",
+        "summary": "Final",
+        "tags": [],
+    }
+
+    async def complete(**kwargs):
+        return (
+            f"Example: {json.dumps(example)}\n"
+            f"```JSON\n{json.dumps(final)}\n```"
+        )
+
+    item = _make_item("rss:test:fenced-json")
+    asyncio.run(
+        ContentAnalyzer(SimpleNamespace(complete=complete), PROFILES)._analyze_item(item)
+    )
+
+    assert item.processing is not None
+    assert item.processing.analysis is not None
+    assert item.processing.analysis.score == 9
+    assert item.processing.analysis.reason == "final"
+    assert item.processing.analysis.summary == "Final"
+
+
 def test_analyze_item_repairs_invalid_result_once():
     responses = iter(
         [
