@@ -78,6 +78,7 @@
 ## Quoi de neuf
 
 <!-- whats-new:start -->
+- **[v2.1.0 : Ajout de Bluesky et GitHub Trending comme sources et diffusion sur WeCom](https://github.com/Thysrael/Horizon/releases/tag/v2.1.0)**
 - **[v2.0.0 : Profils personnalisés](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->
 
