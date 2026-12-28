@@ -33,7 +33,10 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
     parsed = urlsplit(url)
     scheme = parsed.scheme.lower()
     host = (parsed.hostname or "").lower()
-    port = parsed.port
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
     if (scheme, port) in {("http", 80), ("https", 443)}:
         port = None
 
