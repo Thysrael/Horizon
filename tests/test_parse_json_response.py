@@ -26,14 +26,24 @@ def test_extracts_object_after_prose():
 
 
 def test_fenced_object_takes_precedence_over_example_in_prose():
-    for fence in ("```json", "```"):
+    for fence in ("```json", "```JSON", "```Json", "``` json", "```"):
         response = 'Example: {"score": 1}\n' + fence + '\n{"score": 7}\n```'
         assert parse_json_response(response) == {"score": 7}
 
 
+def test_json_fence_info_string_accepts_case_and_spacing():
+    answer = '{"score": 9, "reason": "final", "summary": "Final"}'
+    for fence in ("```json", "```JSON", "```Json", "``` json"):
+        assert parse_json_response(f"{fence}\n{answer}\n```") == {
+            "score": 9,
+            "reason": "final",
+            "summary": "Final",
+        }
+
+
 def test_answer_after_reasoning_wins_over_a_draft_in_it():
     for draft in ('{"score": 5}', '```json\n{"score": 5}\n```'):
-        for answer in ('{"score": 9}', '```json\n{"score": 9}\n```'):
+        for answer in ('{"score": 9}', '```json\n{"score": 9}\n```', '```JSON\n{"score": 9}\n```'):
             for response in (
                 f"\n<think>\nMaybe {draft}?\n</think>\n\n{answer}",
                 f"<think>Maybe {draft}?</think>{answer}",
@@ -55,8 +65,13 @@ def test_think_tags_inside_the_answer_are_kept():
         assert parse_json_response(response) == value
 
 
+def test_quoted_backticks_inside_a_raw_object_are_kept():
+    value = {"summary": "use ```json here", "score": 4}
+    assert parse_json_response(f"Result: {json.dumps(value)}") == value
+
+
 def test_rejects_non_object_json_even_when_fenced():
     for value in ('[{"score": 7}]', 'true', '"text"'):
         assert parse_json_response(value) is None
-        assert parse_json_response(f"```json\n{value}\n```") is None
-        assert parse_json_response(f"```\n{value}\n```") is None
+        for fence in ("```json", "```JSON", "```Json", "``` json", "```"):
+            assert parse_json_response(f"{fence}\n{value}\n```") is None
