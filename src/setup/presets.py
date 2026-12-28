@@ -124,7 +124,8 @@ def load_presets(
             or when HORIZON_OFFLINE environment variable is set.
 
     Returns:
-        Dict with "domains" key containing preset data.
+        Dict with "domains" key containing preset data, and "origin": "api"
+        when it came from the API.
 
     Raises:
         FileNotFoundError: If both API and local file are unavailable.
@@ -134,7 +135,7 @@ def load_presets(
     if prefer_api and not offline:
         api_presets = fetch_presets()
         if api_presets is not None:
-            return api_presets
+            return {**api_presets, "origin": "api"}
 
     path = Path(presets_path)
     if not path.exists():

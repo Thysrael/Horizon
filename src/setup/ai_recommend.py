@@ -33,11 +33,11 @@ async def get_ai_recommendations(
 
     Returns:
         List of recommended source dicts with origin="ai".
+
+    Raises:
+        Exception: If the AI client cannot be created or the request fails.
     """
-    try:
-        client = create_ai_client(ai_config)
-    except (ValueError, Exception):
-        return []
+    client = create_ai_client(ai_config)
 
     # Format existing sources for the prompt
     existing_lines = []
@@ -51,13 +51,10 @@ async def get_ai_recommendations(
         existing_sources=existing_str,
     )
 
-    try:
-        response = await client.complete(
-            system=RECOMMEND_SYSTEM,
-            user=user_prompt,
-        )
-    except Exception:
-        return []
+    response = await client.complete(
+        system=RECOMMEND_SYSTEM,
+        user=user_prompt,
+    )
 
     result = parse_json_response(response)
     if not isinstance(result, dict):
