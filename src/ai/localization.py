@@ -227,6 +227,41 @@ LABELS = {
             "3. Vérifier que le modèle d'IA fonctionne correctement\n"
         ),
     },
+    "de": {
+        "header": "Horizon Tagesbriefing",
+        "source": "Quelle",
+        "background": "Hintergrund",
+        "discussion": "Diskussion",
+        "references": "Verweise",
+        "tags": "Schlagwörter",
+        "tag_separator": ", ",
+        "block_title": "**「{title}」**",
+        "selected_items": "Von {total} Beiträgen wurden {selected} wichtige Inhalte ausgewählt.",
+        "overview_selected": "Aus {total} abgerufenen Beiträgen wurden {selected} wichtige ausgewählt.",
+        "overview_details": "Die Details werden Beitrag für Beitrag gesendet, damit Sie nur die Themen lesen, die Sie interessieren.",
+        "card_digest_label": "Zusammenfassung",
+        "card_read_text": "Vollständige Zusammenfassung lesen",
+        "item_position": "Beitrag {index}/{total}",
+        "published_at": "{dt:%d.%m.%Y %H:%M}",
+        "collapsible_empty": "{total} Beiträge analysiert, aber keiner erreichte den Schwellenwert für Wichtigkeit.",
+        "collapsible_details": "Klappen Sie die Bereiche unten auf, um das vollständige Briefing in Feishu/Lark zu lesen.",
+        "title_daily": "Horizon {date} Tagesbriefing",
+        "title_overview": "Horizon {date} Übersicht",
+        "title_collapsible": "Horizon {date} aufklappbares Tagesbriefing",
+        "wechat_budget_footer": "Antworten Sie dem Bot, um das WeChat-Antwortkontingent aufzufüllen.",
+        "wechat_test_message": "# Horizon WeChat-Test\n\nDies ist eine Testnachricht.",
+        "empty_analyzed": "{total} Beiträge analysiert, aber keiner erreichte den Schwellenwert für Wichtigkeit.",
+        "empty_body": (
+            "Heute keine wichtigen Entwicklungen. Mögliche Ursachen:\n"
+            "- Ein ruhiger Tag in Ihren verfolgten Quellen\n"
+            "- Der Schwellenwert für die KI-Bewertung ist zu hoch\n"
+            "- Ihre Informationsquellen müssen erweitert werden\n\n"
+            "Vorschläge:\n"
+            "1. Senken Sie den konfigurierten Schwellenwert des Profils\n"
+            "2. Fügen Sie vielfältigere Informationsquellen hinzu\n"
+            "3. Prüfen Sie, ob das KI-Modell korrekt funktioniert\n"
+        ),
+    },
 }
 
 
