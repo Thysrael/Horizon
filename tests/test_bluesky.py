@@ -143,21 +143,17 @@ def test_facet_links_append_after_original_text():
     # appended only when it is not already in the text or the link card.
     uri = "https://example.com/very/long/path/to/the/full-article?ref=bluesky"
     card_uri = "https://example.com/card"
-    facet = lambda u: {"features": [{"$type": "app.bsky.richtext.facet#link", "uri": u}]}
-    payload = {
-        "posts": [
-            post("label", record={
-                "text": "Read Now",
-                "facets": [facet(uri), facet(uri), facet(card_uri), facet("javascript:alert(1)")],
-                "createdAt": "2026-12-26T09:00:00Z",
-            }, embed={"external": {"uri": card_uri, "title": "Card", "description": ""}}),
-            post("already", record={
-                "text": f"See {uri}",
-                "facets": [facet(uri)],
-                "createdAt": "2026-12-26T09:00:00Z",
-            }),
-        ]
-    }
+
+    def facet(url):
+        return {"features": [{"$type": "app.bsky.richtext.facet#link", "uri": url}]}
+
+    label = post("label", "Read Now", embed={"external": {"uri": card_uri, "title": "Card"}})
+    label["record"]["facets"] = [
+        facet(uri), facet(uri), facet(card_uri), facet("javascript:alert(1)"), facet("https://example.com:bad"),
+    ]
+    existing = post("already", f"See {uri}")
+    existing["record"]["facets"] = [facet(uri)]
+    payload = {"posts": [label, existing]}
 
     result = fetch(lambda _: httpx.Response(200, json=payload), keywords=[SEARCH])
 

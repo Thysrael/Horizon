@@ -13,6 +13,8 @@ import httpx
 from pydantic import ValidationError
 
 from .. import __version__
+from ..common.links import http_link
+from ..common.retry import retry_after_seconds
 from ..models import (
     BlueskyConfig,
     BlueskyKeywordConfig,
@@ -22,7 +24,6 @@ from ..models import (
     profile_route_key,
 )
 from .base import BaseScraper, FetchResult
-from ..common.retry import retry_after_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -151,21 +152,14 @@ class BlueskyScraper(BaseScraper):
         if not handle:
             handle = str(author.get("did") or "unknown").strip() or "unknown"
 
-        raw_text = str(record.get("text") or "")
+        raw_text = str(record.get("text") or "").strip()
         embed = post.get("embed") if isinstance(post.get("embed"), dict) else record.get("embed")
         external = self._external_embed(embed) or {}
-        # Keep the text as written (labels like "Read Now" stay intact) and
-        # append facet links that are not already in the text or link card.
-        text = self._append_missing_links(
-            raw_text.strip(),
-            record.get("facets"),
-            known={str(external.get("uri") or "").strip()},
-        )
+        card_url = str(external.get("uri") or "").strip()
+        text = self._append_missing_links(raw_text, record.get("facets"), card_url)
         quoted = self._quoted_text(embed)
         external_title = str(external.get("title") or "").strip()
-        # Title from the text as written: an expanded URL's dots would
-        # otherwise read as a sentence end and cut the title mid-link.
-        title = self._make_title(raw_text.strip(), fallback=external_title or quoted)
+        title = self._make_title(raw_text, fallback=external_title or quoted)
         if not title:
             return None
 
@@ -177,7 +171,7 @@ class BlueskyScraper(BaseScraper):
             "likes": likes,
             "reposts": self._as_int(post.get("repostCount")),
             "replies": self._as_int(post.get("replyCount")),
-            "external_url": str(external.get("uri") or "").strip() or None,
+            "external_url": card_url or None,
         }
         if isinstance(cfg, BlueskyKeywordConfig):
             metadata["query"] = cfg.query.strip()
@@ -244,16 +238,11 @@ class BlueskyScraper(BaseScraper):
         return None
 
     @staticmethod
-    def _append_missing_links(text: str, facets: Any, known: set[str] | None = None) -> str:
-        """Keep the original text; append facet links not already present.
-
-        A label like "Read Now" or a shortened stub stays as written, and
-        the complete HTTP(S) URI from the facet is added after the text
-        unless it already appears in the text or the link card.
-        """
+    def _append_missing_links(text: str, facets: Any, card_url: str = "") -> str:
+        """Keep link labels intact and append URLs missing from the text and card."""
         if not isinstance(facets, list):
             return text
-        seen = {uri for uri in (known or set()) if uri}
+        seen = {card_url}
         missing: list[str] = []
         for facet in facets:
             if not isinstance(facet, dict):
@@ -266,21 +255,14 @@ class BlueskyScraper(BaseScraper):
                     continue
                 if not str(feature.get("$type") or "").endswith("#link"):
                     continue
-                uri = feature.get("uri")
-                if not isinstance(uri, str):
-                    continue
-                uri = uri.strip()
-                if not uri.lower().startswith(("http://", "https://")):
-                    continue
-                if any(char.isspace() for char in uri):
+                uri = http_link(feature.get("uri"))
+                if not uri or any(char.isspace() for char in uri):
                     continue
                 if uri in seen or uri in text:
                     continue
                 seen.add(uri)
                 missing.append(uri)
-        if not missing:
-            return text
-        return "\n".join([text, *missing]) if text else "\n".join(missing)
+        return "\n".join(filter(None, [text, *missing]))
 
     @staticmethod
     def _build_content(text: str, external: dict | None, quoted: str | None) -> str | None:
