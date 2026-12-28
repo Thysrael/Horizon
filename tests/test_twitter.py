@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
@@ -770,6 +771,29 @@ def test_poll_wall_clock_budget_cancels_a_blocked_request(monkeypatch):
         assert cancelled == [True]
 
     asyncio.run(run())
+
+
+def test_poll_error_warning_redacts_apify_token(monkeypatch, caplog):
+    import src.scrapers.twitter as module
+
+    token = "synthetic-secret-token"
+    monkeypatch.setattr(module, "_MAX_WAIT", 0.05)
+
+    def handler(request):
+        return httpx.Response(500)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await TwitterScraper(_make_config(), client)._wait_for_run(token, "run1")
+
+    with caplog.at_level(logging.WARNING, logger="src.scrapers.twitter"):
+        assert asyncio.run(run()) is False
+
+    warnings = [r.getMessage() for r in caplog.records if "Error polling Apify run" in r.getMessage()]
+    assert warnings
+    assert all(token not in message for message in warnings)
+    assert all("Error polling Apify run run1" in message for message in warnings)
+    assert any("500" in message for message in warnings)
 
 
 def test_playwright_does_not_attribute_nested_quoted_tweets_to_timeline_owner(monkeypatch):

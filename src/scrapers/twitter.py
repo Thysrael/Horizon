@@ -190,7 +190,7 @@ class TwitterScraper(BaseScraper):
                     logger.error(f"Apify run {run_id} ended with status: {status}")
                     return False
             except Exception as exc:
-                logger.warning(f"Error polling Apify run {run_id}: {exc}")
+                logger.warning(f"Error polling Apify run {run_id}: {str(exc).replace(token, '<redacted>')}")
             remaining = deadline - time.monotonic()
             if remaining > 0:
                 await asyncio.sleep(min(_POLL_INTERVAL, remaining))
