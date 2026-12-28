@@ -18,6 +18,7 @@ class SourceType(str, Enum):
     TWITTER = "twitter"
     BLUESKY = "bluesky"
     MASTODON = "mastodon"
+    ASHBY = "ashby"
     OPENBB = "openbb"
     # Retired: OSS Insight shut down on 2026-12-04. Kept so previously stored
     # items with source_type="ossinsight" still deserialize.
@@ -43,6 +44,7 @@ SOURCE_REGISTRY = {
     SourceType.TWITTER.value: SourceDefinition("twitter", item_fields=("users", "keywords")),
     SourceType.BLUESKY.value: SourceDefinition("bluesky", item_fields=("users", "keywords")),
     SourceType.MASTODON.value: SourceDefinition("mastodon", item_fields=("accounts", "hashtags")),
+    SourceType.ASHBY.value: SourceDefinition("ashby", config_is_list=True),
     SourceType.OPENBB.value: SourceDefinition("openbb", item_fields=("watchlists",)),
     SourceType.GDELT.value: SourceDefinition("gdelt"),
     SourceType.GOOGLE_NEWS.value: SourceDefinition("google_news"),
@@ -608,6 +610,22 @@ class MastodonConfig(BaseModel):
         return normalize_mastodon_instance(value)
 
 
+class AshbyBoardConfig(BaseModel):
+    """One employer's publicly listed Ashby job board."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    board: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+    name: Optional[str] = None
+    enabled: bool = True
+    employment_types: List[Literal["FullTime", "PartTime", "Intern", "Contract", "Temporary"]] = Field(
+        default_factory=list
+    )
+    fetch_limit: int = Field(default=50, ge=1, le=200)
+    category: Optional[str] = None
+    profile: ProfileRoute = None
+
+
 class TwitterConfig(BaseModel):
     """Twitter source configuration.
 
@@ -742,6 +760,7 @@ class SourcesConfig(BaseModel):
     twitter: Optional[TwitterConfig] = None
     bluesky: BlueskyConfig = Field(default_factory=BlueskyConfig)
     mastodon: MastodonConfig = Field(default_factory=MastodonConfig)
+    ashby: List[AshbyBoardConfig] = Field(default_factory=list)
     openbb: Optional[OpenBBConfig] = None
     ossinsight: OSSInsightConfig = Field(default_factory=OSSInsightConfig)
     gdelt: Optional[GDELTConfig] = None

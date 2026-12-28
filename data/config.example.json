@@ -237,6 +237,7 @@
         }
       ]
     },
+    "ashby": [],
     "gdelt": {
       "enabled": false,
       "query": "artificial intelligence",

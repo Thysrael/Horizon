@@ -393,3 +393,36 @@ Accounts and hashtags are fetched independently, so one failing target does not 
 - `language` — optional case-insensitive `status.language` filter
 
 **Extracted data**: canonical status URL, a concise title from the first line or sentence (or a content warning, link card, or poll option), plain-text content plus card and poll text, and metadata for `instance`, `acct`, `display_name`, `favourites`, `reblogs`, `replies`, `language`, `card_url`, `hashtag` when the item came from a hashtag fetch, and `category`. `instance` identifies the server queried; `acct` retains the home domain of remote authors, e.g. `bob@fosstodon.org`.
+
+## Ashby job boards
+
+**File**: `src/scrapers/ashby.py`
+
+Uses the [Ashby Job Postings API](https://developers.ashbyhq.com/docs/public-job-posting-api),
+`GET https://api.ashbyhq.com/posting-api/job-board/{board}`, without credentials.
+Only explicitly configured boards and postings with `isListed: true` are collected.
+The API returns current listings, not a historical archive; `publishedAt` is
+the last publication timestamp, not an application deadline or the original posting date.
+
+**Config** (`sources.ashby`, a list of entries):
+
+```json
+{
+  "board": "rivianvw.tech",
+  "name": "Rivian and Volkswagen Group Technologies",
+  "employment_types": ["Intern"],
+  "fetch_limit": 50,
+  "profile": "early-career-opportunities"
+}
+```
+
+Each board uses the slug in its public `jobs.ashbyhq.com/<board>` URL. An empty
+`employment_types` list includes all employment types. Newest valid postings
+inside the collection window are selected up to `fetch_limit`. Postings are
+deduplicated by canonical job URL and profile route. Failed boards are
+reported independently; HTTP 429 is retried once only if the requested delay
+is at most 60 seconds.
+
+**Extracted data**: title, public job URL, employer label, last publication
+time, job description, location, employment and workplace types, department,
+team, and public application URL when available. No application is submitted.

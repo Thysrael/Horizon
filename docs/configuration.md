@@ -469,8 +469,8 @@ Source entries also accept `profile`:
 
 An unknown profile ID is an error. For nested sources, set the field on the
 item-producing entry, such as an RSS feed, Reddit subreddit or user, Telegram
-channel, Bluesky user or keyword query, Mastodon account or hashtag, or OpenBB
-watchlist. See
+channel, Bluesky user or keyword query, Mastodon account or hashtag, Ashby job board,
+or OpenBB watchlist. See
 [Source Routing](profiles.md#source-routing) for validation and fallback rules.
 
 ### GitHub
@@ -762,6 +762,37 @@ Horizon uses the public Mastodon REST API without a login or app token. Some ins
 
 Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early. A failing account or hashtag is reported without aborting the rest of the Mastodon fetch.
 
+### Ashby job boards
+
+Track selected employers' public postings via the [Ashby Job Postings API](https://developers.ashbyhq.com/docs/public-job-posting-api). No API key is required. Add an explicitly chosen board slug from a public Ashby careers page:
+
+```json
+{
+  "sources": {
+    "ashby": [
+      {
+        "board": "rivianvw.tech",
+        "name": "Rivian and Volkswagen Group Technologies",
+        "enabled": true,
+        "employment_types": ["Intern"],
+        "fetch_limit": 50,
+        "profile": "early-career-opportunities",
+        "category": "careers"
+      }
+    ]
+  }
+}
+```
+
+- `board` — the public job board name, not a URL (required).
+- `name` — optional employer display name; defaults to the board slug.
+- `enabled` — defaults to `true` for a configured board; no boards are enabled by default.
+- `employment_types` — optional list of `FullTime`, `PartTime`, `Intern`, `Contract`, or `Temporary`; empty means no type filter.
+- `fetch_limit` — maximum recent listings per board, between 1 and 200 (default 50).
+- `profile` and `category` — optional routing and digest grouping.
+
+Only publicly listed postings within the collection window are considered, based on the last-published timestamp. The adapter does not discover employers, guarantee a role remains available after fetching, or infer a missing application deadline. Verify the original careers page before applying. For graduate roles labeled `FullTime`, include that type or omit the filter.
+
 ### OpenBB Financial News
 
 OpenBB is useful when you want equity or macro news from providers such as yfinance, Benzinga, FMP, Intrinio, Tiingo, SEC, or Federal Reserve through one SDK.
@@ -891,7 +922,7 @@ All source types support a `category` field: `sources.rss[].category`,
 `sources.reddit.subreddits[].category`, `sources.reddit.users[].category`,
 `sources.telegram.channels[].category`, `sources.twitter.category`,
 `sources.openbb.watchlists[].category`,
-`sources.gdelt.category`, and `sources.google_news.category`.
+`sources.ashby[].category`, `sources.gdelt.category`, and `sources.google_news.category`.
 Sources without a category set enter the default group.
 
 With `"group_by": "profile"`, group matching uses the final resolved profile in
