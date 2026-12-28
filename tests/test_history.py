@@ -336,3 +336,26 @@ def test_archived_summary_drops_line_start_escapes(tmp_path):
     results = search(HistorySearchTool(tmp_path), "Atlas")
 
     assert "2026. Atlas ships.\n- faster" in results[0]["text"]
+
+
+def test_out_of_range_port_does_not_hide_the_working_link(tmp_path):
+    (tmp_path / "horizon-2026-01-02.md").write_text(
+        story("Apollo", "Apollo summary.", "https://example.com:99999/a"),
+        encoding="utf-8",
+    )
+    (tmp_path / "horizon-2026-01-01.md").write_text(
+        story("Apollo", "Apollo summary.", "https://example.com/a"),
+        encoding="utf-8",
+    )
+
+    results = asyncio.run(
+        HistorySearchTool(tmp_path).execute(
+            {"query": "Apollo"}, before=date(2026, 1, 3)
+        )
+    )
+
+    assert {entry["url"] for entry in results} == {
+        "https://example.com:99999/a",
+        "https://example.com/a",
+    }
+

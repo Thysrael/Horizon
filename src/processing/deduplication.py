@@ -28,15 +28,17 @@ _TRACKING_QUERY_PARAMETERS = {
 }
 
 
-def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str, str]:
+def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | str | None, str, str]:
     """Ignore fragments and tracking, preserving other query parts in order."""
     parsed = urlsplit(url)
     scheme = parsed.scheme.lower()
     host = (parsed.hostname or "").lower()
     try:
-        port = parsed.port
+        port: int | str | None = parsed.port
     except ValueError:
-        port = None
+        # Archived links can carry an invalid port; keep it verbatim so the
+        # broken link does not collide with the same URL without a port.
+        port = parsed.netloc.rpartition(":")[2]
     if (scheme, port) in {("http", 80), ("https", 443)}:
         port = None
 
