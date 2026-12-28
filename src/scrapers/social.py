@@ -3,6 +3,7 @@
 import asyncio
 import re
 from collections.abc import Awaitable
+from datetime import datetime
 from typing import Any
 
 from ..models import ContentItem, profile_route_key
@@ -27,6 +28,16 @@ async def collect_feeds(targets: list[FeedRequest]) -> FetchResult:
             unique.setdefault((item.id, profile_route_key(item.profile)), item)
     result.items = list(unique.values())
     return result
+
+
+def repost_metadata(original: datetime | None, reposted: datetime | None) -> dict[str, str]:
+    """Keep the two timestamps independent; never invent a missing date."""
+    dates = {}
+    if original is not None:
+        dates["original_published_at"] = original.isoformat()
+    if reposted is not None:
+        dates["reposted_at"] = reposted.isoformat()
+    return dates
 
 
 def post_title(text: str, fallback: str = "", *, cjk_only: bool = False) -> str:

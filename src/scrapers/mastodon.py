@@ -23,7 +23,14 @@ from ..models import (
     SourceType,
 )
 from .base import BaseScraper, FetchResult
-from .social import FeedRequest, card_text, collect_feeds, count_or_zero, post_title
+from .social import (
+    FeedRequest,
+    card_text,
+    collect_feeds,
+    count_or_zero,
+    post_title,
+    repost_metadata,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -178,6 +185,8 @@ class MastodonScraper(BaseScraper):
             "hashtag": cfg.tag if isinstance(cfg, MastodonHashtagConfig) else None,
             "category": cfg.category,
         }
+        if isinstance(reblog, dict):
+            metadata.update(repost_metadata(parse_timestamp(reblog.get("created_at")), published_at))
 
         try:
             return ContentItem(

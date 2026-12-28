@@ -299,6 +299,8 @@ Uses the unauthenticated ATProto AppView HTTP API:
 
 Author feeds use `filter=posts_no_replies` when `exclude_replies` is true, otherwise `posts_with_replies`. Reposts in an author feed are dropped when `exclude_reposts` is true; otherwise the repost time is used for the collection window. Keyword searches pass `since` as an ATProto timestamp so the AppView can bound the result set; items are still filtered to the collection window locally.
 
+For reposts, `published_at` uses the repost's `indexedAt` when available, otherwise the original post's timestamp. Metadata records `original_published_at` and `reposted_at` separately as UTC ISO 8601 strings, omitting unavailable timestamps.
+
 Users and keyword queries are fetched independently, so one failing handle or query does not fail the rest of the Bluesky source. Within each profile route, duplicate AT URIs keep the first configured match (users before keywords), regardless of response order. HTTP 429 responses wait for `Retry-After` (capped at 60 seconds) and retry once.
 
 **Config** (`sources.bluesky`):
@@ -350,6 +352,8 @@ Uses the unauthenticated Mastodon REST API:
 - `GET https://{instance}/api/v1/timelines/tag/{tag}` — a hashtag timeline (`limit`, and `local` when enabled)
 
 HTML `content` is converted to plain text. A boost uses the reblogged status for text, URL, id, account, language, and engagement counts; the boost's `created_at` is used for the collection window. A `spoiler_text` content warning is prepended when present; link preview `card` title/description/url and `poll` option titles are appended. Canonical URL is `status.url`, falling back to `status.uri`.
+
+For boosts, `published_at` is the boost time. As on Bluesky, metadata records `reposted_at` and, when available, `original_published_at` as UTC ISO 8601 strings.
 
 Accounts and hashtags are fetched independently, so one failing target does not fail the rest of the Mastodon source. Within each profile route, duplicate status IDs keep the first configured match (accounts before hashtags), regardless of response order. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early.
 

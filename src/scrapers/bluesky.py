@@ -23,7 +23,14 @@ from ..models import (
     SourceType,
 )
 from .base import BaseScraper, FetchResult
-from .social import FeedRequest, card_text, collect_feeds, count_or_zero, post_title
+from .social import (
+    FeedRequest,
+    card_text,
+    collect_feeds,
+    count_or_zero,
+    post_title,
+    repost_metadata,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -121,7 +128,8 @@ class BlueskyScraper(BaseScraper):
 
         # An older post reposted within the window is new to this feed.
         reposted_at = parse_timestamp(reason.get("indexedAt")) if is_repost else None
-        published_at = reposted_at or parse_timestamp(record.get("createdAt") or post.get("indexedAt"))
+        created_at = record.get("createdAt")
+        published_at = reposted_at or parse_timestamp(created_at or post.get("indexedAt"))
         if published_at is None or published_at < since:
             return None
 
@@ -156,6 +164,8 @@ class BlueskyScraper(BaseScraper):
             "replies": count_or_zero(post.get("replyCount")),
             "external_url": card_url or None,
         }
+        if is_repost:
+            metadata.update(repost_metadata(parse_timestamp(created_at), reposted_at))
         if isinstance(cfg, BlueskyKeywordConfig):
             metadata["query"] = cfg.query.strip()
 

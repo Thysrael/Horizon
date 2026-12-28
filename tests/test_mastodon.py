@@ -285,6 +285,8 @@ def test_boost_uses_reblogged_status_when_own_content_is_empty():
     assert str(item.url) == "https://fosstodon.org/@bob/orig-99"
     assert item.author == "Bob"
     assert item.published_at == datetime(2026, 12, 26, 9, tzinfo=UTC)
+    assert item.metadata["original_published_at"] == "2026-01-01T00:00:00+00:00"
+    assert item.metadata["reposted_at"] == item.published_at.isoformat()
     assert item.metadata["acct"] == "bob@fosstodon.org"
     assert sub_source_label(item) == "@bob@fosstodon.org"
     assert item.metadata["favourites"] == 50
