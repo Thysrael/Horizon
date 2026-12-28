@@ -136,34 +136,21 @@ def test_legacy_headings_and_chinese_search(tmp_path, level):
         ("한글", "News", "\u1112\u1161\u11ab\u1100\u1173\u11af", "한국"),
         ("أول هاتف مطوَّر محليًا", "News", "مطور", "محل"),
         ("هاتف مطور محليا", "News", "محليًا", "محل"),
+        ("生成ＡＩの普及", "News", "AI", "AI2"),
+        ("OpenAI", "News", "ＯｐｅｎＡＩ", "ＡＩ"),
+        ("Ｃ＋＋入門", "News", "C++", "C#"),
+        ("Python 3.13", "News", "３．１３", "３．１２"),
+        ("Ｘ２", "News", "X2", "X²"),
+        ("ＩＴ企業", "News", "ＩＴ", "it"),
     ],
     ids=[
         "ru", "ar", "ar-latin-name", "ja", "ja-one-kanji", "ko", "de", "fr-nfd", "de-nfd", "ko-nfd",
         "ar-marks-in-digest", "ar-marks-in-query",
+        "ja-fullwidth", "fullwidth-query", "cpp", "version", "superscript", "fullwidth-stopword",
     ],
 )
 def test_search_in_other_languages(tmp_path, title, summary, query, unrelated):
     (tmp_path / "horizon-2026-04-01.md").write_text(story(title, summary), encoding="utf-8")
-    tool = HistorySearchTool(tmp_path)
-
-    [result] = search(tool, query)
-    assert result["title"].endswith(title)
-    assert search(tool, unrelated) == []
-
-
-@pytest.mark.parametrize(
-    ("title", "query", "unrelated"),
-    [
-        ("生成ＡＩの普及", "AI", "AI2"),
-        ("OpenAI", "ＯｐｅｎＡＩ", "ＡＩ"),
-        ("Ｃ＋＋入門", "C++", "C#"),
-        ("Python 3.13", "３．１３", "３．１２"),
-        ("Ｘ２", "X2", "X²"),
-        ("ＩＴ企業", "ＩＴ", "it"),
-    ],
-)
-def test_search_fullwidth_ascii(tmp_path, title, query, unrelated):
-    (tmp_path / "horizon-2026-04-01.md").write_text(story(title, "News"), encoding="utf-8")
     tool = HistorySearchTool(tmp_path)
 
     [result] = search(tool, query)
