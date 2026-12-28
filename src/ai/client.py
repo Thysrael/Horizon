@@ -122,7 +122,7 @@ def _is_token_limit_unsupported(message: str, use_max_completion_tokens: bool) -
     """Only switch token-limit parameters when the sent parameter is rejected."""
     lowered = message.lower()
     token_param = "max_completion_tokens" if use_max_completion_tokens else "max_tokens"
-    return token_param in lowered and any(
+    return re.search(rf"\b{re.escape(token_param)}\b", lowered) is not None and any(
         marker in lowered for marker in ("unsupported", "not support", "unknown parameter")
     )
 
