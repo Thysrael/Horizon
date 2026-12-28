@@ -30,8 +30,8 @@ except ImportError:
 
 
 def _get_proxy() -> str:
-    """Resolve proxy from common env vars (PROXY, http_proxy, all_proxy)."""
-    for key in ("PROXY", "https_proxy", "http_proxy", "all_proxy"):
+    """Resolve proxy from common env vars (PROXY, HTTPS_PROXY, http_proxy, all_proxy)."""
+    for key in ("PROXY", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
         val = os.getenv(key, "").strip()
         if val:
             return val
