@@ -37,7 +37,7 @@ def post_title(text: str, fallback: str = "", *, cjk_only: bool = False) -> str:
     if len(line) <= 80:
         return line
     pattern = r"[。！？]" if cjk_only else r"[.!?](?![\w.!?])|[。！？]"
-    match = re.search(pattern, line, re.ASCII)
+    match = re.search(pattern, line)
     return line[:match.end()] if match and match.end() <= 80 else line[:80]
 
 
