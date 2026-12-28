@@ -3,6 +3,7 @@
 import asyncio
 import re
 from collections.abc import Awaitable
+from datetime import datetime
 from typing import Any
 
 from ..models import ContentItem, profile_route_key
@@ -29,6 +30,16 @@ async def collect_feeds(targets: list[FeedRequest]) -> FetchResult:
     return result
 
 
+def repost_metadata(original: datetime | None, reposted: datetime | None) -> dict[str, str]:
+    """Keep the two timestamps independent; never invent a missing date."""
+    dates = {}
+    if original is not None:
+        dates["original_published_at"] = original.isoformat()
+    if reposted is not None:
+        dates["reposted_at"] = reposted.isoformat()
+    return dates
+
+
 def post_title(text: str, fallback: str = "", *, cjk_only: bool = False) -> str:
     """Shorten long first lines without splitting version numbers or handles."""
     line = text.strip().partition("\n")[0].strip()
@@ -37,7 +48,7 @@ def post_title(text: str, fallback: str = "", *, cjk_only: bool = False) -> str:
     if len(line) <= 80:
         return line
     pattern = r"[。！？]" if cjk_only else r"[.!?](?![\w.!?])|[。！？]"
-    match = re.search(pattern, line, re.ASCII)
+    match = re.search(pattern, line)
     return line[:match.end()] if match and match.end() <= 80 else line[:80]
 
 

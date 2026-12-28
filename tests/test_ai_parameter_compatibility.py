@@ -269,6 +269,55 @@ def test_unrelated_errors_are_not_retried_or_remembered(provider, status, messag
     assert bodies[0] == bodies[1]
 
 
+@pytest.mark.parametrize("provider", ["azure", "openai"])
+@pytest.mark.parametrize("status", [400, 422])
+def test_unrelated_max_tokens_name_does_not_switch_the_token_parameter(provider, status):
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        if len(bodies) == 1:
+            return failure("Unsupported parameter: max_tokens_per_minute", status)
+        return success(provider)
+
+    async def run():
+        async with client_for(provider, handler) as client:
+            with pytest.raises(openai.APIStatusError) as caught:
+                await client.complete("system", "hello")
+            assert caught.value.status_code == status
+            assert len(bodies) == 1
+            assert await client.complete("system", "hello") == "ok"
+
+    asyncio.run(run())
+    assert bodies[0] == bodies[1]
+    assert "max_tokens" in bodies[0]
+    assert "max_completion_tokens" not in bodies[0]
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "azure", "openai"])
+@pytest.mark.parametrize("status", [400, 422])
+def test_temperature_mention_in_another_clause_does_not_drop_temperature(provider, status):
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        if len(bodies) == 1:
+            return failure("unsupported parameter: top_p. temperature is 0.4", status)
+        return success(provider)
+
+    async def run():
+        async with client_for(provider, handler) as client:
+            with pytest.raises((anthropic.APIStatusError, openai.APIStatusError)) as caught:
+                await client.complete("system", "hello")
+            assert caught.value.status_code == status
+            assert len(bodies) == 1
+            assert await client.complete("system", "hello") == "ok"
+
+    asyncio.run(run())
+    assert bodies[0] == bodies[1]
+    assert bodies[0]["temperature"] == 0.3
+
+
 @pytest.mark.parametrize("provider", ["anthropic", "azure", "openai"])
 def test_temperature_retry_failure_is_propagated(provider):
     bodies = []

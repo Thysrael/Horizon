@@ -19,9 +19,16 @@ incident isn't required: if you use a mock, explain how the input can arise
 in supported use, for example by linking to an upstream API contract.
 
 AI-assisted reports are welcome. Please verify the behavior yourself and
-distinguish what you observed from what you inferred. We may close reports
-as **not planned** if they only demonstrate a hypothetical state with no
-clear impact on users. New evidence is welcome on the original issue.
+distinguish what you observed from what you inferred. Avoid filing batches of
+speculative issues from automated scans. We prioritize reproducible problems
+that affect real-world use.
+
+Use **one issue** for examples that share a root cause or show the same
+failure in one module. If an issue already covers the problem, add your
+example there. Keep unrelated bugs separate.
+
+We may close reports as **not planned** if they only demonstrate a hypothetical
+state with no clear impact on users. New evidence is welcome on the original issue.
 
 ## Code Contributions
 

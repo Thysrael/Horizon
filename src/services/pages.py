@@ -40,7 +40,7 @@ def save_pages_post(summary: str, date: str, lang: str) -> Path:
         "layout: default\n"
         f'title: "Horizon Summary: {date} ({lang.upper()})"\n'
         f"date: {date}\n"
-        f"lang: {lang}\n"
+        f'lang: "{lang}"\n'  # The quotes stop YAML from reading Norwegian "no" as false.
         "---\n\n"
     )
 

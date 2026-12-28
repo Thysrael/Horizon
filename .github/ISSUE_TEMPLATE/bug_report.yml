@@ -5,8 +5,11 @@ body:
   - type: markdown
     attributes:
       value: |
+        AI-assisted reports are welcome. Verify the problem yourself and explain how it affects real-world use. Please don’t file batches of speculative issues from automated scans.
+
+        **Use one issue** for examples that share a root cause or show the same failure in one module. If an issue already exists, add your example there.
+
         Redact API keys, tokens, cookies, passwords, webhook URLs, and chat IDs.
-        AI-assisted reports are welcome. Please distinguish observations from assumptions.
   - type: textarea
     id: scenario
     attributes:

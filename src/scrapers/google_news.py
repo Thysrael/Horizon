@@ -39,6 +39,7 @@ import feedparser
 import httpx
 
 from .base import BaseScraper, FetchResult
+from .feed import validate_feed
 from ..common.html import feed_field, feed_text
 from ..models import ContentItem, GoogleNewsConfig, SourceType
 
@@ -96,7 +97,7 @@ class GoogleNewsScraper(BaseScraper):
         )
         response.raise_for_status()
         feed = feedparser.parse(io.BytesIO(response.content))
-        if feed.bozo and not feed.entries:
+        if not validate_feed(feed):
             raise ValueError("Invalid Google News RSS feed")
 
         items: List[ContentItem] = []

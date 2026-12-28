@@ -112,6 +112,34 @@ def test_author_filters_and_limit(include):
     user = dict(USER, exclude_replies=not include, exclude_reposts=not include, min_likes=5, fetch_limit=2)
     result = fetch(handler, users=[user])
     assert [p.title for p in result.items] == (["reply", "repost"] if include else ["original", "another"])
+    if include:
+        repost = result.items[1]
+        assert repost.metadata["original_published_at"] == repost.published_at.isoformat()
+        assert "reposted_at" not in repost.metadata
+
+
+def test_repost_time_decides_the_collection_window():
+    old = {"text": "old post", "createdAt": "2026-12-01T00:00:00Z"}
+    payload = feed(post("recent-repost", record=old), post("old-repost", record=old))
+    for entry, reposted_at in zip(payload["feed"], ["2026-12-26T09:00:00Z", "2026-12-24T09:00:00Z"], strict=True):
+        entry["reason"] = {"$type": "app.bsky.feed.defs#reasonRepost", "indexedAt": reposted_at}
+
+    result = fetch(lambda _: httpx.Response(200, json=payload), users=[dict(USER, exclude_reposts=False)])
+
+    item, = result.items
+    assert item.id.endswith("/recent-repost")
+    assert item.published_at == datetime(2026, 12, 26, 9, tzinfo=UTC)
+    assert item.metadata["original_published_at"] == "2026-12-01T00:00:00+00:00"
+    assert item.metadata["reposted_at"] == item.published_at.isoformat()
+
+
+def test_long_post_title_keeps_an_idn_domain_after_a_handle():
+    text = "Following @alice.例え.jp " + "x" * 90
+    result = fetch(
+        lambda _: httpx.Response(200, json=feed(post("idn", text))),
+        users=[USER],
+    )
+    assert result.items[0].title == text[:80]
 
 
 def test_embeds_and_malformed_posts():
@@ -150,7 +178,7 @@ def test_facet_links_append_after_original_text():
 
     label = post("label", "Read Now", embed={"external": {"uri": card_uri, "title": "Card"}})
     label["record"]["facets"] = [
-        facet(uri), facet(uri), facet(card_uri), facet("javascript:alert(1)"), facet("https://example.com:bad"),
+        facet(uri), facet(uri), facet(card_uri), facet("javascript:alert(1)"), facet("https://example.com:bad"), facet("https://:443/item"),
     ]
     existing = post("already", f"See {uri}")
     existing["record"]["facets"] = [facet(uri)]
@@ -187,8 +215,8 @@ def test_same_uri_keeps_distinct_profiles_and_prefers_config_order():
     assert [sub_source_label(item) for item in result.items] == ["@jay.bsky.social", "search:finance"]
 
 
-@pytest.mark.parametrize("header, delay", [("3", 3), ("99999", 60)])
-def test_rate_limit_retries_once(monkeypatch, header, delay):
+@pytest.mark.parametrize("header, waits", [("3", [3]), ("60", [60]), ("99999", [])])
+def test_rate_limit_retries_once_within_budget(monkeypatch, header, waits):
     sleep = AsyncMock()
     monkeypatch.setattr("src.scrapers.bluesky.asyncio.sleep", sleep)
     responses = iter(
@@ -198,8 +226,8 @@ def test_rate_limit_retries_once(monkeypatch, header, delay):
         ]
     )
     result = fetch(lambda _: next(responses), users=[USER])
-    sleep.assert_awaited_once_with(delay)
-    assert result.status == "success"
+    assert [call.args[0] for call in sleep.await_args_list] == waits
+    assert result.status == ("success" if waits else "failure")
 
 
 def test_invalid_or_disabled_targets():

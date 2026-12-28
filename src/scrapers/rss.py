@@ -15,6 +15,7 @@ import httpx
 import feedparser
 
 from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
+from .feed import validate_feed
 from .. import __version__
 from ..common.html import feed_field, feed_text
 from ..common.retry import retry_after_seconds
@@ -28,7 +29,8 @@ RSS_USER_AGENT = f"Horizon/{__version__} (+https://github.com/Thysrael/Horizon)"
 MAX_CONCURRENT_FEEDS = 3
 
 # Rate-limited feeds (e.g. Reddit RSS answers bursts with 429) are retried with
-# linear backoff, honouring numeric or HTTP-date Retry-After values up to the cap.
+# linear backoff, honouring numeric or HTTP-date Retry-After values. A longer
+# wait than the cap is not retried.
 RATE_LIMIT_RETRIES = 3
 RATE_LIMIT_BACKOFF_SEC = 15.0
 RATE_LIMIT_MAX_WAIT_SEC = 60.0
@@ -189,7 +191,12 @@ class RSSScraper(BaseScraper):
             delay = retry_after_seconds(
                 response.headers.get("Retry-After"), default=RATE_LIMIT_BACKOFF_SEC * (attempt + 1)
             )
-            delay = min(delay, RATE_LIMIT_MAX_WAIT_SEC)
+            if delay > RATE_LIMIT_MAX_WAIT_SEC:
+                logger.warning(
+                    "RSS feed %s requested more than %.0fs of backoff; skipping retry",
+                    source.name, RATE_LIMIT_MAX_WAIT_SEC,
+                )
+                break
             logger.info(
                 "RSS feed %s rate-limited (429); retrying in %.0fs (%d/%d)",
                 source.name, delay, attempt + 1, RATE_LIMIT_RETRIES,
@@ -197,12 +204,7 @@ class RSSScraper(BaseScraper):
             await asyncio.sleep(delay)
         response.raise_for_status()
         feed = feedparser.parse(io.BytesIO(response.content), response_headers=dict(response.headers))
-        # No version means the body is not a feed at all (e.g. a block page answered with 200);
-        # a real but mislabelled feed still has one.
-        if not feed.entries and (
-            not feed.version
-            or (feed.bozo and not isinstance(feed.bozo_exception, feedparser.NonXMLContentType))
-        ):
+        if not validate_feed(feed, allow_mislabeled=True):
             raise ValueError("Invalid RSS/Atom feed")
 
         feed_id = _feed_id(str(source.url), safe_feed_url)

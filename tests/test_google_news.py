@@ -45,6 +45,7 @@ def _item(
 
 def _mock_client(text: str) -> AsyncMock:
     response = MagicMock()
+    response.status_code = 200
     response.text = text
     response.content = text.encode("utf-8")
     response.raise_for_status.return_value = None
@@ -142,14 +143,6 @@ def test_disabled_or_blank_query_skips_request(enabled, query):
 def test_http_error_returns_empty() -> None:
     client = AsyncMock()
     client.get.side_effect = httpx.HTTPError("boom")
-    config = GoogleNewsConfig(enabled=True, query="ai")
-    scraper = GoogleNewsScraper(config, client)
-
-    assert asyncio.run(scraper.fetch(_now())).items == []
-
-
-def test_empty_feed_returns_empty() -> None:
-    client = _mock_client(_feed(""))
     config = GoogleNewsConfig(enabled=True, query="ai")
     scraper = GoogleNewsScraper(config, client)
 

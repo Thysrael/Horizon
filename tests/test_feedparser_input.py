@@ -12,12 +12,14 @@ import io
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 
-from src.models import GoogleNewsConfig, RSSSourceConfig
+from src.models import GoogleNewsConfig, RedditConfig, RedditSubredditConfig, RSSSourceConfig
 from src.scrapers import google_news as google_news_module
 from src.scrapers import rss as rss_module
 from src.scrapers.google_news import GoogleNewsScraper
+from src.scrapers.reddit import RedditScraper
 from src.scrapers.rss import RSSScraper
 
 _SINCE = datetime(2026, 4, 24, tzinfo=timezone.utc)
@@ -28,6 +30,43 @@ _FEED = """<?xml version="1.0" encoding="UTF-8" ?>
   <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate></item>
 </channel></rss>
 """
+
+
+@pytest.mark.parametrize("body, content_type, status", [
+    ("", "text/html", "failure"),
+    ("", "application/xml", "failure"),
+    ("<html><body>Unavailable</body></html>", "text/html", "failure"),
+    ('<rss version="2.0"><channel><title>News</title></channel></rss>', "application/rss+xml", "empty"),
+    # Ordinary RSS accepts feeds served with a misleading Content-Type.
+    ('<feed xmlns="http://www.w3.org/2005/Atom"><title>News</title></feed>', "text/html", "empty"),
+], ids=["empty-html", "empty-xml", "block-page", "empty-rss", "mislabeled-atom"])
+def test_empty_feeds_vs_invalid_responses(body, content_type, status):
+    def handler(request):
+        if request.url.host == "old.reddit.com":
+            return httpx.Response(500)
+        if request.url.path.endswith("/hot.json"):
+            return httpx.Response(403)
+        return httpx.Response(200, text=body, headers={"Content-Type": content_type})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            reddit = RedditConfig(enabled=True, subreddits=[RedditSubredditConfig(subreddit="news")])
+            cases = [
+                (RSSScraper([RSSSourceConfig(name="Test", url="https://example.com/feed")], client),
+                 "Test", "Invalid RSS/Atom feed"),
+                (GoogleNewsScraper(GoogleNewsConfig(enabled=True, query="ai"), client),
+                 "search", "Invalid Google News RSS feed"),
+                (RedditScraper(reddit, client), "r/news", "HTML: HTTP 500; JSON: HTTP 403; RSS: invalid feed"),
+            ]
+            for scraper, target, diagnostic in cases:
+                result = await scraper.fetch(_SINCE)
+                assert result.status == status, (target, result.failures)
+                assert not result.items
+                assert result.successful == (1 if status == "empty" else 0)
+                if status == "failure":
+                    assert diagnostic in result.failures[target]
+
+    asyncio.run(run())
 
 
 def _client(body: bytes) -> AsyncMock:
