@@ -153,7 +153,7 @@ class RedditScraper(BaseScraper):
         _check_listing(response)
 
         feed = feedparser.parse(io.BytesIO(response.content))
-        if feed.bozo and not feed.entries:
+        if not feed.entries and (not feed.get("version") or feed.bozo):
             raise RedditBlockedError("invalid feed")
         items = []
         for entry in feed.entries[: cfg.fetch_limit]:

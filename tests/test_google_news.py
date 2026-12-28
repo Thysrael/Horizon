@@ -45,6 +45,7 @@ def _item(
 
 def _mock_client(text: str) -> AsyncMock:
     response = MagicMock()
+    response.status_code = 200
     response.text = text
     response.content = text.encode("utf-8")
     response.raise_for_status.return_value = None
@@ -148,12 +149,21 @@ def test_http_error_returns_empty() -> None:
     assert asyncio.run(scraper.fetch(_now())).items == []
 
 
-def test_empty_feed_returns_empty() -> None:
-    client = _mock_client(_feed(""))
+@pytest.mark.parametrize("body, status", [
+    ("", "failure"),
+    ("<html><body>Unavailable</body></html>", "failure"),
+    (_feed(""), "empty"),
+])
+def test_only_a_real_feed_can_be_empty(body, status) -> None:
     config = GoogleNewsConfig(enabled=True, query="ai")
-    scraper = GoogleNewsScraper(config, client)
+    scraper = GoogleNewsScraper(config, _mock_client(body))
 
-    assert asyncio.run(scraper.fetch(_now())).items == []
+    result = asyncio.run(scraper.fetch(_now()))
+    assert result.items == []
+    assert result.status == status
+    assert result.successful == (1 if status == "empty" else 0)
+    if status == "failure":
+        assert result.failures == {"search": "ValueError: Invalid Google News RSS feed"}
 
 
 def test_entry_missing_link_or_title_is_skipped() -> None:

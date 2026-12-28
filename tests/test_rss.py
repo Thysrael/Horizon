@@ -83,6 +83,8 @@ def test_only_a_response_that_is_not_a_feed_is_a_failure(body, content_type, sta
 
     assert result.status == status
     assert bool(result.failures) == (status == "failure")
+    if status == "failure":
+        assert result.failures == {"Test": "ValueError: Invalid RSS/Atom feed"}
 
 
 def _make_registry(name: str, extractor):
