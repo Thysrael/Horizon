@@ -152,6 +152,23 @@ class TestMapping:
         assert call_kwargs["provider"] == "yfinance"
         assert call_kwargs["limit"] == 5
 
+    def test_cleans_watchlist_symbols_before_news_request(self):
+        now = datetime.now(timezone.utc)
+        obb = MagicMock()
+        obb.news.company.return_value = SimpleNamespace(results=[])
+        cfg = _cfg(watchlists=[
+            OpenBBWatchlist(
+                name="messy",
+                symbols=["AAPL ", " nvda", "AAPL"],
+                provider="yfinance",
+            ),
+        ])
+        scraper = _make_scraper(cfg, obb=obb)
+
+        asyncio.run(scraper.fetch(now - timedelta(hours=1)))
+
+        assert obb.news.company.call_args.kwargs["symbol"] == "AAPL,NVDA"
+
     def test_falls_back_to_watchlist_symbols_when_row_has_none(self):
         now = datetime.now(timezone.utc)
         obb = MagicMock()

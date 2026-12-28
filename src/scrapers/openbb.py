@@ -128,7 +128,9 @@ class OpenBBScraper(BaseScraper):
         since_utc: datetime,
     ) -> List[ContentItem]:
         """Fetch news for one watchlist via ``obb.news.company()``."""
-        symbols_param = ",".join(watchlist.symbols)
+        symbols_param = ",".join(
+            self._parse_symbols(watchlist.symbols) or list(watchlist.symbols)
+        )
         response = await asyncio.to_thread(
             self._obb.news.company,
             symbol=symbols_param,
