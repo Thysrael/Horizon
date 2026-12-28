@@ -537,21 +537,23 @@ class TestWebhookNotifier:
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.text = "OK"
+        mock_response.next_request = None
 
         with patch("httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
-            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client.build_request = MagicMock(side_effect=httpx.Request)
+            mock_client.send = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
             mock_client.__aexit__ = AsyncMock(return_value=False)
             mock_client_cls.return_value = mock_client
 
             _run_async(notifier.notify({"date": "2026-04-24", "item_count": 15}))
-            mock_client.post.assert_called_once()
+            mock_client.send.assert_called_once()
 
-            call_kwargs = mock_client.post.call_args[1]
-            assert call_kwargs["headers"]["Content-Type"] == "application/json"
+            sent_request = mock_client.send.call_args[0][0]
+            assert sent_request.headers["Content-Type"] == "application/json"
 
-            body_bytes = call_kwargs["content"]
+            body_bytes = sent_request.content
             body_str = body_bytes.decode("utf-8")
             parsed = json.loads(body_str)
             assert parsed["content"] == "Horizon 2026-04-24 15 items"
@@ -577,10 +579,12 @@ class TestWebhookNotifier:
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.text = "OK"
+        mock_response.next_request = None
 
         with patch("httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
-            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client.build_request = MagicMock(side_effect=httpx.Request)
+            mock_client.send = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
             mock_client.__aexit__ = AsyncMock(return_value=False)
             mock_client_cls.return_value = mock_client
@@ -588,10 +592,10 @@ class TestWebhookNotifier:
             # summary without special chars — should parse fine
             summary = "Horizon daily report: 10 items"
             _run_async(notifier.notify({"summary": summary}))
-            mock_client.post.assert_called_once()
+            mock_client.send.assert_called_once()
 
-            call_kwargs = mock_client.post.call_args[1]
-            body_str = call_kwargs["content"].decode("utf-8")
+            sent_request = mock_client.send.call_args[0][0]
+            body_str = sent_request.content.decode("utf-8")
             parsed = json.loads(body_str)
             assert parsed["content"] == summary
         del os.environ[_TEST_URL_ENV]
@@ -615,23 +619,25 @@ class TestWebhookNotifier:
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.text = "OK"
+        mock_response.next_request = None
 
         with patch("httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
-            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client.build_request = MagicMock(side_effect=httpx.Request)
+            mock_client.send = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
             mock_client.__aexit__ = AsyncMock(return_value=False)
             mock_client_cls.return_value = mock_client
 
             summary = 'AI called "GPT-5" is great'
             _run_async(notifier.notify({"summary": summary}))
-            mock_client.post.assert_called_once()
+            mock_client.send.assert_called_once()
 
-            call_kwargs = mock_client.post.call_args[1]
+            sent_request = mock_client.send.call_args[0][0]
             # json.loads fails on the rendered string, so content-type
             # falls back to form-urlencoded
             assert (
-                call_kwargs["headers"]["Content-Type"]
+                sent_request.headers["Content-Type"]
                 == "application/x-www-form-urlencoded"
             )
         del os.environ[_TEST_URL_ENV]
@@ -648,20 +654,22 @@ class TestWebhookNotifier:
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.text = "OK"
+        mock_response.next_request = None
 
         with patch("httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
-            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client.build_request = MagicMock(side_effect=httpx.Request)
+            mock_client.send = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
             mock_client.__aexit__ = AsyncMock(return_value=False)
             mock_client_cls.return_value = mock_client
 
             _run_async(notifier.notify({"date": "2026-04-24", "result": "success"}))
-            mock_client.post.assert_called_once()
+            mock_client.send.assert_called_once()
 
-            call_kwargs = mock_client.post.call_args[1]
+            sent_request = mock_client.send.call_args[0][0]
             assert (
-                call_kwargs["headers"]["Content-Type"]
+                sent_request.headers["Content-Type"]
                 == "application/x-www-form-urlencoded"
             )
         del os.environ[_TEST_URL_ENV]
@@ -679,18 +687,20 @@ class TestWebhookNotifier:
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.text = "OK"
+        mock_response.next_request = None
 
         with patch("httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
-            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client.build_request = MagicMock(side_effect=httpx.Request)
+            mock_client.send = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
             mock_client.__aexit__ = AsyncMock(return_value=False)
             mock_client_cls.return_value = mock_client
 
             _run_async(notifier.notify({"date": "2026-04-24"}))
-            call_kwargs = mock_client.post.call_args[1]
-            assert call_kwargs["headers"]["X-Auth"] == "token123"
-            assert call_kwargs["headers"]["X-Secret"] == "abc"
+            sent_request = mock_client.send.call_args[0][0]
+            assert sent_request.headers["X-Auth"] == "token123"
+            assert sent_request.headers["X-Secret"] == "abc"
         del os.environ[_TEST_URL_ENV]
 
     def test_post_request_with_dict_body(self):
@@ -714,10 +724,12 @@ class TestWebhookNotifier:
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.text = "OK"
+        mock_response.next_request = None
 
         with patch("httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
-            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client.build_request = MagicMock(side_effect=httpx.Request)
+            mock_client.send = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
             mock_client.__aexit__ = AsyncMock(return_value=False)
             mock_client_cls.return_value = mock_client
@@ -725,12 +737,12 @@ class TestWebhookNotifier:
             _run_async(
                 notifier.notify({"date": "2026-04-24", "summary": "## News\nLine 1"})
             )
-            mock_client.post.assert_called_once()
+            mock_client.send.assert_called_once()
 
-            call_kwargs = mock_client.post.call_args[1]
-            assert call_kwargs["headers"]["Content-Type"] == "application/json"
+            sent_request = mock_client.send.call_args[0][0]
+            assert sent_request.headers["Content-Type"] == "application/json"
 
-            body_str = call_kwargs["content"].decode("utf-8")
+            body_str = sent_request.content.decode("utf-8")
             parsed = json.loads(body_str)
             assert parsed["card"]["header"]["title"] == "Horizon 2026-04-24"
             assert parsed["card"]["body"]["elements"][0]["content"] == "## News\nLine 1"
@@ -749,19 +761,21 @@ class TestWebhookNotifier:
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.text = "OK"
+        mock_response.next_request = None
 
         with patch("httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
-            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client.build_request = MagicMock(side_effect=httpx.Request)
+            mock_client.send = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
             mock_client.__aexit__ = AsyncMock(return_value=False)
             mock_client_cls.return_value = mock_client
 
             summary = 'AI called "GPT-5" is great'
             _run_async(notifier.notify({"summary": summary}))
-            mock_client.post.assert_called_once()
+            mock_client.send.assert_called_once()
 
-            body_str = mock_client.post.call_args[1]["content"].decode("utf-8")
+            body_str = mock_client.send.call_args[0][0].content.decode("utf-8")
             parsed = json.loads(body_str)
             assert parsed["content"] == summary
         del os.environ[_TEST_URL_ENV]
@@ -774,10 +788,12 @@ class TestWebhookNotifier:
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.text = "OK"
+        mock_response.next_request = None
 
         with patch("httpx.AsyncClient") as mock_client_cls:
             mock_client = AsyncMock()
-            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client.build_request = MagicMock(side_effect=httpx.Request)
+            mock_client.send = AsyncMock(return_value=mock_response)
             mock_client.__aenter__ = AsyncMock(return_value=mock_client)
             mock_client.__aexit__ = AsyncMock(return_value=False)
             mock_client_cls.return_value = mock_client
@@ -786,8 +802,8 @@ class TestWebhookNotifier:
                 notifier.notify({"_request_body_override": {"content": "override"}})
             )
 
-        mock_client.post.assert_called_once()
-        body = json.loads(mock_client.post.call_args[1]["content"].decode("utf-8"))
+        mock_client.send.assert_called_once()
+        body = json.loads(mock_client.send.call_args[0][0].content.decode("utf-8"))
         assert body == {"content": "override"}
         del os.environ[_TEST_URL_ENV]
 

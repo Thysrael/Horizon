@@ -5,13 +5,12 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import socket
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlsplit
 
 import httpx
 
 
 DEFAULT_MAX_ARTICLE_BYTES = 5 * 1024 * 1024  # 5 MiB
-_REDIRECT_STATUS_CODES = {301, 302, 303, 307, 308}
 
 
 class UnsafeURLError(ValueError):
@@ -143,48 +142,35 @@ async def safe_request(
     if max_bytes is not None and max_bytes <= 0:
         raise ValueError("max_bytes must be a positive integer")
 
-    current_method = method.upper()
-    current_url = url
-    current_kwargs = kwargs
+    request = client.build_request(method, url, **kwargs)
 
     for redirect_count in range(max_redirects + 1):
-        await validate_public_http_url(current_url)
+        await validate_public_http_url(str(request.url))
+        # Automatic redirect following stays off; httpx exposes the fully prepared
+        # redirect request (method, body and header handling, including stripping
+        # credentials on cross-origin hops) as response.next_request.
+        send_kwargs: dict = {"follow_redirects": False}
+        if redirect_count:
+            # The prepared redirect request already carries any headers it should
+            # keep, so client-level auth must not be applied again to later hops.
+            send_kwargs["auth"] = None
         if max_bytes is not None:
-            async with client.stream(
-                current_method, current_url, follow_redirects=False, **current_kwargs
-            ) as response:
-                status_code = response.status_code
-                location = (
-                    response.headers.get("location")
-                    if status_code in _REDIRECT_STATUS_CODES
-                    else None
-                )
-                if not location:
+            response = await client.send(request, stream=True, **send_kwargs)
+            try:
+                next_request = response.next_request
+                if next_request is None:
                     return await _read_bounded_body(response, max_bytes)
+            finally:
+                await response.aclose()
         else:
-            request = getattr(client, current_method.lower())
-            response = await request(current_url, follow_redirects=False, **current_kwargs)
-            status_code = response.status_code
-            location = (
-                response.headers.get("location")
-                if status_code in _REDIRECT_STATUS_CODES
-                else None
-            )
-            if not location:
+            response = await client.send(request, **send_kwargs)
+            next_request = response.next_request
+            if next_request is None:
                 return response
+            await response.aclose()
 
         if redirect_count == max_redirects:
             raise UnsafeURLError("Too many redirects")
-
-        current_url = urljoin(current_url, location)
-        if status_code == 303 or (
-            status_code in {301, 302} and current_method == "POST"
-        ):
-            current_method = "GET"
-            current_kwargs = {
-                key: value
-                for key, value in current_kwargs.items()
-                if key not in {"content", "data", "files", "json"}
-            }
+        request = next_request
 
     raise UnsafeURLError("Too many redirects")
