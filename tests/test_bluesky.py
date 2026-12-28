@@ -138,29 +138,22 @@ def test_embeds_and_malformed_posts():
     assert "Headline" in both.content and "Quoted post" in both.content
 
 
-def test_shortened_link_text_expands_to_the_facet_uri():
-    # The official client stores a stub in the text; the facet holds the
-    # complete URI. The emoji makes byte offsets differ from char offsets.
+def test_facet_links_append_after_original_text():
+    # Labels and shortened stubs stay as written; the complete URI is
+    # appended only when it is not already in the text or the link card.
     uri = "https://example.com/very/long/path/to/the/full-article?ref=bluesky"
-    stub = "example.com/very/long/pa…"
-    text = f"\U0001F680 Read this: {stub} now"
-    encoded = text.encode("utf-8")
-    start = encoded.index(stub.encode("utf-8"))
-    facet = {
-        "index": {"byteStart": start, "byteEnd": start + len(stub.encode("utf-8"))},
-        "features": [{"$type": "app.bsky.richtext.facet#link", "uri": uri}],
-    }
+    card_uri = "https://example.com/card"
+    facet = lambda u: {"features": [{"$type": "app.bsky.richtext.facet#link", "uri": u}]}
     payload = {
         "posts": [
-            post("link", record={
-                "text": text, "facets": [facet], "createdAt": "2026-12-26T09:00:00Z",
-            }),
-            post("bad-facet", record={
-                "text": "Keep me as written",
-                "facets": [{
-                    "index": {"byteStart": 0, "byteEnd": 9999},
-                    "features": [{"$type": "app.bsky.richtext.facet#link", "uri": uri}],
-                }],
+            post("label", record={
+                "text": "Read Now",
+                "facets": [facet(uri), facet(uri), facet(card_uri), facet("javascript:alert(1)")],
+                "createdAt": "2026-12-26T09:00:00Z",
+            }, embed={"external": {"uri": card_uri, "title": "Card", "description": ""}}),
+            post("already", record={
+                "text": f"See {uri}",
+                "facets": [facet(uri)],
                 "createdAt": "2026-12-26T09:00:00Z",
             }),
         ]
@@ -168,11 +161,10 @@ def test_shortened_link_text_expands_to_the_facet_uri():
 
     result = fetch(lambda _: httpx.Response(200, json=payload), keywords=[SEARCH])
 
-    expanded, untouched = result.items
-    assert expanded.title == text
-    assert expanded.content == f"\U0001F680 Read this: {uri} now"
-    assert stub not in expanded.content
-    assert untouched.content == "Keep me as written"
+    labelled, already = result.items
+    assert labelled.title == "Read Now"
+    assert labelled.content == f"Read Now\n{uri}\n\nCard\n{card_uri}"
+    assert already.content == f"See {uri}"
 
 
 def test_same_uri_keeps_distinct_profiles_and_prefers_config_order():
