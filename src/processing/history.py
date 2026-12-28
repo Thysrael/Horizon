@@ -40,6 +40,8 @@ _WORDS = re.compile(
     rf"|[{_LATIN}]+(?:\.[{_LATIN}]+)*[+#]*"
     rf"|[^\W_{_LATIN}{_HAN}{_KANA}{_HANGUL}]+"
 )
+# Arabic vowel signs are optional, and \w does not include them.
+_ARABIC_VOWEL_SIGNS = re.compile("[\u064b-\u065f\u0670]")
 _STOP_WORDS = set("a an and are as at be by for from in is it of on or the to was with".split())
 
 
@@ -51,7 +53,8 @@ def _plain_text(text: str) -> str:
 def _tokenize(text: str) -> list[str]:
     """Use whole words and overlapping CJK bigrams, without a segmenter."""
     terms = []
-    for match in _WORDS.finditer(unicodedata.normalize("NFC", text).casefold()):
+    text = _ARABIC_VOWEL_SIGNS.sub("", unicodedata.normalize("NFC", text).casefold())
+    for match in _WORDS.finditer(text):
         word = match[0]
         if match[1] and len(word) > 1:
             terms.extend(word[index:index + 2] for index in range(len(word) - 1))
