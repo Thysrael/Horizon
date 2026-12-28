@@ -450,6 +450,62 @@ class TestWebhookRedaction:
             "https://hooks.slack.com/services/T000/B000/secret-token"
         ) == "https://hooks.slack.com/services/<redacted>"
 
+    @pytest.mark.parametrize(
+        "url, expected",
+        [
+            (
+                "https://open.feishu.cn/open-apis/bot/v2/hook/secret-feishu-token?foo=bar#frag",
+                "https://open.feishu.cn/open-apis/bot/v2/hook/<redacted>",
+            ),
+            (
+                "https://open.larksuite.com/open-apis/bot/v2/hook/secret-lark-token",
+                "https://open.larksuite.com/open-apis/bot/v2/hook/<redacted>",
+            ),
+            (
+                "https://open.larkoffice.com/open-apis/bot/v2/hook/secret-larkoffice-token",
+                "https://open.larkoffice.com/open-apis/bot/v2/hook/<redacted>",
+            ),
+            (
+                "https://open.feishu.cn/docs/bot",
+                "https://open.feishu.cn/docs/bot",
+            ),
+            (
+                "https://evilfeishu.cn/open-apis/bot/v2/hook/keep-non-feishu-host",
+                "https://evilfeishu.cn/open-apis/bot/v2/hook/keep-non-feishu-host",
+            ),
+        ],
+    )
+    def test_redact_url_hides_feishu_and_lark_webhook_token_in_path(self, url, expected):
+        assert redact_url(url) == expected
+
+    @pytest.mark.parametrize(
+        "url, expected",
+        [
+            (
+                "https://alice:super-secret@example.com:8443/hook?token=q",
+                "https://<redacted>@example.com:8443/hook",
+            ),
+            (
+                "https://secret-token@example.com/hook",
+                "https://<redacted>@example.com/hook",
+            ),
+            (
+                "https://alice:super-secret@[2001:db8::1]:8443/hook",
+                "https://<redacted>@[2001:db8::1]:8443/hook",
+            ),
+            (
+                "https://alice:super-secret@example.com:abc/hook",
+                "https://<redacted>@example.com:abc/hook",
+            ),
+            (
+                "https://alice:super-secret@/hook",
+                "<redacted-url>",
+            ),
+        ],
+    )
+    def test_redact_url_hides_embedded_userinfo_credentials(self, url, expected):
+        assert redact_url(url) == expected
+
     def test_redact_headers_masks_sensitive_values(self):
         assert redact_headers({"Authorization": "Bearer secret", "X-Trace": "ok"}) == {
             "Authorization": "<redacted>",
@@ -1246,6 +1302,39 @@ class TestURLValidation:
         config = WebhookConfig(enabled=True, url_env=_TEST_URL_ENV)
         with pytest.raises(ValueError, match=message):
             WebhookNotifier(config)
+
+    @pytest.mark.parametrize(
+        "url, secret",
+        [
+            ("https://alice:super-secret@example.com/hook", "super-secret"),
+            ("http://localhost/hook?key=secret-query-key", "secret-query-key"),
+            (
+                "https://open.feishu.cn:abc/open-apis/bot/v2/hook/secret-feishu-token",
+                "secret-feishu-token",
+            ),
+        ],
+    )
+    def test_invalid_url_error_redacts_secrets(self, monkeypatch, url, secret):
+        monkeypatch.setenv(_TEST_URL_ENV, url)
+        config = WebhookConfig(enabled=True, url_env=_TEST_URL_ENV)
+        with pytest.raises(ValueError) as exc_info:
+            WebhookNotifier(config)
+        assert secret not in str(exc_info.value)
+
+    def test_build_preview_redacts_feishu_url(self, monkeypatch):
+        monkeypatch.setenv(
+            _TEST_URL_ENV,
+            "https://open.feishu.cn/open-apis/bot/v2/hook/secret-feishu-token",
+        )
+        config = WebhookConfig(
+            enabled=True,
+            url_env=_TEST_URL_ENV,
+            platform="feishu",
+            layout="collapsible",
+        )
+        notifier = WebhookNotifier(config, console=MagicMock())
+        preview = notifier.build_preview({"date": "2026-12-28", "summary": "hello"})
+        assert preview["url"] == "https://open.feishu.cn/open-apis/bot/v2/hook/<redacted>"
 
     @pytest.mark.parametrize("url_env", [_TEST_URL_ENV, None])
     def test_missing_url(self, monkeypatch, url_env):

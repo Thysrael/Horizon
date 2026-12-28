@@ -207,8 +207,13 @@ def _extract_headers(headers_str: Optional[str]) -> dict:
     return headers
 
 
+def _host_matches_domains(host: str, domains: tuple[str, ...]) -> bool:
+    """Return True if host equals or is a subdomain of any domain in domains."""
+    return any(host == domain or host.endswith(f".{domain}") for domain in domains)
+
+
 def redact_url(url: str) -> str:
-    """Return a log-safe URL without query strings, fragments, or known webhook tokens."""
+    """Return a log-safe URL without query strings, fragments, credentials, or known webhook tokens."""
     try:
         parts = urlsplit(url)
     except ValueError:
@@ -216,11 +221,16 @@ def redact_url(url: str) -> str:
     if not parts.scheme or not parts.netloc:
         return "<redacted-url>"
 
+    netloc = parts.netloc
+    if "@" in netloc:
+        hostport = netloc.rsplit("@", 1)[1]
+        if not hostport:
+            return "<redacted-url>"
+        netloc = f"<redacted>@{hostport}"
+
     path = parts.path
     host = (parts.hostname or "").lower().rstrip(".")
-    if host in {"discord.com", "discordapp.com"} or host.endswith(
-        (".discord.com", ".discordapp.com")
-    ):
+    if _host_matches_domains(host, ("discord.com", "discordapp.com")):
         path = re.sub(
             r"(?i)(/api/(?:v\d+/)?webhooks/\d+/)[^/]+",
             r"\1<redacted>",
@@ -230,8 +240,14 @@ def redact_url(url: str) -> str:
         "/services/"
     ):
         path = "/services/<redacted>"
+    elif _host_matches_domains(host, ("feishu.cn", "larksuite.com", "larkoffice.com")):
+        path = re.sub(
+            r"(?i)(/open-apis/bot/v\d+/hook/)[^/]+",
+            r"\1<redacted>",
+            path,
+        )
 
-    return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
+    return urlunsplit((parts.scheme, netloc, path, "", ""))
 
 
 def redact_headers(headers: dict[str, str]) -> dict[str, str]:
@@ -266,7 +282,7 @@ class WebhookNotifier:
             httpx.URL(url)
         except (httpx.InvalidURL, UnsafeURLError) as e:
             raise ValueError(
-                f"Webhook URL is structurally invalid: '{url}' — {e} "
+                f"Webhook URL is structurally invalid: '{redact_url(url)}' — {e} "
                 f"(env var '{self.config.url_env}')"
             ) from e
         return url
