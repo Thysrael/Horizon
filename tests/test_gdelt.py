@@ -198,3 +198,58 @@ def test_non_string_article_fields_do_not_discard_valid_siblings() -> None:
     result = asyncio.run(scraper.fetch(SINCE))
     assert result.status == "success"
     assert [item.title for item in result.items] == [good["title"]]
+
+
+def _fetch_with_responses(monkeypatch, *responses: httpx.Response):
+    requests = []
+    remaining = iter(responses)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return next(remaining)
+
+    sleep = AsyncMock()
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await GDELTScraper(GDELTConfig(enabled=True, query="ai"), client).fetch(SINCE)
+
+    return asyncio.run(run()), requests, sleep
+
+
+@pytest.mark.parametrize(
+    "headers, delay",
+    [({"Retry-After": "7"}, 7), ({}, 5), ({"Retry-After": "soon"}, 5)],
+    ids=["numeric", "missing", "invalid"],
+)
+def test_429_is_retried_once_after_retry_after(monkeypatch, caplog, headers, delay) -> None:
+    result, requests, sleep = _fetch_with_responses(
+        monkeypatch,
+        httpx.Response(429, headers=headers),
+        httpx.Response(200, json=_articles_payload()),
+    )
+
+    assert result.status == "success"
+    assert len(result.items) == 2
+    assert len(requests) == 2
+    assert requests[0].url == requests[1].url
+    sleep.assert_awaited_once_with(delay)
+    assert f"GDELT rate limited, retrying after {delay}s" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "status, headers, attempts",
+    [(429, {"Retry-After": "61"}, 1), (429, {"Retry-After": "7"}, 2), (500, {"Retry-After": "7"}, 1)],
+    ids=["429-over-budget", "429-twice", "500-not-retried"],
+)
+def test_http_error_is_reported_as_failure(monkeypatch, status, headers, attempts) -> None:
+    result, requests, sleep = _fetch_with_responses(
+        monkeypatch, *(httpx.Response(status, headers=headers) for _ in range(2))
+    )
+
+    assert result.items == []
+    assert result.status == "failure"
+    assert str(status) in result.failures["articles"]
+    assert len(requests) == attempts
+    assert sleep.await_count == attempts - 1
