@@ -59,7 +59,8 @@ class MastodonScraper(BaseScraper):
         for account in self.mastodon_config.accounts:
             if account.enabled and account.acct:
                 user, instance = account.resolve(default)
-                targets.append((f"@{user}@{instance}", self._fetch_account(account, instance, since)))
+                name = f"@{user} via {instance}" if "@" in user else f"@{user}@{instance}"
+                targets.append((name, self._fetch_account(account, instance, since)))
         for tag in self.mastodon_config.hashtags:
             if tag.enabled and tag.tag:
                 instance = tag.instance or default

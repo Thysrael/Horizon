@@ -387,7 +387,7 @@ Accounts and hashtags are fetched independently, so one failing target does not 
 
 - `enabled` — Mastodon is off until this is `true` (default: `false`)
 - `default_instance` — hostname used when an account or hashtag omits `instance` (default: `mastodon.social`)
-- `accounts[].acct` — account address; a leading `@` is stripped. `user@instance` selects that instance unless `instance` is set
+- `accounts[].acct` — account address; a leading `@` is stripped. `user@instance` selects that instance. If `instance` names another server, the account is read through that server
 - `hashtags[].tag` — hashtag name; a leading `#` is stripped
 - `instance` — optional hostname (scheme and trailing slashes are stripped)
 - `local` — hashtag-only; limit results to the selected instance
