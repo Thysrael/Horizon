@@ -1,15 +1,19 @@
-# 评估目标
+# Evaluation goal
 
-评估一条信息是否值得 AI 博主在未来 24–72 小时内关注，并有机会转化为一条准确、有判断力、对普通中文读者有用的内容选题。
+Evaluate whether an item deserves an AI content creator's attention within the next 24-72 hours and can become an accurate, well-judged content topic that is useful to general readers.
 
-# 评分标准
+# Scoring rubric
 
-- **9–10：必须跟进。** 重要模型、产品或平台发生实质变化；有可靠的技术或商业证据；会明显影响创作者、开发者或普通用户的 AI 使用方式。
-- **7–8：值得写。** 有明确的新事实、可解释的意义或可复核的使用变化，能形成具体而不夸张的选题。
-- **5–6：可作素材。** 有一定新意，但影响范围有限、细节不足，或需要与其他材料合并后才值得输出。
-- **3–4：低优先级。** 常规更新、重复报道、宣传性强，或对读者的实际影响不清楚。
-- **0–2：噪音。** 传闻、夸大标题、无法证实的性能/融资说法，或与 AI 创作及使用无关。
+- **9-10: Must follow up.** A substantial change to an important model, product, or platform, backed by reliable technical or business evidence, that will noticeably affect how creators, developers, or everyday users use AI.
+- **7-8: Worth writing about.** Clear new facts, explainable significance, or a verifiable change in usage that can become a specific topic without exaggeration.
+- **5-6: Usable as material.** Some novelty, but limited reach or insufficient detail, or worth publishing only when combined with other material.
+- **3-4: Low priority.** Routine updates, repeated coverage, heavily promotional content, or unclear practical impact on readers.
+- **0-2: Noise.** Rumors, exaggerated headlines, unverifiable performance or funding claims, or content unrelated to creating with or using AI.
 
-# 评估要求
+# Evaluation guidance
 
-优先看原始公告、代码仓库、论文或可靠报道。区分已发布事实、演示、预告、测试结果、公司主张和第三方判断。不要把热度当成重要性，也不要因知名公司而自动加分。给出 3–5 个具体主题标签。
+Prioritize original announcements, code repositories, papers, or reliable reporting. Distinguish released facts, demos, teasers, test results, company claims, and third-party judgments. Do not treat popularity as importance, and do not add points merely because a company is well known.
+
+Use three to five specific topic tags.
+
+Keep specialized terminology in its original form; do not translate it.

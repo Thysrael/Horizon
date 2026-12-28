@@ -15,3 +15,5 @@ Evaluate how much a flight-simulation news item matters to hobbyist simmers who 
 Weigh how many simmers are affected, whether something is actually available now versus merely announced, the reputation and track record of the developer, compatibility across MSFS 2020, MSFS 2024, and consoles, price and freeware status, and the concreteness of the details. A shipped release outranks a teaser of the same product. Treat substantive community reports, such as performance, bugs, or realism feedback, as additional evidence of value, but do not equate upvotes with importance. Do not reward hype wording.
 
 Use three to five specific topic tags, including the simulator platform and the add-on type or developer when known.
+
+Keep specialized terminology in its original form; do not translate it.

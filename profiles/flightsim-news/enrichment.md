@@ -21,4 +21,6 @@ History search returns earlier briefings as candidate context. Use at most two e
 
 # Profile writing rules
 
-Use a short, accurate title of no more than 15 words without clickbait. Keep the developer and product name and the distinguishing change. Keep aircraft type designations, ICAO codes, and product names in their original form in every language. The `summary` block is the main body. Every emitted block must contain complete sentences. Keep blocks concrete and non-overlapping, and avoid stock phrases such as "highly anticipated" or "takes realism to a new level" unless the source supports a specific claim.
+Use a short, accurate title of no more than 15 words without clickbait. Keep the developer and product name and the distinguishing change. Keep aircraft type designations, ICAO codes, and product names in their original form. The `summary` block is the main body. Every emitted block must contain complete sentences. Keep blocks concrete and non-overlapping, and avoid stock phrases such as "highly anticipated" or "takes realism to a new level" unless the source supports a specific claim.
+
+Keep specialized terminology in its original form; do not translate it.
