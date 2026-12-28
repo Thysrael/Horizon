@@ -297,7 +297,7 @@ Uses the unauthenticated ATProto AppView HTTP API:
 - `GET {api_base}/xrpc/app.bsky.feed.getAuthorFeed` — public posts for a handle (`actor`, `limit`, `filter`). Default `api_base` is `https://public.api.bsky.app`.
 - `GET https://api.bsky.app/xrpc/app.bsky.feed.searchPosts` — public keyword search (`q`, `limit`, `sort`, optional `lang` and `since`) when `api_base` is the default. `public.api.bsky.app` rejects unauthenticated `searchPosts` (HTTP 403), so search is sent to `https://api.bsky.app` unless a custom `api_base` is configured, in which case that origin is used for both methods.
 
-Author feeds use `filter=posts_no_replies` when `exclude_replies` is true, otherwise `posts_with_replies`. Reposts in an author feed are dropped when `exclude_reposts` is true. Keyword searches pass `since` as an ATProto timestamp so the AppView can bound the result set; items are still filtered to the collection window locally.
+Author feeds use `filter=posts_no_replies` when `exclude_replies` is true, otherwise `posts_with_replies`. Reposts in an author feed are dropped when `exclude_reposts` is true; otherwise the repost time is used for the collection window. Keyword searches pass `since` as an ATProto timestamp so the AppView can bound the result set; items are still filtered to the collection window locally.
 
 Users and keyword queries are fetched independently, so one failing handle or query does not fail the rest of the Bluesky source. Within each profile route, duplicate AT URIs keep the first configured match (users before keywords), regardless of response order. HTTP 429 responses wait for `Retry-After` (capped at 60 seconds) and retry once.
 
