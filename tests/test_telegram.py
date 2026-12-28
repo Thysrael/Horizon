@@ -6,7 +6,8 @@ import httpx
 import pytest
 from bs4 import BeautifulSoup
 
-from src.models import TelegramChannelConfig, TelegramConfig
+from src.models import ContentItem, SourceType, TelegramChannelConfig, TelegramConfig
+from src.processing.deduplication import merge_cross_source_duplicates
 from src.scrapers.telegram import TelegramScraper
 
 
@@ -49,7 +50,8 @@ def test_parse_message_ignores_reply_preview_text() -> None:
     assert item.content is not None
     assert "preview 模型发布" not in item.content
     assert "正式发布 Hy3 模型" in item.content
-    assert str(item.url) == "https://huggingface.co/tencent/Hunyuan-Hy3"
+    assert str(item.url) == item.metadata["msg_url"] == "https://telegram.me/zaihuapd/42385"
+    assert item.metadata["external_url"] == "https://huggingface.co/tencent/Hunyuan-Hy3"
 
 
 _CHANNEL_HTML = """
@@ -82,6 +84,7 @@ def test_fetch_channel_uses_alternate_domain_after_dns_failure() -> None:
 
     assert requested_hosts == ["telegram.me", "telegram.dog"]
     assert [item.title for item in result.items] == ["Hello world"]
+    assert result.items[0].metadata["external_url"] is None
     assert result.status == "success"
 
 
@@ -128,9 +131,40 @@ def test_canonical_link_uses_hosts_instead_of_telegram_text():
         <a href="https://t.me/other/1">Channel link</a>
         <a href="https://telegram.me/other/2">Forwarded channel</a>
         <a href="https://example.org/t.me-analysis">Publisher article</a>
+        <a href="https://example.org/footer">Footer</a>
       </div></div>''', "html.parser").div
     item = scraper._parse_message(message, cfg, datetime(2029, 1, 1, tzinfo=timezone.utc))
-    assert str(item.url) == "https://example.org/t.me-analysis"
+    assert str(item.url) == "https://telegram.me/example/1"
+    assert item.metadata["external_url"] == "https://example.org/t.me-analysis"
+
+
+def test_shared_footer_keeps_both_posts_and_the_rss_article_separate() -> None:
+    html = "".join(
+        f"""
+        <div class="tgme_widget_message" data-post="news/{number}">
+          <div class="tgme_widget_message_text js-message_text">
+            {title}<br/><a href="https://example.org/daily">Daily digest</a>
+          </div>
+          <time datetime="2026-07-06T10:00:00Z"></time>
+        </div>
+        """
+        for number, title in enumerate(["First story", "Second story"], start=1)
+    )
+    posts = _fetch(lambda request: httpx.Response(200, text=html), "news").items
+    article = ContentItem(
+        id="rss:news:daily",
+        source_type=SourceType.RSS,
+        title="Daily digest",
+        url="https://example.org/daily",
+        published_at=datetime(2026, 7, 6, tzinfo=timezone.utc),
+    )
+
+    items = merge_cross_source_duplicates([*posts, article])
+    assert [str(item.url) for item in items] == [
+        "https://telegram.me/news/1",
+        "https://telegram.me/news/2",
+        "https://example.org/daily",
+    ]
 
 
 def test_rate_limit_retries_before_switching_domain(monkeypatch):

@@ -128,26 +128,31 @@ class TelegramScraper(BaseScraper):
         first_para = text.partition("\n\n")[0].replace("\n", " ")
         title = post_title(first_para, cjk_only=True)
 
-        # Find first external link as canonical URL; fallback to message URL
+        # Different posts can share the same external link in a footer.
         msg_url = f"{TELEGRAM_LINK_BASE}/{channel}/{msg_id}"
-        canonical_url = msg_url
+        external_url = None
         for a in text_el.find_all("a", href=True):
             try:
                 link = HttpUrl(a["href"])
             except ValidationError:
                 continue
             if link.host not in {"t.me", "telegram.me", "telegram.dog"}:
-                canonical_url = link
+                external_url = str(link)
                 break
 
         return ContentItem(
             id=self._generate_id("telegram", channel, msg_id),
             source_type=SourceType.TELEGRAM,
             title=title,
-            url=canonical_url,
+            url=msg_url,
             content=text,
             author=channel,
             published_at=published_at,
             profile=cfg.profile,
-            metadata={"msg_url": msg_url, "channel": channel, "category": cfg.category},
+            metadata={
+                "msg_url": msg_url,
+                "external_url": external_url,
+                "channel": channel,
+                "category": cfg.category,
+            },
         )
