@@ -12,11 +12,13 @@ from rich.console import Console
 
 from ..extractors import ExtractorRegistry
 from ..models import SOURCE_REGISTRY, Config, ContentItem, SourceType
+from .ashby import AshbyScraper
 from .base import BaseScraper
 from .bluesky import BlueskyScraper
 from .gdelt import GDELTScraper
 from .github import GitHubScraper
 from .google_news import GoogleNewsScraper
+from .greenhouse import GreenhouseScraper
 from .hackernews import HackerNewsScraper
 from .mastodon import MastodonScraper
 from .openbb import OpenBBScraper
@@ -168,6 +170,10 @@ class SourceCollector:
                     yield "Bluesky", BlueskyScraper(source, client)
                 case SourceType.MASTODON:
                     yield "Mastodon", MastodonScraper(source, client)
+                case SourceType.ASHBY:
+                    yield "Ashby", AshbyScraper(source, client)
+                case SourceType.GREENHOUSE:
+                    yield "Greenhouse", GreenhouseScraper(source, client)
                 case SourceType.OPENBB:
                     yield "OpenBB", OpenBBScraper(source, client)
                 case SourceType.GDELT:

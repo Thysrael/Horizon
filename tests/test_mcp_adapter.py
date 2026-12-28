@@ -204,6 +204,8 @@ def test_mcp_filter_and_reporting_support_every_registered_source() -> None:
                 "twitter": {"enabled": True, "users": ["openai"]},
                 "bluesky": {"enabled": True, "users": [{"handle": "bsky.app"}]},
                 "mastodon": {"enabled": True, "accounts": [{"acct": "alice"}]},
+                "ashby": [{"board": "example-company"}],
+                "greenhouse": [{"board": "example-company"}],
                 "openbb": {"enabled": True, "watchlists": [{"name": "tech", "symbols": ["NVDA"]}]},
                 "ossinsight": {"enabled": True},
                 "gdelt": {"enabled": True},

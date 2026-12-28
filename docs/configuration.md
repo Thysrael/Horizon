@@ -469,8 +469,8 @@ Source entries also accept `profile`:
 
 An unknown profile ID is an error. For nested sources, set the field on the
 item-producing entry, such as an RSS feed, Reddit subreddit or user, Telegram
-channel, Bluesky user or keyword query, Mastodon account or hashtag, or OpenBB
-watchlist. See
+channel, Bluesky user or keyword query, Mastodon account or hashtag, Ashby or Greenhouse job board,
+or OpenBB watchlist. See
 [Source Routing](profiles.md#source-routing) for validation and fallback rules.
 
 ### GitHub
@@ -762,6 +762,68 @@ Horizon uses the public Mastodon REST API without a login or app token. Some ins
 
 Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early. A failing account or hashtag is reported without aborting the rest of the Mastodon fetch.
 
+### Ashby job boards
+
+Track selected employers' public postings via the [Ashby Job Postings API](https://developers.ashbyhq.com/docs/public-job-posting-api). No API key is required. Add an explicitly chosen board slug from a public Ashby careers page:
+
+```json
+{
+  "sources": {
+    "ashby": [
+      {
+        "board": "rivianvw.tech",
+        "name": "Rivian and Volkswagen Group Technologies",
+        "enabled": true,
+        "employment_types": ["Intern"],
+        "fetch_limit": 50,
+        "profile": "early-career-opportunities",
+        "category": "careers"
+      }
+    ]
+  }
+}
+```
+
+- `board` — the public job board name, not a URL (required).
+- `name` — optional employer display name; defaults to the board slug.
+- `enabled` — defaults to `true` for a configured board; no boards are enabled by default.
+- `employment_types` — optional list of `FullTime`, `PartTime`, `Intern`, `Contract`, or `Temporary`; empty means no type filter.
+- `location_keywords` and `title_keywords` — optional case-insensitive substring filters; any keyword within each list may match. Empty lists disable that filter. These narrow candidates, not applicant eligibility.
+- `fetch_limit` — maximum recent listings per board, between 1 and 200 (default 50).
+- `profile` and `category` — optional routing and digest grouping.
+
+Only publicly listed postings within the collection window are considered, based on the last-published timestamp. The adapter does not discover employers, guarantee a role remains available after fetching, or infer a missing application deadline. Verify the original careers page before applying. For graduate roles labeled `FullTime`, include that type or omit the filter.
+
+### Greenhouse job boards
+
+The [public Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html) provides published job posts without credentials. Configure explicit employer boards and optional prefilters:
+
+```json
+{
+  "sources": {
+    "greenhouse": [
+      {
+        "board": "schonfeld",
+        "name": "Schonfeld",
+        "location_keywords": ["Hong Kong"],
+        "title_keywords": ["intern", "graduate"],
+        "fetch_limit": 10,
+        "profile": "early-career-opportunities",
+        "category": "careers"
+      }
+    ]
+  }
+}
+```
+
+- `board` — the public job board token, not a URL (required).
+- `name`, `enabled`, `location_keywords`, `title_keywords`, `profile` and `category` work like the corresponding Ashby settings.
+- `fetch_limit` — maximum detail requests per board, default 10, range 1–50.
+
+The current board is filtered by the last-update timestamp, then eligible candidates are sorted newest update first and capped before fetching job details. The original publication timestamp is kept in the item, with the update timestamp and application deadline (if provided) separately in source evidence. Old postings can be updated without being new vacancies. Jobs with unavailable or invalid details are reported separately. Prospect/general expressions-of-interest posts with no internal job ID are excluded. No application submissions or candidate data are accessed.
+
+For a recipe that targets students in a particular region while preserving the general built-in profile, see [Customize career opportunities for an audience](early-career.md).
+
 ### OpenBB Financial News
 
 OpenBB is useful when you want equity or macro news from providers such as yfinance, Benzinga, FMP, Intrinio, Tiingo, SEC, or Federal Reserve through one SDK.
@@ -891,7 +953,7 @@ All source types support a `category` field: `sources.rss[].category`,
 `sources.reddit.subreddits[].category`, `sources.reddit.users[].category`,
 `sources.telegram.channels[].category`, `sources.twitter.category`,
 `sources.openbb.watchlists[].category`,
-`sources.gdelt.category`, and `sources.google_news.category`.
+`sources.ashby[].category`, `sources.greenhouse[].category`, `sources.gdelt.category`, and `sources.google_news.category`.
 Sources without a category set enter the default group.
 
 With `"group_by": "profile"`, group matching uses the final resolved profile in

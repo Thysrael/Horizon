@@ -237,6 +237,8 @@
         }
       ]
     },
+    "ashby": [],
+    "greenhouse": [],
     "gdelt": {
       "enabled": false,
       "query": "artificial intelligence",
