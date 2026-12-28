@@ -111,6 +111,42 @@ def test_validate_config_checks_model_list_keys(tmp_path: Path, monkeypatch) -> 
     assert result["missing_env"] == ["HZ_TEST_BACKUP"]
 
 
+@pytest.mark.parametrize("as_fallback", [False, True])
+def test_validate_config_checks_azure_endpoint(tmp_path: Path, monkeypatch, as_fallback) -> None:
+    monkeypatch.setenv("HZ_TEST_KEY", "configured")
+    monkeypatch.delenv("HZ_TEST_ENDPOINT", raising=False)
+    azure = {
+        "provider": "azure",
+        "model": "deployment",
+        "api_key_env": "HZ_TEST_KEY",
+        "azure_endpoint_env": "HZ_TEST_ENDPOINT",
+        "api_version": "2024-10-21",
+    }
+    ai = azure
+    if as_fallback:
+        ai = {"models": [
+            {"provider": "openai", "model": "primary", "api_key_env": "HZ_TEST_KEY"},
+            azure,
+            {**azure, "model": "other-deployment"},
+        ]}
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"ai": ai, "sources": {}}))
+    service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
+
+    def missing_env(check_env=True):
+        result = asyncio.run(service.validate_config(
+            horizon_path=str(Path(__file__).resolve().parents[1]),
+            config_path=str(path),
+            check_env=check_env,
+        ))
+        return result["missing_env"]
+
+    assert missing_env() == ["HZ_TEST_ENDPOINT"]
+    assert missing_env(check_env=False) == []
+    monkeypatch.setenv("HZ_TEST_ENDPOINT", "https://example.openai.azure.com")
+    assert missing_env() == []
+
+
 @pytest.mark.parametrize("overrides", [
     {"sources": {"telegram": {"channels": [{"channel": "news", "profile": ["tech-news", "missing-profile"]}]}}},
     {"processing": {"profile_settings": {"missing-profile": {"threshold": 7}}}},

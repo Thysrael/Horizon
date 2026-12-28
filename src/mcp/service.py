@@ -257,11 +257,14 @@ class HorizonPipelineService:
             for model in models:
                 if model.provider in {AIProvider.OLLAMA, AIProvider.OPENAI_CHATGPT}:
                     continue
-                key = model.api_key_env
-                if model.provider == AIProvider.LITELLM and not key:
+                if model.provider == AIProvider.LITELLM and not model.api_key_env:
                     continue
-                if key not in missing_env and not os.getenv(key):
-                    missing_env.append(key)
+                required = [model.api_key_env]
+                if model.provider == AIProvider.AZURE and model.azure_endpoint_env:
+                    required.append(model.azure_endpoint_env)
+                for key in required:
+                    if key not in missing_env and not os.getenv(key):
+                        missing_env.append(key)
 
             if "github" in enabled_sources and not os.getenv("GITHUB_TOKEN"):
                 warnings.append("GITHUB_TOKEN is not set; GitHub fetching may hit strict rate limits.")
