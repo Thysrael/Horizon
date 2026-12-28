@@ -138,6 +138,35 @@ def test_embeds_and_malformed_posts():
     assert "Headline" in both.content and "Quoted post" in both.content
 
 
+def test_facet_links_append_after_original_text():
+    # Labels and shortened stubs stay as written; the complete URI is
+    # appended only when it is not already in the text or the link card.
+    uri = "https://example.com/very/long/path/to/the/full-article?ref=bluesky"
+    card_uri = "https://example.com/card"
+    facet = lambda u: {"features": [{"$type": "app.bsky.richtext.facet#link", "uri": u}]}
+    payload = {
+        "posts": [
+            post("label", record={
+                "text": "Read Now",
+                "facets": [facet(uri), facet(uri), facet(card_uri), facet("javascript:alert(1)")],
+                "createdAt": "2026-12-26T09:00:00Z",
+            }, embed={"external": {"uri": card_uri, "title": "Card", "description": ""}}),
+            post("already", record={
+                "text": f"See {uri}",
+                "facets": [facet(uri)],
+                "createdAt": "2026-12-26T09:00:00Z",
+            }),
+        ]
+    }
+
+    result = fetch(lambda _: httpx.Response(200, json=payload), keywords=[SEARCH])
+
+    labelled, already = result.items
+    assert labelled.title == "Read Now"
+    assert labelled.content == f"Read Now\n{uri}\n\nCard\n{card_uri}"
+    assert already.content == f"See {uri}"
+
+
 def test_same_uri_keeps_distinct_profiles_and_prefers_config_order():
     async def handler(request):
         assert str(request.url).startswith("https://custom.example/api/xrpc/")
