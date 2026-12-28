@@ -301,7 +301,7 @@ Author feeds use `filter=posts_no_replies` when `exclude_replies` is true, other
 
 For reposts, `published_at` uses the repost's `indexedAt` when available, otherwise the original post's timestamp. Metadata records `original_published_at` and `reposted_at` separately as UTC ISO 8601 strings, omitting unavailable timestamps.
 
-Users and keyword queries are fetched independently, so one failing handle or query does not fail the rest of the Bluesky source. Within each profile route, duplicate AT URIs keep the first configured match (users before keywords), regardless of response order. HTTP 429 responses wait for `Retry-After` (capped at 60 seconds) and retry once.
+Users and keyword queries are fetched independently, so one failing handle or query does not fail the rest of the Bluesky source. Within each profile route, duplicate AT URIs keep the first configured match (users before keywords), regardless of response order. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early.
 
 **Config** (`sources.bluesky`):
 
