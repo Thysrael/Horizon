@@ -340,3 +340,9 @@ def test_linkless_rss_entries_stay_separate_through_the_merge() -> None:
         "Fourth note",
     ]
     assert len({entry.id for entry in merged}) == 4
+
+
+def test_deduplication_url_key_tolerates_out_of_range_port():
+    from src.processing.deduplication import deduplication_url_key
+
+    assert deduplication_url_key("https://example.com:99999/a")[4] is None
