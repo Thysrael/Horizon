@@ -1,7 +1,7 @@
 {
   "ai": {
     "provider": "gemini",
-    "model": "gemini-2.0-flash",
+    "model": "gemini-3.8-flash",
     "api_key_env": "GOOGLE_API_KEY",
     "languages": ["zh"],
     "analysis_concurrency": 4,
