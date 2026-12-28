@@ -49,16 +49,27 @@ def test_rate_limited_feed_is_retried_until_it_succeeds(sleeps):
     assert sleeps == [rss.RATE_LIMIT_BACKOFF_SEC, rss.RATE_LIMIT_BACKOFF_SEC * 2]
 
 
-def test_numeric_retry_after_is_honoured_and_capped(sleeps):
+def test_numeric_retry_after_is_honoured(sleeps):
     responses = iter([
         httpx.Response(429, headers={"Retry-After": "7"}),
-        httpx.Response(429, headers={"Retry-After": "3600"}),
+        httpx.Response(429, headers={"Retry-After": "60"}),
         httpx.Response(200, text=_FEED),
     ])
     result = _fetch(lambda request: next(responses))
 
     assert result.status == "success"
     assert sleeps == [7.0, rss.RATE_LIMIT_MAX_WAIT_SEC]
+
+
+def test_feed_is_not_retried_before_the_server_allows_it(sleeps):
+    responses = iter([
+        httpx.Response(429, headers={"Retry-After": "7"}),
+        httpx.Response(429, headers={"Retry-After": "300"}),
+    ])
+    result = _fetch(lambda request: next(responses))
+
+    assert "429" in result.failures["Community"]
+    assert sleeps == [7.0]
 
 
 def test_feed_still_rate_limited_after_retries_is_reported_as_failure(sleeps):

@@ -29,7 +29,8 @@ RSS_USER_AGENT = f"Horizon/{__version__} (+https://github.com/Thysrael/Horizon)"
 MAX_CONCURRENT_FEEDS = 3
 
 # Rate-limited feeds (e.g. Reddit RSS answers bursts with 429) are retried with
-# linear backoff, honouring numeric or HTTP-date Retry-After values up to the cap.
+# linear backoff, honouring numeric or HTTP-date Retry-After values. A longer
+# wait than the cap is not retried.
 RATE_LIMIT_RETRIES = 3
 RATE_LIMIT_BACKOFF_SEC = 15.0
 RATE_LIMIT_MAX_WAIT_SEC = 60.0
@@ -190,7 +191,12 @@ class RSSScraper(BaseScraper):
             delay = retry_after_seconds(
                 response.headers.get("Retry-After"), default=RATE_LIMIT_BACKOFF_SEC * (attempt + 1)
             )
-            delay = min(delay, RATE_LIMIT_MAX_WAIT_SEC)
+            if delay > RATE_LIMIT_MAX_WAIT_SEC:
+                logger.warning(
+                    "RSS feed %s requested more than %.0fs of backoff; skipping retry",
+                    source.name, RATE_LIMIT_MAX_WAIT_SEC,
+                )
+                break
             logger.info(
                 "RSS feed %s rate-limited (429); retrying in %.0fs (%d/%d)",
                 source.name, delay, attempt + 1, RATE_LIMIT_RETRIES,
