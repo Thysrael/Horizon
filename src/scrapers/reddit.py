@@ -235,9 +235,10 @@ class RedditScraper(BaseScraper):
         if cfg.sort in ("top", "controversial"):
             params["t"] = cfg.time_filter
 
-        response = await self.client.get(
-            url, params=params, follow_redirects=True,
-            headers={**REDDIT_HEADERS, "Accept": "text/html,application/xhtml+xml,*/*"},
+        response = await self._get_with_retry(
+            url,
+            params,
+            {**REDDIT_HEADERS, "Accept": "text/html,application/xhtml+xml,*/*"},
         )
         _check_listing(response)
 
