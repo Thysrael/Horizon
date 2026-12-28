@@ -18,6 +18,7 @@ from .gdelt import GDELTScraper
 from .github import GitHubScraper
 from .google_news import GoogleNewsScraper
 from .hackernews import HackerNewsScraper
+from .mastodon import MastodonScraper
 from .openbb import OpenBBScraper
 from .reddit import RedditScraper
 from .rss import RSSScraper
@@ -122,6 +123,12 @@ def sub_source_label(item: ContentItem) -> str:
             return f"search:{meta['query']}"
         if meta.get("handle"):
             return f"@{meta['handle']}"
+    if item.source_type == SourceType.MASTODON:
+        instance = meta.get("instance") or ""
+        if meta.get("hashtag"):
+            return f"#{meta['hashtag']}@{instance}"
+        if meta.get("acct"):
+            return f"@{meta['acct']}@{instance}"
     if meta.get("period") and meta.get("repo"):
         return f"ossinsight:{meta.get('primary_language', 'all')}"
     for key in ("repo", "watchlist", "source_name"):
@@ -159,6 +166,8 @@ class SourceCollector:
                         yield "Twitter", TwitterScraper(source, client)
                 case SourceType.BLUESKY:
                     yield "Bluesky", BlueskyScraper(source, client)
+                case SourceType.MASTODON:
+                    yield "Mastodon", MastodonScraper(source, client)
                 case SourceType.OPENBB:
                     yield "OpenBB", OpenBBScraper(source, client)
                 case SourceType.GDELT:

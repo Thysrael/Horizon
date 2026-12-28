@@ -203,6 +203,7 @@ def test_mcp_filter_and_reporting_support_every_registered_source() -> None:
                 "telegram": {"enabled": True, "channels": [{"channel": "updates"}]},
                 "twitter": {"enabled": True, "users": ["openai"]},
                 "bluesky": {"enabled": True, "users": [{"handle": "bsky.app"}]},
+                "mastodon": {"enabled": True, "accounts": [{"acct": "alice"}]},
                 "openbb": {"enabled": True, "watchlists": [{"name": "tech", "symbols": ["NVDA"]}]},
                 "ossinsight": {"enabled": True},
                 "gdelt": {"enabled": True},
