@@ -5,7 +5,8 @@
     "zh": "科技新闻",
     "ru": "Новости технологий",
     "ar": "أخبار التقنية",
-    "fr": "Actualités technologiques"
+    "fr": "Actualités technologiques",
+    "si": "තාක්ෂණ පුවත්"
   },
   "match": "match.md",
   "analysis": "analysis.md",

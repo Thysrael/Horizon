@@ -5,7 +5,8 @@
     "zh": "财经新闻",
     "ru": "Финансовые новости",
     "ar": "الأخبار المالية",
-    "fr": "Actualités financières"
+    "fr": "Actualités financières",
+    "si": "මූල්‍ය පුවත්"
   },
   "match": "match.md",
   "analysis": "analysis.md",

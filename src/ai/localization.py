@@ -227,6 +227,41 @@ LABELS = {
             "3. Vérifier que le modèle d'IA fonctionne correctement\n"
         ),
     },
+    "si": {
+        "header": "Horizon දෛනික සාරාංශය",
+        "source": "මූලාශ්‍රය",
+        "background": "පසුබිම",
+        "discussion": "සාකච්ඡාව",
+        "references": "යොමු",
+        "tags": "ටැග්",
+        "tag_separator": ", ",
+        "block_title": "**「{title}」**",
+        "selected_items": "අයිතම {total} අතරින් වැදගත් අයිතම {selected} ක් තෝරා ගන්නා ලදී.",
+        "overview_selected": "ලබාගත් අයිතම {total} අතරින් වැදගත් අයිතම {selected} ක් තෝරා ගන්නා ලදී.",
+        "overview_details": "ඔබට උනන්දු මාතෘකා පමණක් කියවිය හැකි වන පරිදි, විස්තර අයිතමයෙන් අයිතමය එවනු ලැබේ.",
+        "card_digest_label": "සාරාංශය",
+        "card_read_text": "සම්පූර්ණ සාරාංශය කියවන්න",
+        "item_position": "අයිතමය {index}/{total}",
+        "published_at": "{dt:%Y-%m-%d %H:%M}",
+        "collapsible_empty": "අයිතම {total} ක් විශ්ලේෂණය කළ නමුත්, කිසිවක් වැදගත්කමේ සීමාවට ළඟා නොවීය.",
+        "collapsible_details": "Feishu/Lark තුළ සම්පූර්ණ සාරාංශය කියවීමට පහත පැනල දිගහරින්න.",
+        "title_daily": "Horizon {date} දෛනික සාරාංශය",
+        "title_overview": "Horizon {date} දළ විශ්ලේෂණය",
+        "title_collapsible": "Horizon {date} දිගහැරිය හැකි දෛනික සාරාංශය",
+        "wechat_budget_footer": "WeChat පිළිතුරු සීමාව අලුත් කිරීමට බොට් වෙත පිළිතුරක් යවන්න.",
+        "wechat_test_message": "# Horizon WeChat පරීක්ෂණය\n\nමෙය පරීක්ෂණ පණිවිඩයකි.",
+        "empty_analyzed": "අයිතම {total} ක් විශ්ලේෂණය කළ නමුත්, කිසිවක් වැදගත්කමේ සීමාවට ළඟා නොවීය.",
+        "empty_body": (
+            "අද වැදගත් පුවත් කිසිවක් නැත. මෙයින් පෙන්නුම් විය හැක්කේ:\n"
+            "- ඔබ අනුගමනය කරන මූලාශ්‍රවල නිසල දිනයක් බව\n"
+            "- AI ලකුණු සීමාව ඉතා ඉහළ බව\n"
+            "- ඔබේ තොරතුරු මූලාශ්‍ර පුළුල් කළ යුතු බව\n\n"
+            "සලකා බලන්න:\n"
+            "1. වින්‍යාස කළ profile සීමාව අඩු කිරීම\n"
+            "2. වඩාත් විවිධ තොරතුරු මූලාශ්‍ර එක් කිරීම\n"
+            "3. AI මාදිලිය නිවැරදිව ක්‍රියා කරන්නේදැයි පරීක්ෂා කිරීම\n"
+        ),
+    },
 }
 
 
