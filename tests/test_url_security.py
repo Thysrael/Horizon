@@ -313,199 +313,72 @@ def test_max_bytes_validates_redirects_and_caps_final_response():
     _run(run())
 
 
-def test_cross_origin_redirect_strips_sensitive_headers():
-    seen_headers = []
+def _follow_redirect(location, *, start="https://example.com/start", status=302, auth=None,
+                     method="GET", **kwargs):
+    """Exercise httpx redirect handling offline and return both outgoing requests."""
+    requests = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen_headers.append(request.headers)
-        if request.url.path == "/start":
-            return httpx.Response(
-                302, headers={"location": "https://other.example/next"}
-            )
+    def handler(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return httpx.Response(status, headers={"Location": location})
         return httpx.Response(200, content=b"ok")
 
     async def run():
-        with patch(_RESOLVER, new=AsyncMock(return_value={"93.184.216.34"})):
-            async with httpx.AsyncClient(
-                transport=httpx.MockTransport(handler)
-            ) as client:
-                response = await safe_request(
-                    client,
-                    "GET",
-                    "https://example.com/start",
-                    headers={
-                        "Authorization": "Bearer secret",
-                        "Cookie": "sid=1",
-                        "X-Custom": "keep",
-                    },
-                )
-                assert response.text == "ok"
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler), auth=auth) as client:
+            return await safe_request(client, method, start, **kwargs)
 
-    _run(run())
-    assert seen_headers[0]["authorization"] == "Bearer secret"
-    assert seen_headers[0]["cookie"] == "sid=1"
-    assert seen_headers[1].get("authorization") is None
-    assert seen_headers[1].get("cookie") is None
-    assert seen_headers[1]["x-custom"] == "keep"
-    assert seen_headers[1]["host"] == "other.example"
+    with patch(_RESOLVER, new=AsyncMock(return_value={"93.184.216.34"})):
+        assert _run(run()).text == "ok"
+    first, second = requests
+    return first, second
 
 
-def test_cross_origin_redirect_to_other_port_strips_authorization():
-    seen_headers = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen_headers.append(request.headers)
-        if request.url.path == "/start":
-            return httpx.Response(
-                301, headers={"location": "https://example.com:8443/next"}
-            )
-        return httpx.Response(200, content=b"ok")
-
-    async def run():
-        with patch(_RESOLVER, new=AsyncMock(return_value={"93.184.216.34"})):
-            async with httpx.AsyncClient(
-                transport=httpx.MockTransport(handler)
-            ) as client:
-                response = await safe_request(
-                    client,
-                    "GET",
-                    "https://example.com/start",
-                    headers={
-                        "Authorization": "Bearer secret",
-                        "X-Custom": "keep",
-                    },
-                )
-                assert response.text == "ok"
-
-    _run(run())
-    assert seen_headers[1].get("authorization") is None
-    assert seen_headers[1]["x-custom"] == "keep"
-    assert seen_headers[1]["host"] == "example.com:8443"
-
-
-def test_same_origin_redirect_keeps_headers():
-    seen_headers = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen_headers.append(request.headers)
-        if request.url.path == "/start":
-            return httpx.Response(302, headers={"location": "/next"})
-        return httpx.Response(200, content=b"ok")
-
-    async def run():
-        with patch(_RESOLVER, new=AsyncMock(return_value={"93.184.216.34"})):
-            async with httpx.AsyncClient(
-                transport=httpx.MockTransport(handler)
-            ) as client:
-                await safe_request(
-                    client,
-                    "GET",
-                    "https://example.com/start",
-                    headers={
-                        "Authorization": "Bearer secret",
-                        "X-Custom": "keep",
-                    },
-                )
-
-    _run(run())
-    assert seen_headers[1]["authorization"] == "Bearer secret"
-    assert seen_headers[1]["x-custom"] == "keep"
-    assert seen_headers[1]["host"] == "example.com"
+@pytest.mark.parametrize("max_bytes", [None, 10], ids=["regular", "bounded"])
+@pytest.mark.parametrize("start, location, status, keep_auth", [
+    ("https://example.com/start", "https://other.example/next", 302, False),
+    ("https://example.com/start", "https://example.com:8443/next", 301, False),
+    ("https://example.com/start", "/next", 302, True),
+    ("http://example.com/start", "https://example.com/next", 301, True),
+], ids=["different-host", "different-port", "same-origin", "https-upgrade"])
+def test_redirect_headers(start, location, status, keep_auth, max_bytes):
+    headers = {"Authorization": "Bearer secret", "Cookie": "sid=1", "X-Custom": "keep"}
+    first, second = _follow_redirect(
+        location, start=start, status=status, headers=headers, max_bytes=max_bytes,
+    )
+    assert first.headers["authorization"] == "Bearer secret"
+    assert first.headers["cookie"] == "sid=1"
+    assert second.headers["x-custom"] == "keep"
+    expected = httpx.URL(start).join(location)
+    assert second.url == expected
+    assert second.headers["host"] == expected.netloc.decode("ascii")
+    if keep_auth:
+        assert second.headers["authorization"] == "Bearer secret"
+    else:
+        assert "authorization" not in second.headers
+        assert "cookie" not in second.headers
 
 
 def test_client_level_auth_is_not_reapplied_after_cross_origin_redirect():
-    seen_headers = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen_headers.append(request.headers)
-        if request.url.path == "/start":
-            return httpx.Response(
-                302, headers={"location": "https://other.example/next"}
-            )
-        return httpx.Response(200, content=b"ok")
-
-    async def run():
-        with patch(_RESOLVER, new=AsyncMock(return_value={"93.184.216.34"})):
-            async with httpx.AsyncClient(
-                transport=httpx.MockTransport(handler),
-                auth=("user", "pass"),
-            ) as client:
-                await safe_request(client, "GET", "https://example.com/start")
-
-    _run(run())
-    assert seen_headers[0].get("authorization") == "Basic dXNlcjpwYXNz"
-    assert seen_headers[1].get("authorization") is None
-
-
-def test_http_to_https_upgrade_on_same_host_keeps_authorization():
-    seen_headers = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen_headers.append(request.headers)
-        if request.url.scheme == "http":
-            return httpx.Response(
-                301, headers={"location": "https://example.com/next"}
-            )
-        return httpx.Response(200, content=b"ok")
-
-    async def run():
-        with patch(_RESOLVER, new=AsyncMock(return_value={"93.184.216.34"})):
-            async with httpx.AsyncClient(
-                transport=httpx.MockTransport(handler)
-            ) as client:
-                await safe_request(
-                    client,
-                    "GET",
-                    "http://example.com/start",
-                    headers={"Authorization": "Bearer secret"},
-                )
-
-    _run(run())
-    assert seen_headers[0]["authorization"] == "Bearer secret"
-    assert seen_headers[1]["authorization"] == "Bearer secret"
+    first, second = _follow_redirect("https://other.example/next", auth=("user", "pass"))
+    assert first.headers["authorization"] == "Basic dXNlcjpwYXNz"
+    assert "authorization" not in second.headers
 
 
 def test_post_redirect_to_get_drops_body_and_body_headers():
-    seen = []
-
-    async def handler(request: httpx.Request) -> httpx.Response:
-        body = await request.aread()
-        seen.append((request.method, str(request.url), request.headers, body))
-        if request.url.path == "/submit":
-            return httpx.Response(302, headers={"location": "/result"})
-        return httpx.Response(200, content=b"ok")
-
-    async def run():
-        with patch(_RESOLVER, new=AsyncMock(return_value={"93.184.216.34"})):
-            async with httpx.AsyncClient(
-                transport=httpx.MockTransport(handler)
-            ) as client:
-                response = await safe_request(
-                    client,
-                    "POST",
-                    "https://example.com/submit",
-                    content=b"payload",
-                    headers={
-                        "Content-Type": "application/json",
-                        "Authorization": "Bearer secret",
-                    },
-                )
-                assert response.text == "ok"
-
-    _run(run())
-    first_method, _, first_headers, first_body = seen[0]
-    assert first_method == "POST"
-    assert first_body == b"payload"
-    assert first_headers["content-length"] == "7"
-    assert first_headers["content-type"] == "application/json"
-    second_method, second_url, second_headers, second_body = seen[1]
-    assert second_method == "GET"
-    assert second_url == "https://example.com/result"
-    assert second_body == b""
-    assert "content-length" not in second_headers
-    assert "transfer-encoding" not in second_headers
-    assert second_headers["content-type"] == "application/json"
-    assert second_headers["authorization"] == "Bearer secret"
+    first, second = _follow_redirect(
+        "/result", method="POST", content=b"payload",
+        headers={"Content-Type": "application/json", "Authorization": "Bearer secret"},
+    )
+    assert first.method == "POST" and first.content == b"payload"
+    assert first.headers["content-length"] == "7"
+    assert first.headers["content-type"] == "application/json"
+    assert second.method == "GET" and not second.content
+    assert str(second.url) == "https://example.com/result"
+    assert "content-length" not in second.headers
+    assert "transfer-encoding" not in second.headers
+    assert second.headers["content-type"] == "application/json"
+    assert second.headers["authorization"] == "Bearer secret"
 
 
 @pytest.mark.parametrize("max_bytes", [None, 64])
@@ -532,41 +405,3 @@ def test_redirect_limit_is_enforced(max_bytes):
 
     _run(run())
     assert len(seen_urls) == 3
-
-
-def test_max_bytes_redirect_strips_sensitive_headers_end_to_end():
-    seen_headers = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen_headers.append(request.headers)
-        if request.url.path == "/start":
-            return httpx.Response(
-                302, headers={"location": "https://other.example/next"}
-            )
-        return httpx.Response(200, content=b"ok")
-
-    async def run():
-        with patch(
-            _RESOLVER,
-            new=AsyncMock(return_value={"93.184.216.34"}),
-        ):
-            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-                response = await safe_request(
-                    client,
-                    "GET",
-                    "https://example.com/start",
-                    headers={
-                        "Authorization": "Bearer secret",
-                        "Cookie": "sid=1",
-                        "X-Custom": "keep",
-                    },
-                    max_bytes=10,
-                )
-                assert response.text == "ok"
-
-    _run(run())
-    assert seen_headers[0].get("authorization") == "Bearer secret"
-    assert seen_headers[1].get("authorization") is None
-    assert seen_headers[1].get("cookie") is None
-    assert seen_headers[1].get("x-custom") == "keep"
-    assert seen_headers[1].get("host") == "other.example"
