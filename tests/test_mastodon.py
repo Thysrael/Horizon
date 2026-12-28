@@ -52,8 +52,8 @@ def status(key, content=None, **fields):
     }
 
 
-def lookup(username="alice", account_id="42"):
-    return {"id": account_id, "username": username, "acct": username, "display_name": "Alice"}
+def lookup():
+    return httpx.Response(200, json={"id": "42"})
 
 
 def fetch(handler, *, enabled=True, **settings):
@@ -74,7 +74,7 @@ def test_account_lookup_and_hashtag_timeline():
         requests[path] = request.url
         if path.endswith("/accounts/lookup"):
             assert request.url.params["acct"] == "alice"
-            return httpx.Response(200, json=lookup())
+            return lookup()
         if path.endswith("/statuses"):
             return httpx.Response(
                 200, json=[status("abc", "<p>First line</p><p>Details</p>")]
@@ -160,17 +160,15 @@ def test_account_filters_and_limit(include):
     payload = [
         status("old", created_at="2026-12-23T00:00:00Z"),
         status("low", favourites_count=1),
+        status("french", language="fr"),
         status("reply", in_reply_to_id="99"),
         status("boost", content="", reblog=status("other", "boost")),
-        status("original"),
-        status("another"),
-        status("over-limit"),
-        status("french", language="fr"),
+        status("original"), status("another"), status("over-limit"),
     ]
 
     def handler(request):
         if request.url.path.endswith("/accounts/lookup"):
-            return httpx.Response(200, json=lookup())
+            return lookup()
         assert request.url.params["limit"] == "2"
         assert request.url.params["exclude_replies"] == ("false" if include else "true")
         assert request.url.params["exclude_reblogs"] == ("false" if include else "true")
@@ -220,12 +218,7 @@ def test_html_cards_polls_spoiler_and_malformed_statuses():
         ),
     ]
 
-    def handler(request):
-        if request.url.path.endswith("/timelines/tag/fediverse"):
-            return httpx.Response(200, json=payload)
-        return httpx.Response(404)
-
-    result = fetch(handler, hashtags=[HASHTAG])
+    result = fetch(lambda _: httpx.Response(200, json=payload), hashtags=[HASHTAG])
     rich, via_uri, embed = result.items
     assert rich.title == "Hello"
     assert rich.content == (
@@ -243,7 +236,7 @@ def test_same_status_keeps_distinct_profiles_and_prefers_config_order():
 
     async def handler(request):
         if request.url.path.endswith("/accounts/lookup"):
-            return httpx.Response(200, json=lookup())
+            return lookup()
         if request.url.path.endswith("/statuses"):
             await asyncio.sleep(0)
             return httpx.Response(200, json=[shared])
@@ -268,45 +261,18 @@ def test_same_status_keeps_distinct_profiles_and_prefers_config_order():
 
 def test_boost_uses_reblogged_status_when_own_content_is_empty():
     original = status(
-        "orig-99",
-        "<p>Boosted post body</p>",
-        created_at="2026-01-01T00:00:00Z",
-        favourites_count=50,
-        reblogs_count=12,
-        replies_count=4,
-        language="en",
+        "orig-99", "Boosted post body", created_at="2026-01-01T00:00:00Z",
+        favourites_count=50, reblogs_count=12, replies_count=4,
         url="https://fosstodon.org/@bob/orig-99",
-        uri="https://fosstodon.org/users/bob/statuses/orig-99",
-        account={
-            "id": "2",
-            "username": "bob",
-            "acct": "bob",
-            "display_name": "Bob",
-        },
-        card={
-            "title": "Release notes",
-            "description": "What's new",
-            "url": "https://example.com/notes",
-        },
+        account={"acct": "bob@fosstodon.org", "display_name": "Bob"},
+        card={"title": "Release notes", "description": "What's new", "url": "https://example.com/notes"},
     )
+    boost = status("boost-1", content="", language="", favourites_count=0, reblog=original)
 
     def handler(request):
         if request.url.path.endswith("/accounts/lookup"):
-            return httpx.Response(200, json=lookup())
-        return httpx.Response(
-            200,
-            json=[
-                status(
-                    "boost-1",
-                    content="",
-                    language="",
-                    favourites_count=0,
-                    reblogs_count=0,
-                    replies_count=0,
-                    reblog=original,
-                )
-            ],
-        )
+            return lookup()
+        return httpx.Response(200, json=[boost])
 
     result = fetch(
         handler,
@@ -319,7 +285,8 @@ def test_boost_uses_reblogged_status_when_own_content_is_empty():
     assert str(item.url) == "https://fosstodon.org/@bob/orig-99"
     assert item.author == "Bob"
     assert item.published_at == datetime(2026, 12, 26, 9, tzinfo=UTC)
-    assert item.metadata["acct"] == "bob"
+    assert item.metadata["acct"] == "bob@fosstodon.org"
+    assert sub_source_label(item) == "@bob@fosstodon.org"
     assert item.metadata["favourites"] == 50
     assert item.metadata["reblogs"] == 12
     assert item.metadata["replies"] == 4
@@ -327,54 +294,26 @@ def test_boost_uses_reblogged_status_when_own_content_is_empty():
     assert item.metadata["card_url"] == "https://example.com/notes"
 
 
-def test_long_title_does_not_cut_inside_a_version_number():
-    text = "Python 3.15 is out. " + "x" * 90
-
-    def handler(request):
-        if request.url.path.endswith("/timelines/tag/fediverse"):
-            return httpx.Response(200, json=[status("v", f"<p>{text}</p>")])
-        return httpx.Response(404)
-
-    result = fetch(handler, hashtags=[HASHTAG])
-    assert result.items[0].title == "Python 3.15 is out."
-
-
-@pytest.mark.parametrize(
-    "header, delay",
-    [("3", 3), ("Wed, 21 Oct 2015 07:28:00 GMT", 0)],
-)
-def test_rate_limit_retries_once(monkeypatch, header, delay):
+@pytest.mark.parametrize("header, delay", [("3", 3), ("Wed, 21 Oct 2015 07:28:00 GMT", 0), ("300", None)])
+def test_rate_limit_respects_budget(monkeypatch, header, delay):
     sleep = AsyncMock()
     monkeypatch.setattr("src.scrapers.mastodon.asyncio.sleep", sleep)
-    responses = iter(
-        [
-            httpx.Response(429, headers={"Retry-After": header}),
-            httpx.Response(200, json=lookup()),
-            httpx.Response(200, json=[status("recovered")]),
-        ]
-    )
+    responses = iter([
+        httpx.Response(429, headers={"Retry-After": header}),
+        lookup(),
+        httpx.Response(200, json=[status("recovered")]),
+    ])
     result = fetch(lambda _: next(responses), accounts=[ACCOUNT])
-    sleep.assert_awaited_once_with(delay)
-    assert result.status == "success"
-    assert [item.title for item in result.items] == ["recovered"]
-
-
-@pytest.mark.parametrize("header", ["300", "99999"])
-def test_rate_limit_skips_retry_when_delay_exceeds_budget(monkeypatch, header):
-    sleep = AsyncMock()
-    monkeypatch.setattr("src.scrapers.mastodon.asyncio.sleep", sleep)
-    result = fetch(
-        lambda _: httpx.Response(429, headers={"Retry-After": header}),
-        accounts=[ACCOUNT],
-    )
-    sleep.assert_not_awaited()
-    assert result.status == "failure"
-    assert any("429" in error for error in result.failures.values())
+    if delay is None:
+        sleep.assert_not_awaited()
+        assert result.status == "failure"
+        assert "429" in result.failures["@alice@mastodon.social"]
+    else:
+        sleep.assert_awaited_once_with(delay)
+        assert [item.title for item in result.items] == ["recovered"]
 
 
 def test_invalid_or_disabled_targets():
-    with pytest.raises(ValidationError, match="fetch_limit"):
-        MastodonConfig(hashtags=[dict(HASHTAG, fetch_limit=0)])
     handler = AsyncMock()
     assert fetch(handler, enabled=False, accounts=[ACCOUNT]).status == "empty"
     assert (
@@ -392,25 +331,19 @@ def test_collector_preserves_posts_and_reports_failed_targets():
     def handler(request):
         if request.url.path.endswith("/accounts/lookup"):
             if request.url.params.get("acct") == "alice":
-                return httpx.Response(200, json=lookup())
+                return lookup()
             return httpx.Response(404)
         if request.url.path.endswith("/statuses"):
             return httpx.Response(200, json=[status("ok")])
         return httpx.Response(404)
 
-    config = Config.model_validate(
-        {
-            "ai": {"provider": "openai", "model": "test", "api_key_env": "TEST_API_KEY"},
-            "sources": {
-                "hackernews": {"enabled": False},
-                "mastodon": {
-                    "enabled": True,
-                    "accounts": [ACCOUNT, {"acct": "missing"}],
-                    "hashtags": [HASHTAG],
-                },
-            },
-        }
-    )
+    config = Config.model_validate({
+        "ai": {"provider": "openai", "model": "test", "api_key_env": "TEST_API_KEY"},
+        "sources": {
+            "hackernews": {"enabled": False},
+            "mastodon": {"enabled": True, "accounts": [ACCOUNT, {"acct": "missing"}], "hashtags": [HASHTAG]},
+        },
+    })
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:

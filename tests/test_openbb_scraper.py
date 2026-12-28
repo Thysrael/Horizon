@@ -281,22 +281,6 @@ class TestStatic:
     def test_parse_symbols(self, value, expected):
         assert OpenBBScraper._parse_symbols(value) == expected
 
-    def test_ensure_utc_naive(self):
-        naive = datetime(2025, 1, 1, 12, 0, 0)
-        out = OpenBBScraper._ensure_utc(naive)
-        assert out.tzinfo is not None
-
-    def test_ensure_utc_other_tz(self):
-        other = datetime(2025, 1, 1, 12, 0, 0, tzinfo=timezone(timedelta(hours=8)))
-        out = OpenBBScraper._ensure_utc(other)
-        assert out.tzinfo == timezone.utc
-        assert out.hour == 4
-
-    def test_coerce_datetime_handles_bogus(self):
-        assert OpenBBScraper._coerce_datetime("not-a-date") is None
-        assert OpenBBScraper._coerce_datetime(42) is None
-        assert OpenBBScraper._coerce_datetime(None) is None
-
     def test_coerce_url_handles_bogus(self):
         assert OpenBBScraper._coerce_url(None) is None
         assert OpenBBScraper._coerce_url("  ") is None

@@ -127,8 +127,8 @@ def sub_source_label(item: ContentItem) -> str:
         instance = meta.get("instance") or ""
         if meta.get("hashtag"):
             return f"#{meta['hashtag']}@{instance}"
-        if meta.get("acct"):
-            return f"@{meta['acct']}@{instance}"
+        if acct := meta.get("acct"):
+            return f"@{acct}" if "@" in acct else f"@{acct}@{instance}"
     if meta.get("period") and meta.get("repo"):
         return f"ossinsight:{meta.get('primary_language', 'all')}"
     for key in ("repo", "watchlist", "source_name"):

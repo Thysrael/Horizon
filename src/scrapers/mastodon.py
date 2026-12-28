@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -13,6 +12,7 @@ import httpx
 from pydantic import ValidationError
 
 from .. import __version__
+from ..common.datetime import ensure_utc, parse_timestamp
 from ..common.html import html_to_text
 from ..common.retry import retry_delay_within_budget
 from ..models import (
@@ -21,9 +21,9 @@ from ..models import (
     MastodonConfig,
     MastodonHashtagConfig,
     SourceType,
-    profile_route_key,
 )
 from .base import BaseScraper, FetchResult
+from .social import FeedRequest, card_text, collect_feeds, count_or_zero, post_title
 
 logger = logging.getLogger(__name__)
 
@@ -43,57 +43,31 @@ class MastodonScraper(BaseScraper):
         self.mastodon_config = config
 
     async def fetch(self, since: datetime) -> FetchResult:
-        result = FetchResult()
         if not self.mastodon_config.enabled:
-            return result
+            return FetchResult()
 
-        since = self._ensure_utc(since)
+        since = ensure_utc(since)
         default = self.mastodon_config.default_instance
-        targets: list[tuple[str, Any]] = []
-        coroutines = []
-        for cfg in self.mastodon_config.accounts:
-            if not cfg.enabled:
-                continue
-            username, instance = cfg.resolve(default)
-            if not username:
-                continue
-            targets.append((f"@{username}@{instance}", cfg))
-            coroutines.append(self._fetch_account(cfg, username, instance, since))
-        for cfg in self.mastodon_config.hashtags:
-            if not cfg.enabled:
-                continue
-            tag = cfg.tag
-            if not tag:
-                continue
-            instance = cfg.instance or default
-            targets.append((f"#{tag}@{instance}", cfg))
-            coroutines.append(self._fetch_hashtag(cfg, tag, instance, since))
-
-        # Keep configuration order, not response timing, when two targets match.
-        pages = await asyncio.gather(*coroutines, return_exceptions=True)
-        unique = {}
-        for (name, _), page in zip(targets, pages, strict=True):
-            if isinstance(page, Exception):
-                result.fail(name, page)
-                continue
-            if isinstance(page, BaseException):
-                raise page
-            result.successful += 1
-            for item in page:
-                unique.setdefault((item.id, profile_route_key(item.profile)), item)
-        result.items = list(unique.values())
-        return result
+        targets: list[FeedRequest] = []
+        for account in self.mastodon_config.accounts:
+            if account.enabled and account.acct:
+                user, instance = account.resolve(default)
+                targets.append((f"@{user}@{instance}", self._fetch_account(account, instance, since)))
+        for tag in self.mastodon_config.hashtags:
+            if tag.enabled and tag.tag:
+                instance = tag.instance or default
+                targets.append((f"#{tag.tag}@{instance}", self._fetch_hashtag(tag, instance, since)))
+        return await collect_feeds(targets)
 
     async def _fetch_account(
         self,
         cfg: MastodonAccountConfig,
-        username: str,
         instance: str,
         since: datetime,
     ) -> list[ContentItem]:
         lookup = await self._get_json(
             f"https://{instance}/api/v1/accounts/lookup",
-            {"acct": username},
+            {"acct": cfg.acct},
         )
         if not isinstance(lookup, dict):
             raise TypeError("Mastodon returned an invalid account")
@@ -113,7 +87,6 @@ class MastodonScraper(BaseScraper):
     async def _fetch_hashtag(
         self,
         cfg: MastodonHashtagConfig,
-        tag: str,
         instance: str,
         since: datetime,
     ) -> list[ContentItem]:
@@ -121,10 +94,10 @@ class MastodonScraper(BaseScraper):
         if cfg.local:
             params["local"] = True
         payload = await self._get_json(
-            f"https://{instance}/api/v1/timelines/tag/{quote(tag, safe='')}",
+            f"https://{instance}/api/v1/timelines/tag/{quote(cfg.tag, safe='')}",
             params,
         )
-        return self._parse_statuses(payload, cfg, instance, since, hashtag=tag)
+        return self._parse_statuses(payload, cfg, instance, since)
 
     def _parse_statuses(
         self,
@@ -132,13 +105,12 @@ class MastodonScraper(BaseScraper):
         cfg: Target,
         instance: str,
         since: datetime,
-        hashtag: str | None = None,
     ) -> list[ContentItem]:
         if not isinstance(payload, list):
             raise TypeError("Mastodon returned invalid statuses")
         items: list[ContentItem] = []
         for entry in payload:
-            item = self._parse_status(entry, cfg, instance, since, hashtag=hashtag)
+            item = self._parse_status(entry, cfg, instance, since)
             if item:
                 items.append(item)
                 if len(items) >= cfg.fetch_limit:
@@ -151,22 +123,21 @@ class MastodonScraper(BaseScraper):
         cfg: Target,
         instance: str,
         since: datetime,
-        hashtag: str | None = None,
     ) -> ContentItem | None:
         if not isinstance(entry, dict):
             return None
         reblog = entry.get("reblog")
-        if getattr(cfg, "exclude_reblogs", False) and reblog:
+        if isinstance(cfg, MastodonAccountConfig) and cfg.exclude_reblogs and reblog:
             return None
         if cfg.exclude_replies and entry.get("in_reply_to_id"):
             return None
 
-        published_at = self._parse_datetime(entry.get("created_at"))
+        published_at = parse_timestamp(entry.get("created_at"))
         if published_at is None or published_at < since:
             return None
 
         source = reblog if isinstance(reblog, dict) else entry
-        favourites = self._as_int(source.get("favourites_count"))
+        favourites = count_or_zero(source.get("favourites_count"))
         if favourites < cfg.min_favourites:
             return None
 
@@ -181,31 +152,30 @@ class MastodonScraper(BaseScraper):
             return None
 
         account = source.get("account") if isinstance(source.get("account"), dict) else {}
-        acct = str(account.get("acct") or account.get("username") or "").strip()
-        if "@" in acct:
-            acct = acct.rsplit("@", 1)[0].strip()
+        # Remote accounts already carry their home domain in acct.
+        acct = str(account.get("acct") or account.get("username") or "").strip().lstrip("@")
         display_name = str(account.get("display_name") or "").strip() or None
 
-        content = self._build_content(source)
-        title = self._make_title(
-            html_to_text(str(source.get("content") or "")).strip(),
-            fallback=self._fallback_title(source),
-        )
+        body = html_to_text(str(source.get("content") or "")).strip()
+        spoiler = str(source.get("spoiler_text") or "").strip()
+        card = source.get("card") if isinstance(source.get("card"), dict) else {}
+        card_url = str(card.get("url") or "").strip()
+        options = self._poll_options(source.get("poll"))
+        title = post_title(body, fallback=spoiler or str(card.get("title") or "").strip() or options)
         if not title:
             return None
-
-        card = source.get("card") if isinstance(source.get("card"), dict) else None
-        card_url = str(card.get("url") or "").strip() if card else ""
+        parts = (f"CW: {spoiler}" if spoiler else "", body, card_text(card, card_url), options)
+        content = "\n\n".join(filter(None, parts))
         metadata = {
             "instance": instance,
             "acct": acct or None,
             "display_name": display_name,
             "favourites": favourites,
-            "reblogs": self._as_int(source.get("reblogs_count")),
-            "replies": self._as_int(source.get("replies_count")),
+            "reblogs": count_or_zero(source.get("reblogs_count")),
+            "replies": count_or_zero(source.get("replies_count")),
             "language": language,
             "card_url": card_url or None,
-            "hashtag": hashtag,
+            "hashtag": cfg.tag if isinstance(cfg, MastodonHashtagConfig) else None,
             "category": cfg.category,
         }
 
@@ -251,90 +221,8 @@ class MastodonScraper(BaseScraper):
         return response.json()
 
     @staticmethod
-    def _build_content(status: dict[str, Any]) -> str | None:
-        parts: list[str] = []
-        spoiler = str(status.get("spoiler_text") or "").strip()
-        if spoiler:
-            parts.append(f"CW: {spoiler}")
-        body = html_to_text(str(status.get("content") or "")).strip()
-        if body:
-            parts.append(body)
-
-        card = status.get("card") if isinstance(status.get("card"), dict) else None
-        if card:
-            embed_text = "\n".join(
-                part
-                for part in (
-                    str(card.get("title") or "").strip(),
-                    str(card.get("description") or "").strip(),
-                    str(card.get("url") or "").strip(),
-                )
-                if part
-            )
-            if embed_text:
-                parts.append(embed_text)
-
-        poll = status.get("poll") if isinstance(status.get("poll"), dict) else None
-        options = poll.get("options") if poll and isinstance(poll.get("options"), list) else []
-        option_text = "\n".join(
-            str(option.get("title") or "").strip()
-            for option in options
-            if isinstance(option, dict) and str(option.get("title") or "").strip()
-        )
-        if option_text:
-            parts.append(option_text)
-        return "\n\n".join(parts) or None
-
-    @staticmethod
-    def _fallback_title(status: dict[str, Any]) -> str:
-        spoiler = str(status.get("spoiler_text") or "").strip()
-        if spoiler:
-            return spoiler
-        card = status.get("card") if isinstance(status.get("card"), dict) else None
-        if card:
-            return str(card.get("title") or "").strip()
-        poll = status.get("poll") if isinstance(status.get("poll"), dict) else None
-        options = poll.get("options") if poll and isinstance(poll.get("options"), list) else []
-        for option in options:
-            if isinstance(option, dict):
-                title = str(option.get("title") or "").strip()
-                if title:
-                    return title
-        return ""
-
-    @staticmethod
-    def _make_title(text: str, fallback: str = "") -> str:
-        body = (text or "").strip()
-        if not body:
-            first_fallback = (fallback or "").strip().split("\n", 1)[0].strip()
-            return first_fallback
-        first_line = body.split("\n", 1)[0].strip()
-        if len(first_line) <= 80:
-            return first_line
-        match = re.search(r"[.!?](?![\w.!?])|[。！？]", first_line, re.ASCII)
-        if match and match.end() <= 80:
-            return first_line[: match.end()]
-        return first_line[:80]
-
-    @staticmethod
-    def _as_int(value: Any, default: int = 0) -> int:
-        try:
-            return int(value)
-        except (TypeError, ValueError):
-            return default
-
-    @staticmethod
-    def _parse_datetime(value: Any) -> datetime | None:
-        if not isinstance(value, str) or not value.strip():
-            return None
-        try:
-            parsed = datetime.fromisoformat(value)
-        except ValueError:
-            return None
-        return MastodonScraper._ensure_utc(parsed)
-
-    @staticmethod
-    def _ensure_utc(moment: datetime) -> datetime:
-        if moment.tzinfo is None:
-            return moment.replace(tzinfo=UTC)
-        return moment.astimezone(UTC)
+    def _poll_options(poll: Any) -> str:
+        if not isinstance(poll, dict) or not isinstance(poll.get("options"), list):
+            return ""
+        titles = (str(option.get("title") or "").strip() for option in poll["options"] if isinstance(option, dict))
+        return "\n".join(filter(None, titles))

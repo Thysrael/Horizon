@@ -1,19 +1,20 @@
 """Twitter scraper using Playwright + Cookie (replaces Apify)."""
 
 import asyncio
-import glob
 import hashlib
 import json
 import logging
 import os
 import random
-from datetime import datetime, timezone
+from datetime import datetime
 from html import escape, unescape
 from pathlib import Path
-from typing import List, Optional
+from typing import Optional
 
+from ..common.datetime import parse_timestamp
 from ..models import ContentItem, SourceType, TwitterConfig
 from .base import BaseScraper, FetchResult
+from .social import tweet_title
 
 logger = logging.getLogger(__name__)
 
@@ -443,22 +444,14 @@ class TwitterPlaywrightScraper(BaseScraper):
             if not text:
                 return None
 
-            created_at_raw = tweet.get("datetime", "")
-            try:
-                published_at = datetime.fromisoformat(created_at_raw)
-                if published_at.tzinfo is None:
-                    published_at = published_at.replace(tzinfo=timezone.utc)
-            except (ValueError, TypeError):
+            published_at = parse_timestamp(tweet.get("datetime"))
+            if published_at is None:
                 return None
-
-            title_body = text[:50].replace("\n", " ").strip()
-            if len(text) > 50:
-                title_body += "..."
 
             return ContentItem(
                 id=self._generate_id(SourceType.TWITTER.value, "tweet", tweet_id),
                 source_type=SourceType.TWITTER,
-                title=f"@{username}: {title_body}",
+                title=tweet_title(username, text),
                 url=f"https://x.com/{username}/status/{tweet_id}",
                 content=text,
                 author=username,

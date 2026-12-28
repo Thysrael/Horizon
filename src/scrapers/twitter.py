@@ -5,17 +5,19 @@ import logging
 import os
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime
 from html import unescape
 from typing import List, Optional
 
-from dateutil.parser import isoparse
 import httpx
+from dateutil.parser import isoparse
 from rich.markup import escape
 
-from .base import BaseScraper, FetchResult
+from ..common.datetime import ensure_utc
 from ..models import Comment, ContentItem, SourceType, TwitterConfig
 from ..processing.content import comment_identity
+from .base import BaseScraper, FetchResult
+from .social import tweet_title
 
 logger = logging.getLogger(__name__)
 
@@ -324,10 +326,8 @@ class TwitterScraper(BaseScraper):
             except ValueError:
                 published_at = isoparse(created_at_str)
 
-            if published_at.tzinfo is None:
-                published_at = published_at.replace(tzinfo=timezone.utc)
-
-            if published_at < since:
+            published_at = ensure_utc(published_at)
+            if published_at < ensure_utc(since):
                 return None
 
             tweet_id = str(item.get("id_str") or item.get("id") or "")
@@ -371,14 +371,10 @@ class TwitterScraper(BaseScraper):
                 else:
                     url = f"https://twitter.com/{screen_name}/status/{numeric_id}"
 
-            title_body = text[:50].replace("\n", " ").strip()
-            if len(text) > 50:
-                title_body += "..."
-
             return ContentItem(
                 id=self._generate_id(SourceType.TWITTER.value, "tweet", numeric_id),
                 source_type=SourceType.TWITTER,
-                title=f"@{screen_name}: {title_body}",
+                title=tweet_title(screen_name, text),
                 url=url,
                 content=text,
                 author=author,

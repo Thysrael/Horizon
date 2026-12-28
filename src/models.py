@@ -531,24 +531,17 @@ def normalize_mastodon_instance(value: str) -> str:
     return f"{hostname}:{int(port)}"
 
 
-class MastodonAccountConfig(BaseModel):
-    """Configuration for monitoring a public Mastodon account."""
+class MastodonTargetConfig(BaseModel):
+    """Filters shared by Mastodon accounts and hashtags."""
 
-    acct: str
     instance: Optional[str] = None
     fetch_limit: int = Field(default=40, ge=1, le=40)
     min_favourites: int = Field(default=0, ge=0)
     exclude_replies: bool = True
-    exclude_reblogs: bool = True
     language: Optional[str] = None
     category: Optional[str] = None
     profile: ProfileRoute = None
     enabled: bool = True
-
-    @field_validator("acct")
-    @classmethod
-    def normalize_acct(cls, value: str) -> str:
-        return value.strip().lstrip("@")
 
     @field_validator("instance")
     @classmethod
@@ -556,6 +549,18 @@ class MastodonAccountConfig(BaseModel):
         if value is None:
             return None
         return normalize_mastodon_instance(value)
+
+
+class MastodonAccountConfig(MastodonTargetConfig):
+    """Configuration for monitoring a public Mastodon account."""
+
+    acct: str
+    exclude_reblogs: bool = True
+
+    @field_validator("acct")
+    @classmethod
+    def normalize_acct(cls, value: str) -> str:
+        return value.strip().lstrip("@")
 
     @model_validator(mode="after")
     def split_embedded_instance(self) -> "MastodonAccountConfig":
@@ -572,31 +577,16 @@ class MastodonAccountConfig(BaseModel):
         return self.acct, self.instance or default_instance
 
 
-class MastodonHashtagConfig(BaseModel):
+class MastodonHashtagConfig(MastodonTargetConfig):
     """Configuration for monitoring a public Mastodon hashtag timeline."""
 
     tag: str
-    instance: Optional[str] = None
     local: bool = False
-    fetch_limit: int = Field(default=40, ge=1, le=40)
-    min_favourites: int = Field(default=0, ge=0)
-    exclude_replies: bool = True
-    language: Optional[str] = None
-    category: Optional[str] = None
-    profile: ProfileRoute = None
-    enabled: bool = True
 
     @field_validator("tag")
     @classmethod
     def normalize_tag(cls, value: str) -> str:
         return value.strip().lstrip("#")
-
-    @field_validator("instance")
-    @classmethod
-    def normalize_instance(cls, value: Optional[str]) -> Optional[str]:
-        if value is None:
-            return None
-        return normalize_mastodon_instance(value)
 
 
 class MastodonConfig(BaseModel):

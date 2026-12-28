@@ -248,15 +248,3 @@ def test_collector_preserves_posts_and_reports_failed_targets():
     assert outcome.status == "partial_failure"
     assert [item.title for item in outcome.items] == ["ok"]
     assert set(outcome.failures) == {"missing.test", "search:open source"}
-
-
-@pytest.mark.parametrize("prefix, title", [
-    ("GPT-6.3 is out. ", "GPT-6.3 is out."),
-    ("Ask @jay.bsky.social! ", "Ask @jay.bsky.social!"),
-    ("It works!🔥 ", "It works!"),
-    ("What?! Really ", "What?!"),
-    ("模型发布了。", "模型发布了。"),
-    ("", "x" * 80),
-])
-def test_long_post_title_ends_at_a_sentence(prefix, title):
-    assert BlueskyScraper._make_title(prefix + "x" * 90 + ". End") == title

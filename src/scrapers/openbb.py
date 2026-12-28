@@ -33,8 +33,15 @@ from typing import Any, Iterable, List, Optional
 import httpx
 from pydantic import ValidationError
 
+from ..common.datetime import ensure_utc, parse_timestamp
+from ..models import (
+    ContentItem,
+    OpenBBConfig,
+    OpenBBWatchlist,
+    SourceType,
+    profile_route_key,
+)
 from .base import BaseScraper, FetchResult
-from ..models import ContentItem, OpenBBConfig, OpenBBWatchlist, SourceType, profile_route_key
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +99,7 @@ class OpenBBScraper(BaseScraper):
             result.fail("openbb", ImportError("Install the openbb extra to enable this source"))
             return result
 
-        since_utc = self._ensure_utc(since)
+        since_utc = ensure_utc(since)
         seen_urls: set[tuple[str, object]] = set()
         for watchlist in self.openbb_config.watchlists:
             if not watchlist.enabled or not watchlist.symbols:
@@ -172,8 +179,8 @@ class OpenBBScraper(BaseScraper):
                 logger.warning("Skipping invalid OpenBB filing %s: %s", url, exc)
         return items
 
-    @classmethod
-    def _filing_time(cls, filed: Any, since: datetime) -> Optional[datetime]:
+    @staticmethod
+    def _filing_time(filed: Any, since: datetime) -> Optional[datetime]:
         """Keep overlapping filing days; midnight is for display and stable IDs only."""
         if isinstance(filed, str):
             try:
@@ -184,7 +191,7 @@ class OpenBBScraper(BaseScraper):
             if filed < since.date():
                 return None
             return datetime.combine(filed, time.min, tzinfo=timezone.utc)
-        published = cls._coerce_datetime(filed)
+        published = parse_timestamp(filed)
         return published if published and published > since else None
 
     @staticmethod
@@ -215,7 +222,7 @@ class OpenBBScraper(BaseScraper):
         if not url:
             return None
 
-        published = self._coerce_datetime(getattr(raw, "date", None))
+        published = parse_timestamp(getattr(raw, "date", None))
         if published is None or published <= since_utc:
             return None
 
@@ -252,30 +259,6 @@ class OpenBBScraper(BaseScraper):
         except ValidationError as exc:
             logger.warning("Skipping invalid OpenBB article %s: %s", url, exc)
             return None
-
-    @staticmethod
-    def _ensure_utc(moment: datetime) -> datetime:
-        if moment.tzinfo is None:
-            return moment.replace(tzinfo=timezone.utc)
-        return moment.astimezone(timezone.utc)
-
-    @staticmethod
-    def _coerce_datetime(value: Any) -> Optional[datetime]:
-        """Normalize whatever OpenBB returns for `date` into aware UTC."""
-        if value is None:
-            return None
-        if isinstance(value, datetime):
-            dt = value
-        elif isinstance(value, str):
-            try:
-                dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            except ValueError:
-                return None
-        else:
-            return None
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc)
 
     @staticmethod
     def _coerce_url(value: Any) -> Optional[str]:

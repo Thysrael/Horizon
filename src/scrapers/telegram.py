@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import re
 from datetime import datetime
 from typing import List, Optional
 
@@ -10,10 +9,12 @@ import httpx
 from bs4 import BeautifulSoup
 from pydantic import HttpUrl, ValidationError
 
-from .base import BaseScraper, FetchResult
 from .. import __version__
+from ..common.datetime import ensure_utc, parse_timestamp
 from ..common.retry import retry_delay_within_budget
-from ..models import ContentItem, TelegramConfig, TelegramChannelConfig, SourceType
+from ..models import ContentItem, SourceType, TelegramChannelConfig, TelegramConfig
+from .base import BaseScraper, FetchResult
+from .social import post_title
 
 logger = logging.getLogger(__name__)
 
@@ -104,16 +105,9 @@ class TelegramScraper(BaseScraper):
         if not msg_id:
             return None
 
-        # Extract timestamp
         time_el = msg_el.select_one("time[datetime]")
-        if not time_el:
-            return None
-        try:
-            published_at = datetime.fromisoformat(time_el["datetime"].replace("Z", "+00:00"))
-        except (ValueError, KeyError):
-            return None
-
-        if published_at < since:
+        published_at = parse_timestamp(time_el["datetime"]) if time_el else None
+        if published_at is None or published_at < ensure_utc(since):
             return None
 
         # Extract message text
@@ -131,7 +125,8 @@ class TelegramScraper(BaseScraper):
             return None
 
         # Generate title from first paragraph
-        title = self._make_title(text)
+        first_para = text.partition("\n\n")[0].replace("\n", " ")
+        title = post_title(first_para, cjk_only=True)
 
         # Find first external link as canonical URL; fallback to message URL
         msg_url = f"{TELEGRAM_LINK_BASE}/{channel}/{msg_id}"
@@ -156,19 +151,3 @@ class TelegramScraper(BaseScraper):
             profile=cfg.profile,
             metadata={"msg_url": msg_url, "channel": channel, "category": cfg.category},
         )
-
-    @staticmethod
-    def _make_title(text: str) -> str:
-        # Take first paragraph (split on double newline)
-        first_para = text.split("\n\n")[0].replace("\n", " ").strip()
-
-        if len(first_para) <= 80:
-            return first_para
-
-        # Try to break at a Chinese sentence-ending punctuation within first 80 chars
-        match = re.search(r"[。！？]", first_para[:80])
-        if match:
-            return first_para[: match.end()]
-
-        # Fallback: hard truncate
-        return first_para[:80]
