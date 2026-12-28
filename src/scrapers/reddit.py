@@ -650,4 +650,7 @@ class RedditScraper(BaseScraper):
         if response.status_code == 403:
             raise RedditBlockedError("HTTP 403")
         _check_listing(response)
-        return response.json()
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise RedditBlockedError("invalid JSON response") from exc
