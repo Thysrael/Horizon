@@ -25,6 +25,7 @@ from ..models import (
 from .base import BaseScraper, FetchResult
 from .social import (
     FeedRequest,
+    add_media_description,
     card_text,
     collect_feeds,
     count_or_zero,
@@ -176,8 +177,8 @@ class MastodonScraper(BaseScraper):
         title = title or post_title(alt_text)
         if not title:
             return None
-        parts = (f"CW: {spoiler}" if spoiler else "", body, card_text(card, card_url), options, alt_text)
-        content = "\n\n".join(filter(None, parts))
+        parts = (f"CW: {spoiler}" if spoiler else "", body, card_text(card, card_url), options)
+        content = add_media_description("\n\n".join(filter(None, parts)), alt_text)
         metadata = {
             "instance": instance,
             "acct": acct or None,

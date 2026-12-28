@@ -70,6 +70,13 @@ def join_field(entries: Any, key: str) -> str:
     return "\n".join(filter(None, values))
 
 
+def add_media_description(content: str, description: str) -> str:
+    """Append image or video descriptions, labeled when the post has other text."""
+    if content and description:
+        return f"{content}\n\nMedia description:\n{description}"
+    return content or description
+
+
 def count_or_zero(value: Any) -> int:
     try:
         return int(value)

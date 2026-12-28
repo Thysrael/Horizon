@@ -25,6 +25,7 @@ from ..models import (
 from .base import BaseScraper, FetchResult
 from .social import (
     FeedRequest,
+    add_media_description,
     card_text,
     collect_feeds,
     count_or_zero,
@@ -156,7 +157,8 @@ class BlueskyScraper(BaseScraper):
         if not title:
             return None
 
-        content = "\n\n".join(filter(None, (text, card_text(external, card_url), alt_text, quoted)))
+        content = "\n\n".join(filter(None, (text, card_text(external, card_url), quoted)))
+        content = add_media_description(content, alt_text)
         url = f"{POST_URL_BASE}/profile/{handle}/post/{rkey}"
         metadata = {
             "handle": handle,

@@ -173,6 +173,7 @@ def test_image_descriptions_keep_posts_without_text():
             post("images", "", embed=images),
             post("video", "", embed={"alt": "Demo of the robot. " + "x" * 90}),
             post("text", "Our results", embed={"record": {}, "media": images}),
+            post("quote", "", embed={"record": {"record": {"value": {"text": "Quoted post"}}}, "media": images}),
             post("no-description", "", embed={"images": [{"alt": ""}]}),
         ]
     }
@@ -180,7 +181,8 @@ def test_image_descriptions_keep_posts_without_text():
     assert [(item.title, item.content) for item in result.items] == [
         ("Chart: 3x faster", "Chart: 3x faster\nTable of results"),
         ("Demo of the robot.", "Demo of the robot. " + "x" * 90),
-        ("Our results", "Our results\n\nChart: 3x faster\nTable of results"),
+        ("Our results", "Our results\n\nMedia description:\nChart: 3x faster\nTable of results"),
+        ("Quoted post", "Quoted post\n\nMedia description:\nChart: 3x faster\nTable of results"),
     ]
 
 

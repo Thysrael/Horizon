@@ -339,7 +339,7 @@ Users and keyword queries are fetched independently, so one failing handle or qu
 - `exclude_replies` / `exclude_reposts` — author-feed filters (defaults: `true`)
 - `lang` / `sort` — keyword-search language and `"latest"` / `"top"` ordering
 
-**Extracted data**: canonical `https://bsky.app/profile/{handle}/post/{rkey}` URL, a concise title from the first line or sentence (or an external embed title, quoted post, or image description), post text plus external embed title/description/URI, image and video descriptions, and quoted post text in `content`, and metadata for `handle`, `display_name`, `likes`, `reposts`, `replies`, `external_url`, and `query` when the item came from keyword search.
+**Extracted data**: canonical `https://bsky.app/profile/{handle}/post/{rkey}` URL, a concise title from the first line or sentence (or an external embed title, quoted post, or image description), post text plus external embed title/description/URI, quoted post text, and image and video descriptions in `content` (labeled "Media description" when the post has other text), and metadata for `handle`, `display_name`, `likes`, `reposts`, `replies`, `external_url`, and `query` when the item came from keyword search.
 
 ## Mastodon
 
@@ -351,7 +351,7 @@ Uses the unauthenticated Mastodon REST API:
 - `GET https://{instance}/api/v1/accounts/{id}/statuses` — that account's statuses (`limit`, `exclude_replies`, `exclude_reblogs`)
 - `GET https://{instance}/api/v1/timelines/tag/{tag}` — a hashtag timeline (`limit`, and `local` when enabled)
 
-HTML `content` is converted to plain text. A boost uses the reblogged status for text, URL, id, account, language, and engagement counts; the boost's `created_at` is used for the collection window. A `spoiler_text` content warning is prepended when present; link preview `card` title/description/url, `poll` option titles, and media descriptions are appended. Canonical URL is `status.url`, falling back to `status.uri`.
+HTML `content` is converted to plain text. A boost uses the reblogged status for text, URL, id, account, language, and engagement counts; the boost's `created_at` is used for the collection window. A `spoiler_text` content warning is prepended when present; link preview `card` title/description/url, `poll` option titles, and media descriptions (labeled "Media description" when the post has other text) are appended. Canonical URL is `status.url`, falling back to `status.uri`.
 
 For boosts, `published_at` is the boost time. As on Bluesky, metadata records `reposted_at` and, when available, `original_published_at` as UTC ISO 8601 strings.
 

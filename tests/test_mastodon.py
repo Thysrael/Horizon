@@ -202,7 +202,7 @@ def test_media_descriptions_keep_posts_without_text():
     result = fetch(lambda _: httpx.Response(200, json=payload), hashtags=[HASHTAG])
     assert [(item.title, item.content) for item in result.items] == [
         ("Chart: 3x faster", "Chart: 3x faster\nTable of results"),
-        ("Our results", "Our results\n\nChart: 3x faster\nTable of results"),
+        ("Our results", "Our results\n\nMedia description:\nChart: 3x faster\nTable of results"),
         ("x" * 80, "x" * 90),
     ]
 
