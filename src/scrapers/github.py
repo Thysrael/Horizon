@@ -47,7 +47,7 @@ class GitHubScraper(BaseScraper):
             since: Only fetch items published after this time
 
         Returns:
-            FetchResult: Items and per-user/repository failures
+            FetchResult: Items and per-user, repository or chart failures
         """
         result = FetchResult()
         sources = self.config["sources"]
@@ -67,7 +67,16 @@ class GitHubScraper(BaseScraper):
             elif source.type == "repo_releases" and source.owner and source.repo:
                 await result.collect(f"{source.owner}/{source.repo}", self._fetch_repo_releases(source, since))
             elif source.type == "trending":
-                await result.collect("trending", self._fetch_trending(source, since))
+                # Failures are keyed by source. Keep the default chart's existing name.
+                period, language, spoken = source.trending_filters()
+                label = "trending"
+                if period != "daily" or language or spoken:
+                    label += f":{period}"
+                if language:
+                    label += f":lang={quote(language, safe='+#')}"
+                if spoken:
+                    label += f":spoken={quote(spoken, safe='')}"
+                await result.collect(label, self._fetch_trending(source, since))
             else:
                 result.fail(source.username or source.repo or source.type, ValueError("Invalid GitHub source configuration"))
 
