@@ -36,8 +36,17 @@ Please keep pull requests focused and easy to review.
 
 ### README translations
 
-The [English README](README.md) is the source of truth. Community translations
-may lag behind it. Feature PRs only need to update the English version.
+The [English README](README.md) is the source of truth. We welcome community
+translations in any language, including AI-assisted translations.
+
+Before merging, we require a human review of the translated text against the
+English README for accuracy and natural phrasing. You can do this yourself if
+you’re fluent in the target language. Please confirm the review in the PR
+description or a comment.
+
+Contributing a translation doesn’t commit you to maintaining it. Feature PRs
+only need to update the English version. Community translations may lag behind,
+and maintainers may remove translations that are substantially out of date.
 
 To add a language:
 
