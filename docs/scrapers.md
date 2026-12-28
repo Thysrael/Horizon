@@ -393,3 +393,40 @@ Accounts and hashtags are fetched independently, so one failing target does not 
 - `language` — optional case-insensitive `status.language` filter
 
 **Extracted data**: canonical status URL, a concise title from the first line or sentence (or a content warning, link card, or poll option), plain-text content plus card and poll text, and metadata for `instance`, `acct`, `display_name`, `favourites`, `reblogs`, `replies`, `language`, `card_url`, `hashtag` when the item came from a hashtag fetch, and `category`. `instance` identifies the server queried; `acct` retains the home domain of remote authors, e.g. `bob@fosstodon.org`.
+
+## YouTube
+
+**File**: `src/scrapers/youtube.py`
+
+Collects recent videos from public YouTube channels and optional keyword searches:
+
+- Public Atom feed (`GET https://www.youtube.com/feeds/videos.xml?channel_id=...`) - used by default for `UC...` channel IDs and `/channel/UC...` URLs with no API key required. HTTP 429 responses wait for `Retry-After` (capped at 60 seconds) and retry once.
+- Optional Apify Actors (reusing `APIFY_TOKEN`) - used for `@handle` channels, channel URLs, Shorts/Live tabs (`mode: "apify"`), and keyword search discovery (`keywords`).
+
+**Config** (`sources.youtube`):
+
+```json
+{
+  "enabled": true,
+  "channels": [
+    {
+      "channel": "UC_x5XG1OV2P6uZZ5FSM9Ttw",
+      "mode": "auto",
+      "fetch_limit": 15,
+      "min_views": 0
+    }
+  ],
+  "keywords": [
+    {
+      "query": "AI agents",
+      "fetch_limit": 20,
+      "sort_by": "uploadDate",
+      "upload_date": "thisWeek",
+      "min_views": 1000,
+      "exclude_shorts": true
+    }
+  ]
+}
+```
+
+**Extracted data**: canonical YouTube watch URL, video title, description text, channel name, publish timestamp, and metadata for `video_id`, `channel_id`, `channel_name`, `views`, `likes`, `comments` (Apify mode), `duration_seconds` (Apify mode), `is_short`, `query` (keyword search), `source_mode`, and `category`. Duplicate videos across targets are merged by `(item.id, item.profile)`.

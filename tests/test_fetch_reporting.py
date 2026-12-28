@@ -13,7 +13,8 @@ from src.cli.icons import get_icons
 from src.models import (
     SOURCE_REGISTRY, Config, ContentItem, SourceType,
     BlueskyConfig, BlueskyUserConfig, GitHubSourceConfig, HackerNewsConfig,
-    MastodonAccountConfig, MastodonConfig, RSSSourceConfig, RedditConfig,
+    MastodonAccountConfig, MastodonConfig, YouTubeChannelConfig, YouTubeConfig,
+    RSSSourceConfig, RedditConfig,
     RedditSubredditConfig, TelegramConfig, TelegramChannelConfig, GDELTConfig,
     GoogleNewsConfig,
 )
@@ -23,6 +24,7 @@ from src.scrapers.collector import FetchReport, SourceCollector, SourceFetchOutc
 from src.scrapers.bluesky import BlueskyScraper
 from src.scrapers.github import GitHubScraper
 from src.scrapers.mastodon import MastodonScraper
+from src.scrapers.youtube import YouTubeScraper
 from src.scrapers.hackernews import HackerNewsScraper
 from src.scrapers.rss import RSSScraper
 from src.scrapers.reddit import RedditScraper
@@ -89,6 +91,7 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
         twitter={"mode": mode, "users": ["example"]},
         bluesky={"enabled": True, "users": [{"handle": "bsky.app"}]},
         mastodon={"enabled": True, "accounts": [{"acct": "alice"}]},
+        youtube={"enabled": True, "channels": [{"channel": "UC_x5XG1OV2P6uZZ5FSM9Ttw"}]},
         openbb={"watchlists": [{"name": "tech", "symbols": ["NVDA"]}]},
         gdelt={"enabled": True},
         google_news={"enabled": True},
@@ -99,7 +102,7 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
     assert len(scrapers) == len(SOURCE_REGISTRY)
     assert [type(scraper) for scraper in scrapers.values()] == [
         GitHubScraper, HackerNewsScraper, RSSScraper, RedditScraper, TelegramScraper,
-        twitter, BlueskyScraper, MastodonScraper, OpenBBScraper, GDELTScraper,
+        twitter, BlueskyScraper, MastodonScraper, YouTubeScraper, OpenBBScraper, GDELTScraper,
         GoogleNewsScraper,
     ]
     assert scrapers["RSS Feeds"]._extractors.get("trafilatura") is not None
@@ -129,6 +132,7 @@ def test_no_active_targets_is_not_an_empty_success() -> None:
         telegram={"channels": [{"channel": "news", "enabled": False}]},
         twitter={"users": ["  "], "keywords": []},
         mastodon={"enabled": True, "accounts": [{"acct": "alice", "enabled": False}]},
+        youtube={"enabled": True, "channels": [{"channel": "UC_x5XG1OV2P6uZZ5FSM9Ttw", "enabled": False}]},
         openbb={"watchlists": [{"name": "empty", "symbols": []}]},
         gdelt={"enabled": True, "query": " "},
         google_news={"enabled": True, "query": ""},
@@ -311,6 +315,7 @@ def test_native_run_reports_source_count_before_deduplication(orchestrator, monk
     (TelegramScraper, TelegramConfig(channels=[TelegramChannelConfig(channel="test")]), "<html></html>"),
     (BlueskyScraper, BlueskyConfig(enabled=True, users=[BlueskyUserConfig(handle="bsky.app")]), {"feed": []}),
     (MastodonScraper, MastodonConfig(enabled=True, accounts=[MastodonAccountConfig(acct="alice")]), []),
+    (YouTubeScraper, YouTubeConfig(enabled=True, channels=[YouTubeChannelConfig(channel="UC_x5XG1OV2P6uZZ5FSM9Ttw")]), "<feed xmlns='http://www.w3.org/2005/Atom'></feed>"),
     (GDELTScraper, GDELTConfig(enabled=True), {"articles": []}),
     (GoogleNewsScraper, GoogleNewsConfig(enabled=True), "<rss version='2.0'><channel/></rss>"),
 ])

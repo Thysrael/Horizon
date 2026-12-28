@@ -469,7 +469,8 @@ Source entries also accept `profile`:
 
 An unknown profile ID is an error. For nested sources, set the field on the
 item-producing entry, such as an RSS feed, Reddit subreddit or user, Telegram
-channel, Bluesky user or keyword query, Mastodon account or hashtag, or OpenBB
+channel, Bluesky user or keyword query, Mastodon account or hashtag, YouTube
+channel or keyword query, or OpenBB
 watchlist. See
 [Source Routing](profiles.md#source-routing) for validation and fallback rules.
 
@@ -761,6 +762,60 @@ Horizon uses the public Mastodon REST API without a login or app token. Some ins
 - `profile` — optional processing profile on an account or hashtag
 
 Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early. A failing account or hashtag is reported without aborting the rest of the Mastodon fetch.
+
+### YouTube
+
+YouTube supports two modes. Known `UC...` channel IDs (and `/channel/UC...` URLs) are fetched directly from YouTube's public Atom feed (`https://www.youtube.com/feeds/videos.xml?channel_id=...`) with no API key required. For `@handle` channels, Shorts/Live tabs, richer engagement fields, or keyword search discovery (which YouTube does not expose via Atom feeds), Horizon can optionally reuse `APIFY_TOKEN` with the configured Apify Actors.
+
+```json
+{
+  "sources": {
+    "youtube": {
+      "enabled": true,
+      "channels": [
+        {
+          "channel": "UC_x5XG1OV2P6uZZ5FSM9Ttw",
+          "mode": "auto",
+          "fetch_limit": 15,
+          "min_views": 0,
+          "profile": "tech-news"
+        },
+        {
+          "channel": "@AndrejKarpathy",
+          "mode": "auto",
+          "fetch_limit": 10,
+          "min_views": 1000,
+          "profile": "tech-news"
+        }
+      ],
+      "keywords": [
+        {
+          "query": "AI agents",
+          "fetch_limit": 20,
+          "sort_by": "uploadDate",
+          "upload_date": "thisWeek",
+          "min_views": 1000,
+          "exclude_shorts": true,
+          "profile": "tech-news"
+        }
+      ]
+    }
+  }
+}
+```
+
+- `enabled` - enable or disable YouTube fetching globally (default: `false`)
+- `channels` - public channels to monitor (`UC...` ID, `/channel/UC...` URL, `@handle`, or channel URL)
+- `channels[].mode` - `"auto"` (public Atom feed for `UC...` IDs, Apify for handles/URLs), `"feed"` (public Atom feed only, requires `UC...`), or `"apify"`
+- `channels[].content_type` - `"videos"`, `"shorts"`, `"all"`, or `"lives"` (used in Apify mode; default: `"videos"`)
+- `channels[].fetch_limit` - maximum videos to keep per channel (default: `15`)
+- `channels[].min_views` - minimum view count filter (default: `0`)
+- `keywords` - YouTube keyword search queries (requires `APIFY_TOKEN`)
+- `keywords[].sort_by` - `"uploadDate"`, `"relevance"`, `"viewCount"`, or `"rating"` (default: `"uploadDate"`)
+- `keywords[].upload_date` - `"any"`, `"lastHour"`, `"today"`, `"thisWeek"`, `"thisMonth"`, or `"thisYear"` (default: `"thisWeek"`)
+- `keywords[].exclude_shorts` - skip YouTube Shorts in search results (default: `true`)
+- `apify_token_env` - environment variable holding the Apify token when Apify targets are configured (default: `"APIFY_TOKEN"`)
+- `channel_actor_id` / `search_actor_id` - Apify Actor IDs used for Apify channel and keyword search targets
 
 ### OpenBB Financial News
 

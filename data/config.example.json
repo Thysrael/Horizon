@@ -237,6 +237,33 @@
         }
       ]
     },
+    "youtube": {
+      "enabled": false,
+      "channels": [
+        {
+          "channel": "UC_x5XG1OV2P6uZZ5FSM9Ttw",
+          "mode": "auto",
+          "enabled": true,
+          "fetch_limit": 15,
+          "min_views": 0,
+          "category": "video",
+          "profile": "tech-news"
+        }
+      ],
+      "keywords": [
+        {
+          "query": "AI agents",
+          "enabled": false,
+          "fetch_limit": 20,
+          "sort_by": "uploadDate",
+          "upload_date": "thisWeek",
+          "min_views": 1000,
+          "exclude_shorts": true,
+          "category": "video",
+          "profile": "tech-news"
+        }
+      ]
+    },
     "gdelt": {
       "enabled": false,
       "query": "artificial intelligence",

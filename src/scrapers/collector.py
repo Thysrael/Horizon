@@ -19,6 +19,7 @@ from .github import GitHubScraper
 from .google_news import GoogleNewsScraper
 from .hackernews import HackerNewsScraper
 from .mastodon import MastodonScraper
+from .youtube import YouTubeScraper
 from .openbb import OpenBBScraper
 from .reddit import RedditScraper
 from .rss import RSSScraper
@@ -129,6 +130,13 @@ def sub_source_label(item: ContentItem) -> str:
             return f"#{meta['hashtag']}@{instance}"
         if acct := meta.get("acct"):
             return f"@{acct}" if "@" in acct else f"@{acct}@{instance}"
+    if item.source_type == SourceType.YOUTUBE:
+        if meta.get("query"):
+            return f"search:{meta['query']}"
+        if meta.get("channel_name"):
+            return meta["channel_name"]
+        if meta.get("channel_id"):
+            return meta["channel_id"]
     if meta.get("period") and meta.get("repo"):
         return f"ossinsight:{meta.get('primary_language', 'all')}"
     for key in ("repo", "watchlist", "source_name"):
@@ -168,6 +176,8 @@ class SourceCollector:
                     yield "Bluesky", BlueskyScraper(source, client)
                 case SourceType.MASTODON:
                     yield "Mastodon", MastodonScraper(source, client)
+                case SourceType.YOUTUBE:
+                    yield "YouTube", YouTubeScraper(source, client)
                 case SourceType.OPENBB:
                     yield "OpenBB", OpenBBScraper(source, client)
                 case SourceType.GDELT:

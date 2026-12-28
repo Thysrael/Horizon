@@ -128,6 +128,7 @@ Pin a profile to a source, pass a candidate list, or let AI choose automatically
 | **Twitter / X** | User timelines (Apify or [Playwright](docs/twitter-cookies.md)); keyword searches (Apify only) | Top N replies (Apify only) |
 | **Bluesky** | Public user feeds and keyword search (no login) | — |
 | **Mastodon** | Public account feeds and hashtag timelines (no login) | — |
+| **YouTube** | Public channel Atom feeds (no key); handles, Shorts & keyword search (optional Apify) | — |
 | **GitHub** | User events, repo releases & Trending | — |
 | **OpenBB** | Financial company news by watchlist/provider | — |
 | **GDELT** | News matching a search query | — |

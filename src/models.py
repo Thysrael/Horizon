@@ -18,6 +18,7 @@ class SourceType(str, Enum):
     TWITTER = "twitter"
     BLUESKY = "bluesky"
     MASTODON = "mastodon"
+    YOUTUBE = "youtube"
     OPENBB = "openbb"
     # Retired: OSS Insight shut down on 2026-12-04. Kept so previously stored
     # items with source_type="ossinsight" still deserialize.
@@ -43,6 +44,7 @@ SOURCE_REGISTRY = {
     SourceType.TWITTER.value: SourceDefinition("twitter", item_fields=("users", "keywords")),
     SourceType.BLUESKY.value: SourceDefinition("bluesky", item_fields=("users", "keywords")),
     SourceType.MASTODON.value: SourceDefinition("mastodon", item_fields=("accounts", "hashtags")),
+    SourceType.YOUTUBE.value: SourceDefinition("youtube", item_fields=("channels", "keywords")),
     SourceType.OPENBB.value: SourceDefinition("openbb", item_fields=("watchlists",)),
     SourceType.GDELT.value: SourceDefinition("gdelt"),
     SourceType.GOOGLE_NEWS.value: SourceDefinition("google_news"),
@@ -608,6 +610,91 @@ class MastodonConfig(BaseModel):
         return normalize_mastodon_instance(value)
 
 
+_YOUTUBE_CHANNEL_ID_RE = re.compile(r"^UC[A-Za-z0-9_-]{22}$")
+_YOUTUBE_CHANNEL_URL_RE = re.compile(
+    r"^https?://(?:www\.|m\.)?youtube\.com/channel/(UC[A-Za-z0-9_-]{22})(?:/.*)?$",
+    re.IGNORECASE,
+)
+
+
+def extract_youtube_channel_id(value: str) -> Optional[str]:
+    """Return a UC... channel ID from a raw ID or /channel/UC... URL, else None."""
+    cleaned = value.strip()
+    if _YOUTUBE_CHANNEL_ID_RE.fullmatch(cleaned):
+        return cleaned
+    match = _YOUTUBE_CHANNEL_URL_RE.fullmatch(cleaned)
+    if match:
+        return match.group(1)
+    return None
+
+
+class YouTubeChannelConfig(BaseModel):
+    """Configuration for monitoring a public YouTube channel."""
+
+    channel: str
+    mode: Literal["auto", "feed", "apify"] = "auto"
+    content_type: Literal["videos", "shorts", "all", "lives"] = "videos"
+    fetch_limit: int = Field(default=15, ge=1, le=500)
+    min_views: int = Field(default=0, ge=0)
+    category: Optional[str] = None
+    profile: ProfileRoute = None
+    enabled: bool = True
+
+    @field_validator("channel")
+    @classmethod
+    def validate_channel(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("YouTube channel cannot be empty")
+        return cleaned
+
+    @model_validator(mode="after")
+    def validate_feed_mode(self) -> "YouTubeChannelConfig":
+        if self.mode == "feed" and extract_youtube_channel_id(self.channel) is None:
+            raise ValueError("mode='feed' requires a UC... channel ID or /channel/UC... URL")
+        return self
+
+
+class YouTubeKeywordConfig(BaseModel):
+    """Configuration for YouTube keyword search discovery (uses Apify)."""
+
+    query: str
+    fetch_limit: int = Field(default=20, ge=1, le=200)
+    sort_by: Literal["uploadDate", "relevance", "viewCount", "rating"] = "uploadDate"
+    upload_date: Literal["any", "lastHour", "today", "thisWeek", "thisMonth", "thisYear"] = "thisWeek"
+    min_views: int = Field(default=0, ge=0)
+    exclude_shorts: bool = True
+    category: Optional[str] = None
+    profile: ProfileRoute = None
+    enabled: bool = True
+
+    @field_validator("query")
+    @classmethod
+    def validate_query(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("YouTube search query cannot be empty")
+        return cleaned
+
+
+class YouTubeConfig(BaseModel):
+    """YouTube source configuration.
+
+    Supports public Atom feeds (no API key) for UC... channel IDs and optional
+    Apify Actors (reusing APIFY_TOKEN) for @handles, channel URLs, Shorts/Live
+    tabs, and keyword search discovery.
+    """
+
+    enabled: bool = False
+    channels: List[YouTubeChannelConfig] = Field(default_factory=list)
+    keywords: List[YouTubeKeywordConfig] = Field(default_factory=list)
+    apify_token_env: str = "APIFY_TOKEN"
+    channel_actor_id: str = "khadinakbar~youtube-channel-videos-scraper"
+    search_actor_id: str = "khadinakbar~youtube-search-scraper"
+    category: Optional[str] = None
+    profile: ProfileRoute = None
+
+
 class TwitterConfig(BaseModel):
     """Twitter source configuration.
 
@@ -742,6 +829,7 @@ class SourcesConfig(BaseModel):
     twitter: Optional[TwitterConfig] = None
     bluesky: BlueskyConfig = Field(default_factory=BlueskyConfig)
     mastodon: MastodonConfig = Field(default_factory=MastodonConfig)
+    youtube: YouTubeConfig = Field(default_factory=YouTubeConfig)
     openbb: Optional[OpenBBConfig] = None
     ossinsight: OSSInsightConfig = Field(default_factory=OSSInsightConfig)
     gdelt: Optional[GDELTConfig] = None
