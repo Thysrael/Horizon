@@ -2,12 +2,10 @@
 
 import asyncio
 import hashlib
-import logging
 from datetime import datetime
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
-from pydantic import HttpUrl, ValidationError
 
 from .. import __version__
 from ..common.datetime import ensure_utc, parse_timestamp
@@ -15,22 +13,10 @@ from ..common.html import html_to_text
 from ..common.retry import retry_delay_within_budget
 from ..models import AshbyBoardConfig, ContentItem, SourceType, profile_route_key
 from .base import BaseScraper, FetchResult
+from .job_board import matches_keywords, public_url as _public_url, text_field as _text
 
-logger = logging.getLogger(__name__)
 BASE_URL = "https://api.ashbyhq.com/posting-api/job-board"
 USER_AGENT = f"Horizon/{__version__} (+https://github.com/Thysrael/Horizon)"
-
-
-def _text(value: object) -> str:
-    return value.strip() if isinstance(value, str) else ""
-
-
-def _public_url(value: object) -> HttpUrl | None:
-    try:
-        url = HttpUrl(_text(value))
-    except ValidationError:
-        return None
-    return url if url.scheme == "https" and not url.username and not url.password else None
 
 
 class AshbyScraper(BaseScraper):
@@ -108,6 +94,8 @@ class AshbyScraper(BaseScraper):
         if isinstance(secondary, list):
             locations.extend(_text(value.get("location")) for value in secondary if isinstance(value, dict))
         location = ", ".join(dict.fromkeys(filter(None, locations)))
+        if not matches_keywords(title, board.title_keywords) or not matches_keywords(location, board.location_keywords):
+            return None
         facts = {
             "Location": location,
             "Employment type": employment,
@@ -115,6 +103,7 @@ class AshbyScraper(BaseScraper):
             "Department": _text(job.get("department")),
             "Team": _text(job.get("team")),
             "Application URL": str(apply_url) if apply_url else "",
+            "Last published (not application deadline)": published.isoformat(),
         }
         # These structured fields are included in the input text so the AI
         # can use them even when a description omits them.

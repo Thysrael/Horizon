@@ -417,7 +417,10 @@ the last publication timestamp, not an application deadline or the original post
 ```
 
 Each board uses the slug in its public `jobs.ashbyhq.com/<board>` URL. An empty
-`employment_types` list includes all employment types. Newest valid postings
+`employment_types` list includes all employment types. Optional `location_keywords`
+and `title_keywords` narrow candidates using case-insensitive substring matches.
+Some internship postings have an employment type of FullTime; omit the type
+filter and use title keywords when that matters. Newest valid postings
 inside the collection window are selected up to `fetch_limit`. Postings are
 deduplicated by canonical job URL and profile route. Failed boards are
 reported independently; HTTP 429 is retried once only if the requested delay
@@ -426,3 +429,25 @@ is at most 60 seconds.
 **Extracted data**: title, public job URL, employer label, last publication
 time, job description, location, employment and workplace types, department,
 team, and public application URL when available. No application is submitted.
+
+
+## Greenhouse job boards
+
+**File**: `src/scrapers/greenhouse.py`
+
+Uses the [public Greenhouse Job Board API](https://docs.greenhouse.io/job-board.html):
+- `GET /v1/boards/{board}/jobs` — currently published posts, filtered by
+  `updated_at`, optional location/title keywords, and a per-board limit.
+- `GET /v1/boards/{board}/jobs/{id}` — details only for selected posts,
+  including first publication date and application deadline when available.
+
+No credentials are required for these reads. Only configured boards are fetched;
+prospect posts without a valid internal job ID are excluded. Each selected
+posting must have a valid original publication and update timestamp. The collection
+window applies to the latter; the digest retains the original publication time.
+A listing's update time is not proof of a new vacancy or application deadline.
+Requests are sequential; rate-limited requests can retry once when the delay is
+within 60 seconds. Detail failures are reported without dropping other jobs.
+
+See [Configuration](configuration.md#greenhouse-job-boards) for settings and
+[the early-career audience recipe](early-career.md) for an optional custom profile.

@@ -188,3 +188,15 @@ def test_source_collector_integration_and_partial_failure():
 
 def test_dotted_board_name():
     assert AshbyBoardConfig(board="example.tech").board == "example.tech"
+
+
+def test_regional_title_prefilter_allows_misclassified_interns():
+    postings = [
+        job("fulltime-intern", title="Corporate Development Intern",
+            employmentType="FullTime", location="Shanghai", secondaryLocations=[]),
+        job("foreign", title="Intern", location="Toronto", secondaryLocations=[]),
+        job("senior", title="Senior Engineer", location="Shanghai", secondaryLocations=[]),
+    ]
+    cfg = dict(BOARD, title_keywords=["intern"], location_keywords=["shanghai"])
+    result = fetch(lambda _: httpx.Response(200, json={"jobs": postings}), cfg)
+    assert [item.title for item in result.items] == ["Corporate Development Intern"]

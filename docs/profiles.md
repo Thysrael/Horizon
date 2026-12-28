@@ -23,8 +23,9 @@ rather than process the item with all of them.
 | `finance-news` | Markets, macroeconomics, company finance, and economically material policy | Summary and background; direct impact when useful |
 | `ai-creator` | AI developments with potential for content creation | Summary; timely hooks, content angles, and community discussion when useful |
 | `flightsim-news` | Consumer flight simulation: simulators, add-ons, hardware, online networks, and their communities | Concrete changes and necessary background, with what it means for simmers and community discussion when useful |
+| `early-career-opportunities` | Internships, graduate programmes and other concrete early-career opportunities | Opportunity summary, eligibility requirements, and application details |
 
-Start with a built-in profile, then adjust its prompts or blocks to match your reading needs.
+Start with a built-in profile, then adjust its prompts or blocks to match your reading needs. For an example tailored to a region, see [Customize career opportunities for an audience](early-career.md).
 
 ## Directory Layout
 

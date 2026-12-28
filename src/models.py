@@ -19,6 +19,7 @@ class SourceType(str, Enum):
     BLUESKY = "bluesky"
     MASTODON = "mastodon"
     ASHBY = "ashby"
+    GREENHOUSE = "greenhouse"
     OPENBB = "openbb"
     # Retired: OSS Insight shut down on 2026-12-04. Kept so previously stored
     # items with source_type="ossinsight" still deserialize.
@@ -45,6 +46,7 @@ SOURCE_REGISTRY = {
     SourceType.BLUESKY.value: SourceDefinition("bluesky", item_fields=("users", "keywords")),
     SourceType.MASTODON.value: SourceDefinition("mastodon", item_fields=("accounts", "hashtags")),
     SourceType.ASHBY.value: SourceDefinition("ashby", config_is_list=True),
+    SourceType.GREENHOUSE.value: SourceDefinition("greenhouse", config_is_list=True),
     SourceType.OPENBB.value: SourceDefinition("openbb", item_fields=("watchlists",)),
     SourceType.GDELT.value: SourceDefinition("gdelt"),
     SourceType.GOOGLE_NEWS.value: SourceDefinition("google_news"),
@@ -610,20 +612,42 @@ class MastodonConfig(BaseModel):
         return normalize_mastodon_instance(value)
 
 
-class AshbyBoardConfig(BaseModel):
-    """One employer's publicly listed Ashby job board."""
+class JobBoardConfig(BaseModel):
+    """Shared public job-board filters, before profile-based evaluation."""
 
     model_config = ConfigDict(extra="forbid")
 
     board: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
     name: Optional[str] = None
     enabled: bool = True
-    employment_types: List[Literal["FullTime", "PartTime", "Intern", "Contract", "Temporary"]] = Field(
-        default_factory=list
-    )
+    location_keywords: List[str] = Field(default_factory=list)
+    title_keywords: List[str] = Field(default_factory=list)
     fetch_limit: int = Field(default=50, ge=1, le=200)
     category: Optional[str] = None
     profile: ProfileRoute = None
+
+    @field_validator("location_keywords", "title_keywords")
+    @classmethod
+    def normalize_keywords(cls, values: List[str]) -> List[str]:
+        stripped = [value.strip() for value in values]
+        if any(not value for value in stripped):
+            raise ValueError("keywords must not be blank")
+        return stripped
+
+
+class AshbyBoardConfig(JobBoardConfig):
+    """One employer's publicly listed Ashby job board."""
+
+    employment_types: List[Literal["FullTime", "PartTime", "Intern", "Contract", "Temporary"]] = Field(
+        default_factory=list
+    )
+
+
+class GreenhouseBoardConfig(JobBoardConfig):
+    """One employer's public Greenhouse job board."""
+
+    # Greenhouse requests details for each selected job; limit that fan-out.
+    fetch_limit: int = Field(default=10, ge=1, le=50)
 
 
 class TwitterConfig(BaseModel):
@@ -761,6 +785,7 @@ class SourcesConfig(BaseModel):
     bluesky: BlueskyConfig = Field(default_factory=BlueskyConfig)
     mastodon: MastodonConfig = Field(default_factory=MastodonConfig)
     ashby: List[AshbyBoardConfig] = Field(default_factory=list)
+    greenhouse: List[GreenhouseBoardConfig] = Field(default_factory=list)
     openbb: Optional[OpenBBConfig] = None
     ossinsight: OSSInsightConfig = Field(default_factory=OSSInsightConfig)
     gdelt: Optional[GDELTConfig] = None

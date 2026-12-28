@@ -18,6 +18,7 @@ from .bluesky import BlueskyScraper
 from .gdelt import GDELTScraper
 from .github import GitHubScraper
 from .google_news import GoogleNewsScraper
+from .greenhouse import GreenhouseScraper
 from .hackernews import HackerNewsScraper
 from .mastodon import MastodonScraper
 from .openbb import OpenBBScraper
@@ -171,6 +172,8 @@ class SourceCollector:
                     yield "Mastodon", MastodonScraper(source, client)
                 case SourceType.ASHBY:
                     yield "Ashby", AshbyScraper(source, client)
+                case SourceType.GREENHOUSE:
+                    yield "Greenhouse", GreenhouseScraper(source, client)
                 case SourceType.OPENBB:
                     yield "OpenBB", OpenBBScraper(source, client)
                 case SourceType.GDELT:

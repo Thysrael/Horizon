@@ -19,6 +19,7 @@ from src.models import (
 )
 from src.orchestrator import HorizonOrchestrator
 from src.scrapers.ashby import AshbyScraper
+from src.scrapers.greenhouse import GreenhouseScraper
 from src.scrapers.base import FetchResult
 from src.scrapers.collector import FetchReport, SourceCollector, SourceFetchOutcome
 from src.scrapers.bluesky import BlueskyScraper
@@ -91,6 +92,7 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
         bluesky={"enabled": True, "users": [{"handle": "bsky.app"}]},
         mastodon={"enabled": True, "accounts": [{"acct": "alice"}]},
         ashby=[{"board": "example-company"}],
+        greenhouse=[{"board": "example-company"}],
         openbb={"watchlists": [{"name": "tech", "symbols": ["NVDA"]}]},
         gdelt={"enabled": True},
         google_news={"enabled": True},
@@ -101,7 +103,7 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
     assert len(scrapers) == len(SOURCE_REGISTRY)
     assert [type(scraper) for scraper in scrapers.values()] == [
         GitHubScraper, HackerNewsScraper, RSSScraper, RedditScraper, TelegramScraper,
-        twitter, BlueskyScraper, MastodonScraper, AshbyScraper, OpenBBScraper, GDELTScraper,
+        twitter, BlueskyScraper, MastodonScraper, AshbyScraper, GreenhouseScraper, OpenBBScraper, GDELTScraper,
         GoogleNewsScraper,
     ]
     assert scrapers["RSS Feeds"]._extractors.get("trafilatura") is not None
@@ -132,6 +134,7 @@ def test_no_active_targets_is_not_an_empty_success() -> None:
         twitter={"users": ["  "], "keywords": []},
         mastodon={"enabled": True, "accounts": [{"acct": "alice", "enabled": False}]},
         ashby=[{"board": "example-company", "enabled": False}],
+        greenhouse=[{"board": "example-company", "enabled": False}],
         openbb={"watchlists": [{"name": "empty", "symbols": []}]},
         gdelt={"enabled": True, "query": " "},
         google_news={"enabled": True, "query": ""},
