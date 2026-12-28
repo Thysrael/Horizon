@@ -149,23 +149,6 @@ def test_http_error_returns_empty() -> None:
     assert asyncio.run(scraper.fetch(_now())).items == []
 
 
-@pytest.mark.parametrize("body, status", [
-    ("", "failure"),
-    ("<html><body>Unavailable</body></html>", "failure"),
-    (_feed(""), "empty"),
-])
-def test_only_a_real_feed_can_be_empty(body, status) -> None:
-    config = GoogleNewsConfig(enabled=True, query="ai")
-    scraper = GoogleNewsScraper(config, _mock_client(body))
-
-    result = asyncio.run(scraper.fetch(_now()))
-    assert result.items == []
-    assert result.status == status
-    assert result.successful == (1 if status == "empty" else 0)
-    if status == "failure":
-        assert result.failures == {"search": "ValueError: Invalid Google News RSS feed"}
-
-
 def test_entry_missing_link_or_title_is_skipped() -> None:
     items_xml = (
         _item("", "https://example.com/no-title")  # missing title

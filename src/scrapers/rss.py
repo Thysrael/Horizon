@@ -15,6 +15,7 @@ import httpx
 import feedparser
 
 from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
+from .feed import validate_feed
 from .. import __version__
 from ..common.html import feed_field, feed_text
 from ..common.retry import retry_after_seconds
@@ -197,12 +198,7 @@ class RSSScraper(BaseScraper):
             await asyncio.sleep(delay)
         response.raise_for_status()
         feed = feedparser.parse(io.BytesIO(response.content), response_headers=dict(response.headers))
-        # No version means the body is not a feed at all (e.g. a block page answered with 200);
-        # a real but mislabelled feed still has one.
-        if not feed.entries and (
-            not feed.get("version")
-            or (feed.bozo and not isinstance(feed.bozo_exception, feedparser.NonXMLContentType))
-        ):
+        if not validate_feed(feed, allow_mislabeled=True):
             raise ValueError("Invalid RSS/Atom feed")
 
         feed_id = _feed_id(str(source.url), safe_feed_url)

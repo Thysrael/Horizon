@@ -16,6 +16,7 @@ from bs4 import BeautifulSoup
 from pydantic import HttpUrl
 
 from .base import BaseScraper, FetchResult
+from .feed import validate_feed
 from ..common.html import feed_field
 from ..common.retry import retry_delay_within_budget
 from ..models import (
@@ -153,7 +154,7 @@ class RedditScraper(BaseScraper):
         _check_listing(response)
 
         feed = feedparser.parse(io.BytesIO(response.content))
-        if not feed.entries and (not feed.get("version") or feed.bozo):
+        if not validate_feed(feed):
             raise RedditBlockedError("invalid feed")
         items = []
         for entry in feed.entries[: cfg.fetch_limit]:
