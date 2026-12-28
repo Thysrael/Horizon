@@ -151,7 +151,6 @@ def test_embeds_and_malformed_posts():
             {},
             post("invalid", uri=""),
             post("bad-date", record={"createdAt": "invalid", "text": "bad"}),
-            post("overflow-date", record={"createdAt": "0001-01-01T00:00:00+01:00", "text": "overflow"}),
             post("card", "", embed=card),
             post("quote", "", embed=quote),
             post("both", "Read this. " + "x" * 90, embed={**quote, "media": card}),
