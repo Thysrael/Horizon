@@ -386,6 +386,7 @@ def test_send_daily_summary_shows_angle_brackets_in_reference_titles(monkeypatch
 <details><summary>References</summary>
 <ul>
 <li><a href="https://example.com/a">Using Vec&lt;T&gt; and &lt;script&gt;</a></li>
+<li>Path C:\\&lt;dir&gt; &amp; the &amp;lt; entity</li>
 </ul>
 </details>
 
@@ -394,9 +395,12 @@ def test_send_daily_summary_shows_angle_brackets_in_reference_titles(monkeypatch
 
     EmailManager(_email_config()).send_daily_summary(summary, "Daily", ["user@example.com"])
 
-    html_body = FakeSMTP.instances[0].messages[0].get_payload()[1].get_payload(decode=True).decode()
+    plain, html_part = FakeSMTP.instances[0].messages[0].get_payload()
+    assert "&amp;" not in plain.get_payload(decode=True).decode()
+    html_body = html_part.get_payload(decode=True).decode()
     link = BeautifulSoup(html_body, "html.parser").find("a", href="https://example.com/a")
     assert link.get_text() == "Using Vec<T> and <script>"
+    assert "Path C:\\<dir> & the &lt; entity" in BeautifulSoup(html_body, "html.parser").get_text()
     assert "<script" not in html_body
     assert r"<code>a\&lt;b</code>" in html_body
 
