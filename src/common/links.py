@@ -10,7 +10,7 @@ def http_link(value: object) -> str | None:
         return None
     try:
         parsed = urlsplit(raw)
-        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
             return None
         parsed.port  # Accessing the property validates the port.
     except (TypeError, ValueError):

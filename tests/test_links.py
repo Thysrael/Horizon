@@ -11,10 +11,37 @@ def test_http_link_returns_trimmed_raw_url():
 
 @pytest.mark.parametrize(
     "value",
-    [None, "", "/relative", "ftp://example.com", "https://", "https://example.com:bad", "https://example.com/a\nb"],
+    [
+        None,
+        "",
+        "/relative",
+        "ftp://example.com",
+        "https://",
+        "https://example.com:bad",
+        "https://example.com/a\nb",
+        "https://:443/item",
+        "https://:443",
+        "http://:80/item",
+    ],
 )
 def test_http_link_rejects_invalid_links(value):
     assert http_link(value) is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://example.com:443/item",
+        "http://127.0.0.1/item",
+        "https://[2001:db8::1]/item",
+        "https://[2001:db8::1]:8443/item",
+        "https://example.com/path?q=a%20b",
+        "https://example.com/Rust_(language)?a=1&b=2#section",
+        "https://例子.测试/item",
+    ],
+)
+def test_http_link_keeps_hosts_ports_and_escaped_urls(value):
+    assert http_link(value) == value
 
 
 def test_digest_encoding_preserves_escapes_and_query_separators():

@@ -168,7 +168,7 @@ def test_facet_links_append_after_original_text():
 
     label = post("label", "Read Now", embed={"external": {"uri": card_uri, "title": "Card"}})
     label["record"]["facets"] = [
-        facet(uri), facet(uri), facet(card_uri), facet("javascript:alert(1)"), facet("https://example.com:bad"),
+        facet(uri), facet(uri), facet(card_uri), facet("javascript:alert(1)"), facet("https://example.com:bad"), facet("https://:443/item"),
     ]
     existing = post("already", f"See {uri}")
     existing["record"]["facets"] = [facet(uri)]
