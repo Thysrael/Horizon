@@ -227,6 +227,41 @@ LABELS = {
             "3. Vérifier que le modèle d'IA fonctionne correctement\n"
         ),
     },
+    "pa": {
+        "header": "Horizon ਰੋਜ਼ਾਨਾ",
+        "source": "ਸਰੋਤ",
+        "background": "ਪਿਛੋਕੜ",
+        "discussion": "ਚਰਚਾ",
+        "references": "ਹਵਾਲੇ",
+        "tags": "ਟੈਗ",
+        "tag_separator": ", ",
+        "block_title": "** [{title}] **",
+        "selected_items": "{total} ਆਈਟਮਾਂ ਵਿੱਚੋਂ {selected} ਮਹੱਤਵਪੂਰਨ ਆਈਟਮਾਂ ਚੁਣੀਆਂ ਗਈਆਂ",
+        "overview_selected": "ਪ੍ਰਾਪਤ ਹੋਈਆਂ {total} ਆਈਟਮਾਂ ਵਿੱਚੋਂ {selected} ਮਹੱਤਵਪੂਰਨ ਆਈਟਮਾਂ ਚੁਣੀਆਂ ਗਈਆਂ।",
+        "overview_details": "ਵੇਰਵੇ ਇਕ-ਇਕ ਆਈਟਮ ਵਜੋਂ ਭੇਜੇ ਜਾਣਗੇ ਤਾਂ ਜੋ ਤੁਸੀਂ ਸਿਰਫ਼ ਆਪਣੀ ਦਿਲਚਸਪੀ ਵਾਲੇ ਵਿਸ਼ੇ ਪੜ੍ਹ ਸਕੋ।",
+        "card_digest_label": "ਸਾਰ",
+        "card_read_text": "ਪੂਰਾ ਸਾਰ ਪੜ੍ਹੋ",
+        "item_position": "ਆਈਟਮ {index}/{total}",
+        "published_at": "{dt:%b} {dt.day}, {dt:%H:%M}",
+        "collapsible_empty": "{total} ਆਈਟਮਾਂ ਦਾ ਵਿਸ਼ਲੇਸ਼ਣ ਕੀਤਾ ਗਿਆ, ਪਰ ਕੋਈ ਵੀ ਮਹੱਤਵ ਦੀ ਸੀਮਾ ਤੱਕ ਨਹੀਂ ਪਹੁੰਚੀ।",
+        "collapsible_details": "Feishu/Lark ਵਿੱਚ ਪੂਰੀ ਜਾਣਕਾਰੀ ਪੜ੍ਹਨ ਲਈ ਹੇਠਾਂ ਦਿੱਤੇ ਪੈਨਲ ਖੋਲ੍ਹੋ।",
+        "title_daily": "Horizon {date} ਰੋਜ਼ਾਨਾ",
+        "title_overview": "Horizon {date} ਸੰਖੇਪ ਜਾਣਕਾਰੀ",
+        "title_collapsible": "Horizon {date} ਸਮੇਟਣਯੋਗ ਰੋਜ਼ਾਨਾ ਸਾਰ",
+        "wechat_budget_footer": "WeChat ਜਵਾਬ ਦੀ ਸੀਮਾ ਨਵੀਂ ਕਰਨ ਲਈ ਬੌਟ ਨੂੰ ਜਵਾਬ ਦਿਓ।",
+        "wechat_test_message": "# Horizon WeChat ਟੈਸਟ\n\nਇਹ ਇੱਕ ਟੈਸਟ ਸੁਨੇਹਾ ਹੈ।",
+        "empty_analyzed": "{total} ਆਈਟਮਾਂ ਦਾ ਵਿਸ਼ਲੇਸ਼ਣ ਕੀਤਾ ਗਿਆ, ਪਰ ਕੋਈ ਵੀ ਮਹੱਤਵ ਦੀ ਸੀਮਾ ਤੱਕ ਨਹੀਂ ਪਹੁੰਚੀ।",
+        "empty_body": (
+            "ਅੱਜ ਕੋਈ ਮਹੱਤਵਪੂਰਨ ਘਟਨਾ ਨਹੀਂ ਹੋਈ। ਇਸਦਾ ਮਤਲਬ ਹੋ ਸਕਦਾ ਹੈ:\n"
+            "- ਤੁਹਾਡੇ ਚੁਣੇ ਸਰੋਤਾਂ ਵਿੱਚ ਇੱਕ ਸ਼ਾਂਤ ਦਿਨ\n"
+            "- AI ਸਕੋਰ ਦੀ ਸੀਮਾ ਬਹੁਤ ਉੱਚੀ ਹੈ\n"
+            "- ਤੁਹਾਡੇ ਜਾਣਕਾਰੀ ਸਰੋਤਾਂ ਨੂੰ ਵਧਾਉਣ ਦੀ ਲੋੜ ਹੈ\n\n"
+            "ਵਿਚਾਰ ਕਰੋ:\n"
+            "1. ਪ੍ਰੋਫਾਈਲ ਵਿੱਚ ਨਿਰਧਾਰਤ ਸੀਮਾ ਘਟਾਉਣਾ\n"
+            "2. ਹੋਰ ਵੰਨ-ਸੁਵੰਨੇ ਜਾਣਕਾਰੀ ਸਰੋਤ ਜੋੜਨਾ\n"
+            "3. ਜਾਂਚ ਕਰਨਾ ਕਿ AI ਮਾਡਲ ਸਹੀ ਢੰਗ ਨਾਲ ਕੰਮ ਕਰ ਰਿਹਾ ਹੈ\n"
+        ),
+    },
 }
 
 
