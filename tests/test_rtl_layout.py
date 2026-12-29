@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from rich.console import Console
 
-from src.ai.localization import isolate, isolate_ltr, is_rtl
+from src.ai.localization import LABELS, _LOCALES, isolate, isolate_ltr, is_rtl
 from src.models import Config
 from src.processing import ProfileRegistry
 from src.services.pages import save_pages_post
@@ -22,6 +22,13 @@ PROFILES = Path(__file__).resolve().parents[1] / "profiles"
 ])
 def test_is_rtl(language, expected) -> None:
     assert is_rtl(language) is expected
+
+
+def test_each_locale_file_declares_a_direction() -> None:
+    assert set(_LOCALES) == set(LABELS)
+    for tag, locale in _LOCALES.items():
+        assert locale["direction"] in ("ltr", "rtl")
+        assert is_rtl(tag) is (locale["direction"] == "rtl")
 
 
 def _post_body(tmp_path, monkeypatch, language: str) -> str:
