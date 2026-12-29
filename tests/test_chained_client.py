@@ -243,6 +243,121 @@ def test_all_providers_fail():
         asyncio.run(chained.complete("sys", "usr"))
 
 
+def test_fallback_diagnostics_omit_provider_error_bodies(caplog):
+    marker_primary = "fake_marker_0"
+    marker_backup = "fake_marker_1"
+    primary = _DummyClient(exc=_status_error(OpenAIStatusError, 429, f"rate limited {marker_primary}"))
+    backup = _DummyClient(result="fallback ok")
+    chained = ChainedAIClient(
+        [_make_config(AIProvider.OPENAI), _make_config(AIProvider.OLLAMA)],
+        clients=[primary, backup],
+    )
+
+    with caplog.at_level("WARNING", logger="src.ai.client"):
+        assert asyncio.run(chained.complete("sys", "usr")) == "fallback ok"
+
+    assert primary.calls == backup.calls == [("sys", "usr", None, None)]
+    log_text = "\n".join(record.getMessage() for record in caplog.records)
+    assert "openai" in log_text and "ollama" in log_text
+    assert "429" in log_text
+    assert marker_primary not in log_text
+    assert marker_backup not in log_text
+
+
+def test_exhausted_chain_omits_provider_error_bodies(caplog):
+    marker_primary = "fake_marker_0"
+    marker_backup = "fake_marker_1"
+    primary = _DummyClient(exc=_status_error(OpenAIStatusError, 429, f"rate limited {marker_primary}"))
+    backup = _DummyClient(exc=_status_error(OpenAIStatusError, 429, f"rate limited {marker_backup}"))
+    chained = ChainedAIClient(
+        [_make_config(AIProvider.OPENAI), _make_config(AIProvider.OLLAMA)],
+        clients=[primary, backup],
+    )
+
+    with caplog.at_level("WARNING", logger="src.ai.client"):
+        with pytest.raises(RuntimeError, match="All providers failed") as caught:
+            asyncio.run(chained.complete("sys", "usr"))
+
+    message = str(caught.value)
+    log_text = "\n".join(record.getMessage() for record in caplog.records)
+    assert primary.calls == backup.calls == [("sys", "usr", None, None)]
+    assert "429" in message
+    assert marker_primary not in message and marker_backup not in message
+    assert marker_primary not in log_text and marker_backup not in log_text
+    assert caught.value.__cause__ is None
+
+
+def test_non_retryable_error_keeps_typed_exception():
+    primary = _DummyClient(exc=_status_error(OpenAIStatusError, 400, "bad request fake_marker_400"))
+    backup = _DummyClient(result="fallback ok")
+    chained = ChainedAIClient(
+        [_make_config(AIProvider.OPENAI), _make_config(AIProvider.OLLAMA)],
+        clients=[primary, backup],
+    )
+
+    with pytest.raises(OpenAIStatusError, match="fake_marker_400"):
+        asyncio.run(chained.complete("sys", "usr"))
+    assert backup.calls == []
+
+
+def test_cancellation_during_primary_does_not_call_backup():
+    started = asyncio.Event()
+
+    class SlowPrimary(_DummyClient):
+        async def complete(self, system, user, temperature=None, max_tokens=None):
+            self.calls.append((system, user, temperature, max_tokens))
+            started.set()
+            await asyncio.sleep(1)
+            return "primary"
+
+    primary = SlowPrimary()
+    backup = _DummyClient(result="fallback ok")
+    chained = ChainedAIClient(
+        [_make_config(AIProvider.OPENAI), _make_config(AIProvider.OLLAMA)],
+        clients=[primary, backup],
+    )
+
+    async def run():
+        task = asyncio.create_task(chained.complete("sys", "usr"))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run())
+    assert len(primary.calls) == 1
+    assert backup.calls == []
+
+
+def test_cancellation_during_fallback_stops_the_backup():
+    backup_started = asyncio.Event()
+
+    class SlowBackup(_DummyClient):
+        async def complete(self, system, user, temperature=None, max_tokens=None):
+            self.calls.append((system, user, temperature, max_tokens))
+            backup_started.set()
+            await asyncio.sleep(1)
+            return "fallback ok"
+
+    primary = _DummyClient(exc=_status_error(OpenAIStatusError, 429, "rate limited"))
+    backup = SlowBackup()
+    chained = ChainedAIClient(
+        [_make_config(AIProvider.OPENAI), _make_config(AIProvider.OLLAMA)],
+        clients=[primary, backup],
+    )
+
+    async def run():
+        task = asyncio.create_task(chained.complete("sys", "usr"))
+        await backup_started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run())
+    assert len(primary.calls) == 1
+    assert len(backup.calls) == 1
+
+
 def test_no_fallback_on_unexpected_error():
     """Non-retryable errors should not trigger fallback."""
     cfg1 = _make_config(AIProvider.OPENAI)
