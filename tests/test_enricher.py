@@ -198,6 +198,41 @@ def test_two_tool_blocks_need_only_one_generation_per_language(empty):
         assert [s.id for s in result.sources] == ([] if empty else ["tool-1-1", "tool-2-1"])
 
 
+def test_searches_of_one_item_overlap_and_keep_the_planned_order():
+    queries = ["first", "second", "third"]
+    plan = json.dumps({"tool_requests": [
+        {"block_id": "background", "tool": "web_search", "arguments": {"query": query}, "purpose": query}
+        for query in queries
+    ]})
+
+    async def run():
+        finished = {query: asyncio.Event() for query in queries}
+
+        async def execute(request_id, block_id, tool, arguments, current_item=None):
+            # Each search waits for the next one, so they finish in reverse order.
+            query = arguments["query"]
+            if query != queries[-1]:
+                await finished[queries[queries.index(query) + 1]].wait()
+            finished[query].set()
+            return ToolResult(request_id, block_id, tool, [{"title": query, "url": "https://example.com", "text": ""}])
+
+        tools = SimpleNamespace(
+            names=FakeTools.names, validate_arguments=FakeTools.validate_arguments, execute=execute
+        )
+        enricher = ContentEnricher(
+            SimpleNamespace(complete=AsyncMock(return_value=plan)), PROFILES, ["en"], tools=tools
+        )
+        return await asyncio.wait_for(
+            enricher._plan_and_execute_tools(make_item(), PROFILES.get("tech-news"), "Item"), timeout=5
+        )
+
+    results = asyncio.run(run())
+
+    assert [(result.request_id, result.results[0]["title"]) for result in results] == [
+        ("tool-1", "first"), ("tool-2", "second"), ("tool-3", "third"),
+    ]
+
+
 @pytest.mark.parametrize("invalid", ["tool-1-1", "tool-1", "tool-99-1"])
 def test_combined_generation_rejects_misassigned_citations_after_one_repair(invalid):
     plan = {"tool_requests": [{

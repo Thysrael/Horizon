@@ -298,18 +298,16 @@ class ContentEnricher:
             validator=validate_tool_plan,
         )
 
-        results = []
-        for request in self._requests_to_run(plan):
-            results.append(
-                await self.tools.execute(
-                    request_id=f"tool-{len(results) + 1}",
-                    block_id=request.block_id,
-                    tool=request.tool,
-                    arguments=request.arguments,
-                    current_item=item,
-                )
+        return await gather_ai_tasks([
+            self.tools.execute(
+                request_id=f"tool-{index}",
+                block_id=request.block_id,
+                tool=request.tool,
+                arguments=request.arguments,
+                current_item=item,
             )
-        return results
+            for index, request in enumerate(self._requests_to_run(plan), start=1)
+        ])
 
     @staticmethod
     def _requests_to_run(plan: ToolPlan) -> list[ToolRequest]:

@@ -290,10 +290,11 @@ already provides enough evidence. A search is not guaranteed; tool failures do
 not make a required block optional.
 
 For profiles with tools, Horizon plans and runs searches once per item, shared
-across languages. Each language gets one generation request for all its blocks,
-even when a search returns nothing. The model sees the combined evidence, labeled
-by destination block. It must use each result only in that block. Horizon checks
-the citation IDs against the results for that block, not the truth of the prose.
+across languages. The searches of one item, at most three, run at the same time.
+Each language gets one generation request for all its blocks, even when a search
+returns nothing. The model sees the combined evidence, labeled by destination
+block. It must use each result only in that block. Horizon checks the citation
+IDs against the results for that block, not the truth of the prose.
 Invalid output gets one correction attempt without repeating the searches.
 Invalid search arguments also get one correction attempt, before any search runs.
 
