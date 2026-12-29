@@ -131,6 +131,12 @@
     });
 
     apply(current);
+    if (!sections.length) {
+      // A cached digest can still show the language selected just before navigation.
+      window.addEventListener('pageshow', function (event) {
+        if (event.persisted) apply(current);
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', function () {
