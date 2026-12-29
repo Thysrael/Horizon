@@ -231,8 +231,17 @@ LABELS = {
 
 
 def get_labels(language: str) -> dict[str, str]:
-    """Return UI labels for a language tag, falling back to English."""
-    return LABELS.get(language.lower(), LABELS["en"])
+    """Prefer exact labels, then a compatible regional fallback, then English."""
+    tag = language.lower()
+    if tag in LABELS:
+        return LABELS[tag]
+
+    base, _, region = tag.replace("_", "-").partition("-")
+    # Only inherit region variants for these translations. For example, zh-TW
+    # should not silently inherit Simplified Chinese labels.
+    if base in {"ar", "fr", "ru"} and re.fullmatch(r"[a-z]{2}|[0-9]{3}", region):
+        return LABELS[base]
+    return LABELS["en"]
 
 
 def block_lead(title: str, language: str) -> str:
