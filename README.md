@@ -208,6 +208,18 @@ docker compose build --build-arg EXTRAS=openbb horizon
 docker compose run --rm horizon [OPTIONS]
 ```
 
+On native Linux with direct UID/GID mapping, the default container user
+(`10001:10001`) may be unable to read a private `.env` or `data/config.json`
+or write to `data/`. Before running Horizon, rebuild as the non-root user
+who owns these files and the data directory. This preserves host permissions.
+
+```bash
+docker compose build --build-arg HORIZON_UID="$(id -u)" --build-arg HORIZON_GID="$(id -g)" horizon
+```
+
+Both IDs must be positive and unused in the base image. Include any optional
+`--build-arg EXTRAS=...` in the same build command.
+
 Full-text extraction with `trafilatura` is included in the base install. The `twitter` extra requires a Playwright browser and system packages not installed in the default `Dockerfile`.
 
 **Optional Python Extras & `pip`**
