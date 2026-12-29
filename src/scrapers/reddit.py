@@ -2,7 +2,6 @@
 
 import asyncio
 import calendar
-import io
 import logging
 import re
 from datetime import datetime, timezone
@@ -10,13 +9,12 @@ from email.utils import parsedate_to_datetime
 from typing import Any, List, Optional, cast
 from urllib.parse import urljoin, urlsplit
 
-import feedparser
 import httpx
 from bs4 import BeautifulSoup
 from pydantic import HttpUrl
 
 from .base import BaseScraper, FetchResult
-from .feed import validate_feed
+from .feed import parse_feed, validate_feed
 from ..common.html import feed_field
 from ..common.retry import retry_delay_within_budget
 from ..models import (
@@ -153,7 +151,7 @@ class RedditScraper(BaseScraper):
         )
         _check_listing(response)
 
-        feed = feedparser.parse(io.BytesIO(response.content))
+        feed = await parse_feed(response.content)
         if not validate_feed(feed):
             raise RedditBlockedError("invalid feed")
         items = []
