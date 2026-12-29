@@ -578,6 +578,26 @@ class TestWebhookNotifier:
         assert request.method == "POST"
         assert request.headers["Content-Type"] == "application/x-www-form-urlencoded"
 
+    def test_post_form_preserves_placeholder_values(self, send_request):
+        title = "R&D in C++"
+        summary = "今日资讯\nA+B & x%20y"
+        link = "https://example.org/?a=1&b=2"
+        request = send_request(
+            {"message_title": title, "summary": summary + "---omitted text", "item_url": link},
+            request_body=(
+                "title=#{message_title}&message=#{summary?limit=20&split=---}"
+                "&url=#{item_url}&tag=AI+news"
+            ),
+        )
+        assert parse_qs(request.content.decode(), keep_blank_values=True) == {
+            "title": [title], "message": [summary], "url": [link], "tag": ["AI news"],
+        }
+
+    def test_post_raw_summary_that_looks_like_form_data(self, send_request):
+        summary = "x=A+B & x%20y"
+        request = send_request({"summary": summary}, request_body="#{summary}")
+        assert request.content.decode() == summary
+
     def test_custom_headers(self, send_request):
         request = send_request({}, request_body={"key": "value"}, headers="X-Auth: token123\nX-Secret: abc")
         assert request.headers["X-Auth"] == "token123"
