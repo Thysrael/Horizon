@@ -73,10 +73,7 @@ def test_mcp_fetch_routes_nonpositive_hours_through_boundary(hours, tmp_path):
 def test_orchestrator_uses_the_resolved_window_without_checking_again():
     orchestrator = object.__new__(HorizonOrchestrator)
     orchestrator.config = SimpleNamespace(collection=SimpleNamespace(time_window_hours=0))
-    since = orchestrator._determine_time_window(3)
-    delta = datetime.now(timezone.utc) - since
-    assert timedelta(hours=3) - timedelta(seconds=2) <= delta <= timedelta(hours=3) + timedelta(seconds=2)
+    started_at = datetime(2026, 12, 10, 1, tzinfo=timezone.utc)
+    assert orchestrator._determine_time_window(started_at, 3) == started_at - timedelta(hours=3)
     # A stored 0 is used as given. The boundary already ran before this call.
-    since = orchestrator._determine_time_window(None)
-    delta = datetime.now(timezone.utc) - since
-    assert delta <= timedelta(seconds=2)
+    assert orchestrator._determine_time_window(started_at) == started_at
