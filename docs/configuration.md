@@ -138,6 +138,30 @@ Run `uv run horizon-chatgpt login`, then select a model with
 `uv run horizon-chatgpt models`, or choose `openai-chatgpt` in `horizon-wizard`.
 This provider uses saved OAuth credentials instead of an API key.
 
+Claude subscribers can use `claude-code`, which runs `claude -p` and draws from
+the plan's usage limits, shared with your own Claude Code sessions:
+
+```json
+{
+  "ai": {
+    "provider": "claude-code",
+    "model": "claude-sonnet-5-6"
+  }
+}
+```
+
+- Install [Claude Code](https://code.claude.com/docs) and run `claude auth login`.
+  For scheduled or headless machines, create a token with `claude setup-token`
+  and set `CLAUDE_CODE_OAUTH_TOKEN`.
+- Horizon removes `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and
+  `ANTHROPIC_BASE_URL` from the CLI's environment so calls use the plan.
+- Calls always run at `high` effort, which uses more of the plan than a lower level.
+- `temperature`, `max_tokens`, `extra_body` and `base_url` are not supported.
+- A login or usage-limit error stops the run without trying fallback models.
+- The provider is meant for your own runs. A service offered to other people
+  [needs API key authentication](https://code.claude.com/docs/en/legal-and-compliance).
+- The Docker image does not include the Claude Code CLI.
+
 `api_key_env` is always an environment variable name, not the API key value.
 Store secrets in `.env` or your shell environment, then point `api_key_env` at
 that variable:
@@ -214,7 +238,7 @@ options and `extra_body` on each entry; keep `temperature`, `max_tokens`,
 {
   "ai": {
     "provider": "anthropic",
-    "model": "claude-sonnet-5-5",
+    "model": "claude-sonnet-5-6",
     "api_key_env": "ANTHROPIC_API_KEY",
     "throttle_sec": 0
   }
@@ -436,7 +460,7 @@ otherwise return reasoning text instead of the requested JSON:
 - `extra_body`: Optional JSON object merged into the request body as is. Which
   fields work depends on the server; Horizon does not validate them.
 - Supported for OpenAI-compatible, Azure OpenAI and Anthropic-compatible
-  providers. The `gemini` and `openai-chatgpt` providers reject it.
+  providers. The `gemini`, `openai-chatgpt` and `claude-code` providers reject it.
 - With `provider_chain`, it applies only to the configured `provider`, like
   `base_url`.
 

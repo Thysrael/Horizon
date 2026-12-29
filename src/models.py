@@ -153,6 +153,7 @@ class AIProvider(str, Enum):
     ANTHROPIC = "anthropic"
     OPENAI = "openai"
     OPENAI_CHATGPT = "openai-chatgpt"
+    CLAUDE_CODE = "claude-code"
     AZURE = "azure"
     ALI = "ali"
     GEMINI = "gemini"
@@ -167,8 +168,13 @@ class AIProvider(str, Enum):
 # Provider-specific defaults used by setup and provider-chain expansion.
 AI_PROVIDER_DEFAULTS = {
     AIProvider.ANTHROPIC: {
-        "model": "claude-sonnet-5-5",
+        "model": "claude-sonnet-5-6",
         "api_key_env": "ANTHROPIC_API_KEY",
+        "base_url": None,
+    },
+    AIProvider.CLAUDE_CODE: {
+        "model": "claude-sonnet-5-6",
+        "api_key_env": "",  # Uses the Claude Code login instead.
         "base_url": None,
     },
     AIProvider.OPENAI: {
@@ -251,14 +257,15 @@ class AIModelConfig(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def default_chatgpt_credentials(cls, value: Any) -> Any:
-        if isinstance(value, dict) and value.get("provider") == AIProvider.OPENAI_CHATGPT:
+    def default_login_credentials(cls, value: Any) -> Any:
+        keyless = (AIProvider.OPENAI_CHATGPT, AIProvider.CLAUDE_CODE)
+        if isinstance(value, dict) and value.get("provider") in keyless:
             value = dict(value)
             value.setdefault("api_key_env", "")
         return value
 
     @model_validator(mode="after")
-    def validate_chatgpt_settings(self) -> "AIConfig":
+    def validate_login_settings(self) -> "AIConfig":
         if self.provider == AIProvider.OPENAI_CHATGPT:
             if not self.model.strip():
                 raise ValueError("Choose a ChatGPT model using horizon-chatgpt models")
@@ -268,6 +275,13 @@ class AIModelConfig(BaseModel):
                 raise ValueError("ai.extra_body is not supported for openai-chatgpt preview requests")
             if self.api_key_env:
                 raise ValueError("openai-chatgpt uses OAuth; leave api_key_env empty")
+        elif self.provider == AIProvider.CLAUDE_CODE:
+            if not self.model.strip():
+                raise ValueError("claude-code needs a model, for example sonnet")
+            if self.base_url or self.extra_body or self.api_key_env:
+                raise ValueError(
+                    "claude-code uses the Claude Code login; leave base_url, extra_body and api_key_env empty"
+                )
         return self
 
 

@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -99,6 +100,10 @@ def configure_ai() -> Optional[AIConfig]:
         )
         base_url, api_key_env = "", ""
         console.print(f"Using ChatGPT plan. Manage usage: {MANAGE_USAGE_URL}")
+    elif provider_enum == AIProvider.CLAUDE_CODE:
+        model = Prompt.ask("Claude model", default=provider_defaults["model"], console=console)
+        base_url, api_key_env = "", ""
+        console.print("Uses your Claude plan through the Claude Code CLI (run `claude auth login` once).")
     else:
         model = Prompt.ask(
             "Model name", default=provider_defaults.get("model", ""), console=console
@@ -165,6 +170,8 @@ def _ai_recommendations_available(ai_config: AIConfig) -> bool:
     if ai_config.provider == AIProvider.OPENAI_CHATGPT:
         from ..ai.chatgpt_auth import ChatGPTAuth
         return ChatGPTAuth().status(ai_config.chatgpt_account)["plan_usage"]
+    if ai_config.provider == AIProvider.CLAUDE_CODE:
+        return shutil.which("claude") is not None
     if ai_config.provider == AIProvider.OLLAMA:
         return True
     if ai_config.provider == AIProvider.LITELLM and not ai_config.api_key_env:

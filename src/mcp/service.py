@@ -255,7 +255,7 @@ class HorizonPipelineService:
                 if not auth_status["plan_usage"]:
                     warnings.append("ChatGPT plan usage is not connected; run horizon-chatgpt login.")
             for model in models:
-                if model.provider in {AIProvider.OLLAMA, AIProvider.OPENAI_CHATGPT}:
+                if model.provider in {AIProvider.OLLAMA, AIProvider.OPENAI_CHATGPT, AIProvider.CLAUDE_CODE}:
                     continue
                 key = model.api_key_env
                 if model.provider == AIProvider.LITELLM and not key:

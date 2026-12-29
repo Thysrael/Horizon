@@ -625,6 +625,9 @@ def _create_single_client(config: AIConfig) -> AIClient:
     if config.provider == AIProvider.OPENAI_CHATGPT:
         from .chatgpt import ChatGPTClient
         return ChatGPTClient(config)
+    if config.provider == AIProvider.CLAUDE_CODE:
+        from .claude_code import ClaudeCodeClient
+        return ClaudeCodeClient(config)
     if (
         config.provider == AIProvider.ANTHROPIC
         or _uses_anthropic_compatible_api(config)
