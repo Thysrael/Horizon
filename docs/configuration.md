@@ -1048,7 +1048,7 @@ Webhook notification is optional and disabled unless `webhook.enabled` is `true`
 - `platform`: Optional webhook platform hint. Use `generic` by default, or `feishu` / `lark` to enable platform-specific card rendering, or `wecom` for WeCom (企业微信) group robot webhooks. With `generic`, a JSON response with a `code` other than `0` or `200`, a non-zero `errcode`, or `"ok": false` counts as a failed delivery, even when the HTTP status is 200.
 - `layout`: Controls the message layout. Use `markdown` for templated Markdown delivery, or `collapsible` with `platform: "feishu"` / `"lark"` for a single Feishu Card JSON 2.0 message with each item in a collapsed panel.
 - `fallback_layout`: Reserved fallback layout for unsupported platform/layout combinations. The current safe fallback is `markdown`.
-- `languages`: Optional webhook-only language filter. Use `["zh"]` or `["en"]` to send only selected languages; use `null` or omit it to send all configured `ai.languages`.
+- `languages`: Optional webhook-only language filter. Omit it or use `null` or `[]` to send all configured `ai.languages`. Matching ignores case and treats `_` and `-` alike, so `zh_CN` matches `zh-CN` but neither `zh` nor `zh-TW`.
 - `published_url`: Optional template for the published digest URL, for platforms that can link to a hosted digest (WeCom). Supports `#{date}`, `#{language}` and the date parts `#{year}`, `#{month}`, `#{day}`, e.g. `https://example.github.io/Horizon/#{year}/#{month}/#{day}/summary-#{language}.html`. Omit it when the digest is not hosted; WeCom then attaches the uploaded Markdown file to its card instead.
 - `request_body`: Optional request body. If empty, Horizon sends a `GET` request. If provided, Horizon sends a `POST` request.
 - `headers`: Optional custom headers, one `Key: Value` pair per line.
@@ -1271,7 +1271,7 @@ Tencent's `openclaw-weixin` client protocol. Enable it in your configuration:
 ```
 
 - `enabled`: Defaults to `false`.
-- `languages`: Optional filter; omit it or use `null` to send all `ai.languages`.
+- `languages`: Optional filter. Omit it or use `null` or `[]` to send all `ai.languages`. Matching ignores case and treats `_` and `-` alike, so `zh_CN` matches `zh-CN` but neither `zh` nor `zh-TW`.
 - `chunk_size`: Maximum characters per message, from 1 to 4000 (default: 4000).
   Long briefings are split at paragraph or line boundaries where possible.
 

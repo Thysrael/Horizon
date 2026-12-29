@@ -21,7 +21,7 @@ from ..ai.markdown_utils import clean_app_summary_markdown
 from ..cli.icons import get_icons
 from ..common.files import atomic_write_text
 from ..common.url_security import UnsafeURLError, safe_request
-from ..models import WeChatConfig
+from ..models import WeChatConfig, language_allowed
 from ..storage.manager import StorageManager
 
 logger = logging.getLogger(__name__)
@@ -391,7 +391,7 @@ class WeChatNotifier:
         return WeChatDeliveryResult(status, detail, sent)
 
     async def send_daily_summary(self, summary: str, lang: str) -> WeChatDeliveryResult:
-        if self.config.languages and lang not in self.config.languages:
+        if not language_allowed(lang, self.config.languages):
             return WeChatDeliveryResult(WeChatDeliveryStatus.SKIPPED, "language filtered", language_filtered=True)
         self.console.print(f"{self.icons['wechat']} Sending {lang.upper()} WeChat notification...", markup=False)
         result = await self.send_text(summary, lang)

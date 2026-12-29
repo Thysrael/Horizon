@@ -211,6 +211,22 @@ def notifier(tmp_path, monkeypatch, saved=None, fake=None, **config):
     return result, fake
 
 
+@pytest.mark.parametrize("lang, languages, allowed", [
+    ("zh", ["ZH"], True),
+    ("zh_CN", ["en", "zh-CN"], True),
+    ("zh-TW", ["zh_CN"], False),
+    ("zh", ["zh-CN"], False),
+    ("zh", ["zh"], True),
+    ("zh", [], True),
+])
+def test_summary_language_filter_matches_whole_tags(tmp_path, monkeypatch, lang, languages, allowed):
+    sender, fake = notifier(tmp_path, monkeypatch, session(), languages=languages)
+    result = run(sender.send_daily_summary("Briefing", lang))
+    assert result.language_filtered is not allowed
+    assert result.sent is allowed
+    assert len(fake.sent) == int(allowed)
+
+
 def test_send_summary_chunks_and_persists_budget_across_languages(tmp_path, monkeypatch):
     sender, fake = notifier(tmp_path, monkeypatch, session(), chunk_size=400)
     result = run(sender.send_daily_summary("a" * 900, "en"))
