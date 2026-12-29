@@ -118,6 +118,50 @@ def test_author_filters_and_limit(include):
         assert "reposted_at" not in repost.metadata
 
 
+def paged_feed(requests, pages):
+    """Serve pages of posts by cursor, honouring the requested limit."""
+
+    def handler(request):
+        params = dict(request.url.params)
+        requests.append((params.get("cursor"), params["limit"]))
+        page = pages[int(params.get("cursor", 0))]
+        if isinstance(page, int):
+            return httpx.Response(page)
+        payload = feed(*page[: int(params["limit"])])
+        number = int(params.get("cursor", 0)) + 1
+        if number < len(pages):
+            payload["cursor"] = str(number)
+        return httpx.Response(200, json=payload)
+
+    return handler
+
+
+def page_of(name, size=100, day=26):
+    return [post(f"{name}{i}", indexedAt=f"2026-12-{day}T09:00:00Z") for i in range(size)]
+
+
+def test_fetch_limit_above_one_page_follows_the_cursor():
+    requests = []
+    handler = paged_feed(requests, [page_of("a"), page_of("b"), page_of("c"), page_of("d")])
+    result = fetch(handler, users=[dict(USER, fetch_limit=230)])
+    assert requests == [(None, "100"), ("1", "100"), ("2", "30")]
+    assert [len(result.items), result.items[-1].title] == [230, "c29"]
+
+
+def test_paging_stops_at_the_collection_window():
+    requests = []
+    old = [post("old", indexedAt="2026-12-20T09:00:00Z", record={"text": "old", "createdAt": "2026-12-20T09:00:00Z"})]
+    handler = paged_feed(requests, [page_of("a", 99) + old, page_of("b")])
+    result = fetch(handler, users=[dict(USER, fetch_limit=500)])
+    assert (len(requests), len(result.items)) == (1, 99)
+
+
+def test_failure_on_a_later_page_keeps_the_earlier_ones():
+    requests = []
+    result = fetch(paged_feed(requests, [page_of("a"), 500]), users=[dict(USER, fetch_limit=200)])
+    assert (len(requests), len(result.items), result.status) == (2, 100, "success")
+
+
 def test_repost_time_decides_the_collection_window():
     old = {"text": "old post", "createdAt": "2026-12-01T00:00:00Z"}
     payload = feed(post("recent-repost", record=old), post("old-repost", record=old))
