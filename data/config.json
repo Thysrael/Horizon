@@ -1,12 +1,30 @@
 {
   "ai": {
-    "provider": "gemini",
-    "model": "gemini-3.8-flash",
-    "api_key_env": "GOOGLE_API_KEY",
+    "models": [
+      {
+        "provider": "openai",
+        "model": "qwen/qwen4-35b-a3b",
+        "base_url": "https://integrate.api.nvidia.com/v1",
+        "api_key_env": "NVIDIA_API_KEY"
+      },
+      {
+        "provider": "openai",
+        "model": "z-ai/glm-5.3-flash",
+        "base_url": "https://integrate.api.nvidia.com/v1",
+        "api_key_env": "NVIDIA_API_KEY"
+      },
+      {
+        "provider": "openai",
+        "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "base_url": "https://integrate.api.nvidia.com/v1",
+        "api_key_env": "NVIDIA_API_KEY"
+      }
+    ],
+    "max_tokens": 8192,
     "languages": ["zh"],
-    "analysis_concurrency": 4,
-    "enrichment_concurrency": 3,
-    "throttle_sec": 0
+    "analysis_concurrency": 1,
+    "enrichment_concurrency": 1,
+    "throttle_sec": 1.6
   },
   "collection": {
     "time_window_hours": 24
