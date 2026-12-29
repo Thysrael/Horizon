@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 import asyncio
 import httpx
+from bs4 import BeautifulSoup
 
 from .base import BaseScraper, FetchResult
 from ..common.html import html_to_text
@@ -12,6 +13,20 @@ from ..models import Comment, ContentItem, SourceType, HackerNewsConfig
 
 # Max top-level comments to fetch per story
 TOP_COMMENTS_LIMIT = 5
+
+
+def _hn_text(value: str) -> str:
+    """Extract HN text, restoring the links that HN shortens for display."""
+    if "..." not in value:
+        return html_to_text(value)
+    soup = BeautifulSoup(value, "lxml")
+    restored = False
+    for link in soup.find_all("a", href=True):
+        label = link.get_text()
+        if label.endswith("...") and link["href"].startswith(label[:-3]):
+            link.string = link["href"]
+            restored = True
+    return html_to_text(str(soup) if restored else value)
 
 
 class HackerNewsScraper(BaseScraper):
@@ -80,11 +95,11 @@ class HackerNewsScraper(BaseScraper):
         author = story.get("by", "unknown")
         published_at = datetime.fromtimestamp(story["time"], tz=timezone.utc)
 
-        content = html_to_text(story["text"]) if story.get("text") else None
+        content = _hn_text(story["text"]) if story.get("text") else None
         parsed_comments: List[Comment] = []
         for c in comments:
             # HN text is HTML; decode entities along with removing markup.
-            text = html_to_text(c.get("text", ""))
+            text = _hn_text(c.get("text", ""))
             # Truncate very long comments
             if len(text) > 500:
                 text = text[:497] + "..."
