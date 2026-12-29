@@ -161,7 +161,7 @@ def _connection_errors():
 ])
 def test_gemini_uses_the_configured_base_url(monkeypatch, base_url, expected):
     monkeypatch.setenv("K", "key")
-    with patch("src.ai.client.genai.Client") as sdk:
+    with patch("google.genai.Client") as sdk:
         GeminiClient(AIConfig(provider="gemini", model="m", api_key_env="K", base_url=base_url))
     assert sdk.call_args.kwargs["http_options"].base_url == expected
 
