@@ -2,7 +2,7 @@
 
 from bs4 import BeautifulSoup, NavigableString
 
-_BLOCKS = ("p", "div", "li", "pre", "blockquote", "tr", "h1", "h2", "h3", "h4", "h5", "h6")
+_BLOCKS = ("p", "div", "li", "dt", "dd", "pre", "blockquote", "tr", "h1", "h2", "h3", "h4", "h5", "h6")
 
 
 def html_to_text(value: str) -> str:

@@ -10,6 +10,8 @@ from src.common.html import feed_field, html_to_text
     ("<p>A</p>\n  <pre>  x\n\n    y</pre>", "A\n\n  x\n\n    y"),
     ("<pre><code>    indented\n    second</code></pre>", "    indented\n    second"),
     ("<p>Example<br>next line</p><pre>def f():\n    return 1</pre>", "Example\nnext line\n\ndef f():\n    return 1"),
+    ("<dl><dt>Version</dt><dd>2.0</dd><dt>Size</dt><dd>10 MB</dd></dl>", "Version\n\n2.0\n\nSize\n\n10 MB"),
+    ("<dl><dt>Release <b>date</b></dt>\n  <dd>May 1</dd></dl>", "Release date\n\nMay 1"),
     ("<b>News</b> from AT&T", "News from AT&T"),
     ("/search?a=1&lang", "/search?a=1&lang"),
 ])
