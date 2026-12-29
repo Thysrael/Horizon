@@ -7,7 +7,12 @@ services:
     container_name: horizon
     volumes:
       - ./data:/app/data
-      - ./.env:/app/.env:ro
+      - type: bind
+        source: ./.env
+        target: /app/.env
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
       - TZ=UTC
     restart: "no"
