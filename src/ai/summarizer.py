@@ -48,6 +48,11 @@ def _escape_markdown(value: object) -> str:
     return _MARKDOWN_ORDERED_START.sub(r"\1\\\2", escaped)
 
 
+def _single_line_title(value: str) -> str:
+    """Keep display titles on a single Markdown heading or list line."""
+    return " ".join(line.strip() for line in value.splitlines() if line.strip())
+
+
 def _markdown_text(value: object, language: str) -> str:
     """Escape literal text before isolating its direction in an RTL digest."""
     return isolate_ltr(_escape_markdown(value), language)
@@ -169,9 +174,9 @@ class DailySummarizer:
                         index=index,
                         global_index=global_index,
                         group_count=len(profile_items),
-                        title=normalize_language(
+                        title=_single_line_title(normalize_language(
                             artifact.title if artifact else item.title, language
-                        ),
+                        )),
                         score=(
                             analysis.score
                             if analysis and analysis.score is not None
@@ -344,7 +349,10 @@ class DailySummarizer:
         """Format a single ContentItem into Markdown."""
         artifact = item.processing.artifacts.get(language) if item.processing else None
         analysis = item.processing.analysis if item.processing else None
-        title = _markdown_text(title_override or (artifact.title if artifact else item.title), language)
+        title = _markdown_text(
+            _single_line_title(title_override or (artifact.title if artifact else item.title)),
+            language,
+        )
         raw_url = str(item.url)
         url = _safe_url(raw_url)
         score = (
