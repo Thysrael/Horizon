@@ -36,7 +36,7 @@ def parse_json_response(response: str) -> Optional[dict]:
         pass
 
     # Prefer fenced JSON over examples in the surrounding prose.
-    json_fence = re.search(r"```[ \t]*json", text, flags=re.IGNORECASE)
+    json_fence = re.search(r"```[ \t]*json\b", text, flags=re.IGNORECASE)
     if json_fence:
         try:
             return load_object(text[json_fence.end():].partition("```")[0].strip())

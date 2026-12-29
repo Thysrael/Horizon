@@ -180,6 +180,30 @@ def test_analyze_item_accepts_valid_result(fenced):
     assert item.processing.analysis.tags == ["ai", "research"]
 
 
+def test_analyze_item_uses_json_fence_after_a_jsonl_example():
+    example = {"score": 1, "reason": "example", "summary": "Example", "tags": []}
+    jsonl = {"score": 2, "reason": "jsonl", "summary": "JSONL", "tags": []}
+    final = {"score": 9, "reason": "final", "summary": "Final", "tags": []}
+
+    async def complete(**kwargs):
+        return (
+            f"Example: {json.dumps(example)}\n"
+            f"```jsonl\n{json.dumps(jsonl)}\n```\n"
+            f"```json\n{json.dumps(final)}\n```"
+        )
+
+    item = _make_item("rss:test:jsonl-then-json")
+    asyncio.run(
+        ContentAnalyzer(SimpleNamespace(complete=complete), PROFILES)._analyze_item(item)
+    )
+
+    assert item.processing is not None
+    assert item.processing.analysis is not None
+    assert item.processing.analysis.score == 9
+    assert item.processing.analysis.reason == "final"
+    assert item.processing.analysis.summary == "Final"
+
+
 def test_analyze_item_includes_twitter_view_count_in_prompt():
     requests = []
 

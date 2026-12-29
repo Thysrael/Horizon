@@ -35,6 +35,26 @@ def test_fenced_object_takes_precedence_over_example_in_prose():
         assert parse_json_response('Example: {"score": 1}\n' + block) == answer
 
 
+def test_json_fence_is_not_a_prefix_of_jsonl_or_json5():
+    example = {"score": 1, "reason": "prose", "summary": "Example"}
+    jsonl = {"score": 2, "reason": "jsonl", "summary": "JSONL"}
+    answer = {"score": 9, "reason": "final", "summary": "Final"}
+    response = (
+        f"Example: {json.dumps(example)}\n"
+        f"```jsonl\n{json.dumps(jsonl)}\n```\n"
+        f"```json\n{json.dumps(answer)}\n```"
+    )
+    assert parse_json_response(response) == answer
+    json5 = (
+        f"Example: {json.dumps(example)}\n"
+        f"```json5\n{json.dumps(jsonl)}\n```\n"
+        f"```json\n{json.dumps(answer)}\n```"
+    )
+    assert parse_json_response(json5) == answer
+    # A jsonl block alone is not a JSON fence. Brace scanning may still find the object.
+    assert parse_json_response(f"```jsonl\n{json.dumps(jsonl)}\n```") == jsonl
+
+
 def test_answer_after_reasoning_wins_over_a_draft_in_it():
     for draft in ('{"score": 5}', '```json\n{"score": 5}\n```'):
         for answer in ('{"score": 9}', '```json\n{"score": 9}\n```', '```JSON\n{"score": 9}\n```'):
