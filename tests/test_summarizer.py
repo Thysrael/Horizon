@@ -233,7 +233,7 @@ def test_arabic_summary_uses_localized_labels_and_artifact(localized_summarizer)
     assert "## أخبار التقنية\n" in result
     assert "**الخلفية:** وصف الخبر." in result
     assert "「" not in result
-    # The line still starts with the source type, which horizon.js looks for.
+    # Only the author needs isolation; keep the source, date and discussion link in order.
     assert "\nrss · \u2066tester\u2069 · 25/04/2026 08:00 · [النقاش](https://example.com/discussion)" in result
     assert "<summary>المراجع</summary>" in result
     # Tags, source metadata and English source titles are isolated; Arabic text is left alone.

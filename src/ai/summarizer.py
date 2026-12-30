@@ -3,6 +3,7 @@
 import html
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
@@ -234,6 +235,7 @@ class DailySummarizer:
 
     def render_view(
         self, view: DailySummaryView, date: str, total_fetched: int, *, overview: bool = False,
+        style_line: Callable[[str, str], str] | None = None,
     ) -> str:
         """Render the same grouped index with article links or local digest anchors."""
         language = view.language
@@ -264,6 +266,7 @@ class DailySummarizer:
                     body.append(self._format_item(
                         entry.item, labels, language, entry.index, heading_level=3,
                         anchor_id=entry.anchor_id, title_override=entry.title, score_override=entry.score,
+                        style_line=style_line,
                     ))
             sections.append("\n".join(entries))
 
@@ -310,6 +313,7 @@ class DailySummarizer:
         anchor_id: Optional[str] = None,
         title_override: Optional[str] = None,
         score_override: float | str | None = None,
+        style_line: Callable[[str, str], str] | None = None,
     ) -> str:
         """Format a single ContentItem into Markdown."""
         artifact = item.processing.artifacts.get(language) if item.processing else None
@@ -347,7 +351,7 @@ class DailySummarizer:
         source_parts = [_escape_markdown(source_type)]
         if meta.get("subreddit"):
             source_parts.append(_markdown_text(f"r/{meta['subreddit']}", language))
-        # Names are isolated one by one: horizon.js finds the source line by its first word.
+        # Isolate names individually so the separators keep their position in RTL text.
         name = meta.get("feed_name") or item.author or "unknown"
         names = github_stargazers(item)
         if len(names) <= 1 or meta.get("event_type") != "WatchEvent" or name not in names:
@@ -374,7 +378,7 @@ class DailySummarizer:
             lines.extend(["", summary])
         if primary_content.strip():
             lines.extend(["", primary_content])
-        lines.extend(["", source_line])
+        lines.extend(["", style_line("source", source_line) if style_line else source_line])
 
         if artifact:
             for block in artifact.blocks:
@@ -410,8 +414,8 @@ class DailySummarizer:
         tags = [tag for tag in map(_code_span, analysis.tags) if tag] if analysis else []
         if tags:
             tags_str = labels["tag_separator"].join([isolate(f"`#{tag}`", language) for tag in tags])
-            lines.append("")
-            lines.append(f"**{labels['tags']}**: {tags_str}")
+            tag_line = f"**{labels['tags']}**: {tags_str}"
+            lines.extend(["", style_line("tag", tag_line) if style_line else tag_line])
 
         lines.append("")
         lines.append("---")

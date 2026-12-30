@@ -5,12 +5,12 @@ from datetime import datetime, timezone
 
 from rich.console import Console
 
-from ..ai.summarizer import DailySummarizer
+from ..ai.summarizer import DailySummarizer, DailySummaryView
 from ..models import Config, ContentItem
 from ..processing import ProfileRegistry
 from ..storage.manager import StorageManager
 from .email import EmailManager
-from .pages import save_pages_post
+from .pages import save_pages_post, style_metadata_line
 from .webhook import WebhookNotifier
 from .wechat import WeChatNotifier
 
@@ -79,7 +79,7 @@ class DigestPublisher:
             summary = self.summarizer.render_view(view, date, total_fetched)
             path = self.storage.save_daily_summary(date, summary, language=lang)
             self.console.print(f"{self.icons['save']} Saved {lang.upper()} summary to: {path}\n", markup=False)
-            digest = PublishedDigest(lang, pages_saved=self._publish_pages(summary, date, lang))
+            digest = PublishedDigest(lang, pages_saved=self._publish_pages(view, date, total_fetched))
             published.append(digest)
 
             if self.email:
@@ -103,9 +103,11 @@ class DigestPublisher:
                 digest.deliveries["WeChat"] = DeliveryCount(int(result.sent), 0 if result.language_filtered else 1)
         return published
 
-    def _publish_pages(self, summary: str, date: str, lang: str) -> bool:
+    def _publish_pages(self, view: DailySummaryView, date: str, total_fetched: int) -> bool:
         # The local archive is required, but a failed Pages copy must not block delivery.
+        lang = view.language
         try:
+            summary = self.summarizer.render_view(view, date, total_fetched, style_line=style_metadata_line)
             path = save_pages_post(summary, date, lang)
         except (OSError, ValueError) as exc:
             self.console.print(

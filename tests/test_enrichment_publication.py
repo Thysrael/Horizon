@@ -376,6 +376,34 @@ def test_escape_jekyll_liquid_neutralizes_endraw_breakouts():
     assert "{% endraw %}{{ '{%' }} endraw %}" in escaped
 
 
+@pytest.mark.parametrize("lang", ["pa", "si", "ar"])
+def test_only_pages_styles_source_and_tags(pipeline, tmp_path, lang):
+    from src.ai.localization import get_labels
+
+    orchestrator, items = pipeline
+    publisher = orchestrator.publisher
+    publisher.languages = [lang]
+    item = items[0]
+    item.source_type = SourceType.GOOGLE_NEWS
+    item.author = "Publisher"
+    item.metadata["discussion_url"] = "https://example.com/discussion"
+    item.processing.analysis.tags = ["AI"]
+    item.processing.artifacts[lang] = ContentArtifact(
+        language=lang, title="News",
+        blocks=[ContentBlock(id="summary", title="Summary", content="rss · ordinary text · 123", primary=True)],
+    )
+
+    asyncio.run(publisher.publish([item], total_fetched=1, date="2026-04-01"))
+    post = (tmp_path / f"docs/_posts/2026-04-01-summary-{lang}.md").read_text()
+    assert post.count("{: .source-line}") == post.count("{: .tag-line}") == 1
+    assert "](https://example.com/discussion)\n{: .source-line}" in post
+    assert f"**{get_labels(lang)['tags']}**:" in post.split("\n{: .tag-line}")[0].splitlines()[-1]
+    archive = (publisher.storage.summaries_dir / f"horizon-2026-04-01-{lang}.md").read_text()
+    assert "{: ." not in archive
+    assert publisher.webhook.send_daily_summary.await_args.kwargs["summary"] == archive
+    publisher.wechat.send_daily_summary.assert_awaited_once_with(archive, lang)
+
+
 def test_published_pages_post_escapes_liquid_while_preserving_other_outputs(pipeline, tmp_path, monkeypatch):
     orchestrator, items = pipeline
     item = items[0]
