@@ -704,9 +704,13 @@ class ChainedAIClient(AIClient):
                 if i < len(self.configs) - 1:
                     logger.warning(
                         "Provider %s failed (%s), falling back to %s...",
-                        self.configs[i].provider.value, exc, self.configs[i + 1].provider.value,
+                        self.configs[i].provider.value,
+                        _fallback_error_detail(exc),
+                        self.configs[i + 1].provider.value,
                     )
-        raise RuntimeError(f"All providers failed. Last error: {last_error}")
+        raise RuntimeError(
+            f"All providers failed. Last error: {_fallback_error_detail(last_error)}"
+        )
 
     @staticmethod
     def _should_fallback(exc: Exception) -> bool:
@@ -736,6 +740,22 @@ class ChainedAIClient(AIClient):
         if "empty response" in msg:
             return True
         return False
+
+
+def _fallback_error_detail(exc: Optional[Exception]) -> str:
+    """Keep provider diagnostics without copying raw exception text."""
+    if exc is None:
+        return "unknown error"
+    status = getattr(exc, "status_code", None)
+    if not (isinstance(status, int) and 100 <= status <= 599):
+        code = getattr(exc, "code", None)
+        status = code if isinstance(code, int) and 100 <= code <= 599 else None
+    detail = type(exc).__name__
+    if status is not None:
+        return f"{detail} HTTP {status}"
+    if str(exc) == "Empty response from provider":
+        return "Empty response from provider"
+    return detail
 
 
 def _create_chained_client(config: AIConfig) -> ChainedAIClient:
