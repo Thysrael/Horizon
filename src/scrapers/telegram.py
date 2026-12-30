@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import List, Optional
 
@@ -42,32 +43,71 @@ class TelegramScraper(BaseScraper):
         tasks = []
         for channel_cfg in self.telegram_config.channels:
             if channel_cfg.enabled:
-                tasks.append(result.collect(channel_cfg.channel, self._fetch_channel(channel_cfg, since)))
+                tasks.append(self._collect_channel(result, channel_cfg, since))
 
         await asyncio.gather(*tasks)
         return result
 
-    async def _fetch_channel(self, cfg: TelegramChannelConfig, since: datetime) -> List[ContentItem]:
+    async def _collect_channel(self, result: FetchResult, cfg: TelegramChannelConfig, since: datetime) -> None:
+        try:
+            async for items in self._channel_pages(cfg, since):
+                result.items.extend(items)
+        except Exception as exc:
+            result.fail(cfg.channel, exc)
+        else:
+            result.successful += 1
+
+    async def _channel_pages(
+        self, cfg: TelegramChannelConfig, since: datetime
+    ) -> AsyncIterator[List[ContentItem]]:
+        """Yield the newest page first so a later failure cannot discard its posts."""
+        remaining = cfg.fetch_limit
+        params = {}
+        while remaining > 0:
+            soup = await self._fetch_page(cfg.channel, params)
+            messages = soup.select("div.tgme_widget_message[data-post]")[-remaining:]
+            # Telegram redirects group previews to a landing page with HTTP 200.
+            if not messages and soup.select_one("div.tgme_page"):
+                raise ValueError("Telegram returned a landing page. Use a public channel with a web preview.")
+
+            items = (self._parse_message(msg, cfg, since) for msg in messages)
+            yield [item for item in items if item]
+
+            # A page holds about 20 posts, oldest first, and links to the page before it.
+            older = soup.select_one("a.tme_messages_more[data-before]")
+            if not messages or not older:
+                break
+            oldest = self._published_at(messages[0])
+            if oldest and oldest < ensure_utc(since):
+                break
+            remaining -= len(messages)
+            params = {"before": older["data-before"]}
+
+    async def _fetch_page(self, channel: str, params: dict[str, str]) -> BeautifulSoup:
         headers = {"User-Agent": USER_AGENT}
         failures = []
 
         for web_base in TELEGRAM_WEB_BASES:
-            url = f"{web_base}/{cfg.channel}"
+            url = f"{web_base}/{channel}"
             try:
-                response = await self.client.get(url, headers=headers, follow_redirects=True, timeout=120.0)
+                response = await self.client.get(
+                    url, params=params, headers=headers, follow_redirects=True, timeout=120.0
+                )
                 if response.status_code == 429:
                     retry_after = retry_delay_within_budget(response.headers.get("Retry-After"))
                     if retry_after is not None:
-                        logger.warning("Telegram rate limited for %s, retrying after %gs", cfg.channel, retry_after)
+                        logger.warning("Telegram rate limited for %s, retrying after %gs", channel, retry_after)
                         await asyncio.sleep(retry_after)
-                        response = await self.client.get(url, headers=headers, follow_redirects=True, timeout=120.0)
+                        response = await self.client.get(
+                            url, params=params, headers=headers, follow_redirects=True, timeout=120.0
+                        )
                 response.raise_for_status()
-                return self._parse_channel_html(response.text, cfg, since)
+                return BeautifulSoup(response.text, "html.parser")
             except httpx.HTTPError as exc:
                 failures.append(exc)
                 logger.warning(
                     "Telegram request failed for %s via %s: [%s] %r",
-                    cfg.channel,
+                    channel,
                     web_base,
                     type(exc).__name__,
                     exc,
@@ -75,25 +115,14 @@ class TelegramScraper(BaseScraper):
 
         last_failure = failures[-1]
         raise RuntimeError(
-            f"All Telegram endpoints failed for {cfg.channel}: "
+            f"All Telegram endpoints failed for {channel}: "
             f"{type(last_failure).__name__}: {last_failure}"
         ) from last_failure
 
-    def _parse_channel_html(
-        self, html: str, cfg: TelegramChannelConfig, since: datetime
-    ) -> List[ContentItem]:
-        soup = BeautifulSoup(html, "html.parser")
-        messages = soup.select("div.tgme_widget_message[data-post]")
-        # Telegram redirects group previews to a landing page with HTTP 200.
-        if not messages and soup.select_one("div.tgme_page"):
-            raise ValueError("Telegram returned a landing page. Use a public channel with a web preview.")
-
-        items = []
-        for msg in messages[-cfg.fetch_limit:]:
-            item = self._parse_message(msg, cfg, since)
-            if item:
-                items.append(item)
-        return items
+    @staticmethod
+    def _published_at(msg_el) -> Optional[datetime]:
+        time_el = msg_el.select_one("time[datetime]")
+        return parse_timestamp(time_el["datetime"]) if time_el else None
 
     def _parse_message(
         self, msg_el, cfg: TelegramChannelConfig, since: datetime
@@ -105,8 +134,7 @@ class TelegramScraper(BaseScraper):
         if not msg_id:
             return None
 
-        time_el = msg_el.select_one("time[datetime]")
-        published_at = parse_timestamp(time_el["datetime"]) if time_el else None
+        published_at = self._published_at(msg_el)
         if published_at is None or published_at < ensure_utc(since):
             return None
 
