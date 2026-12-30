@@ -30,7 +30,7 @@
 
 [📖 Démo en direct](https://thysrael.github.io/Horizon/) · [✨ Quoi de neuf](#quoi-de-neuf) · [📋 Guide de configuration](https://thysrael.github.io/Horizon/configuration) · [💬 Groupes QQ](#communauté)
 
-[English](../../README.md) · [简体中文](README.zh.md) · [日本語](README.ja.md) · **Français**
+[English](../../README.md) · [简体中文](README.zh.md) · [日本語](README.ja.md) · **Français** · [한국어](README.ko.md)
 
 </div>
 
