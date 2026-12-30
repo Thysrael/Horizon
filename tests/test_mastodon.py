@@ -191,6 +191,22 @@ def test_account_filters_and_limit(include):
     )
 
 
+def test_media_descriptions_keep_posts_without_text():
+    media = [{"description": "Chart: 3x faster"}, {"description": None}, {"description": "Table of results"}]
+    payload = [
+        status("images", "", media_attachments=media),
+        status("text", "Our results", media_attachments=media),
+        status("long", "", media_attachments=[{"description": "x" * 90}]),
+        status("no-description", "", media_attachments=[{"description": None}]),
+    ]
+    result = fetch(lambda _: httpx.Response(200, json=payload), hashtags=[HASHTAG])
+    assert [(item.title, item.content) for item in result.items] == [
+        ("Chart: 3x faster", "Chart: 3x faster\nTable of results"),
+        ("Our results", "Our results\n\nMedia description:\nChart: 3x faster\nTable of results"),
+        ("x" * 80, "x" * 90),
+    ]
+
+
 def test_html_cards_polls_spoiler_and_malformed_statuses():
     payload = [
         None,

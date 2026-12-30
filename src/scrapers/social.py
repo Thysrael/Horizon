@@ -62,6 +62,21 @@ def card_text(card: dict, url: str) -> str:
     return "\n".join(filter(None, parts))
 
 
+def join_field(entries: Any, key: str) -> str:
+    """Join one text field of an API list, such as poll options or image descriptions."""
+    if not isinstance(entries, list):
+        return ""
+    values = (str(entry.get(key) or "").strip() for entry in entries if isinstance(entry, dict))
+    return "\n".join(filter(None, values))
+
+
+def add_media_description(content: str, description: str) -> str:
+    """Append image or video descriptions, labeled when the post has other text."""
+    if content and description:
+        return f"{content}\n\nMedia description:\n{description}"
+    return content or description
+
+
 def count_or_zero(value: Any) -> int:
     try:
         return int(value)

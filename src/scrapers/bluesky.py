@@ -25,9 +25,11 @@ from ..models import (
 from .base import BaseScraper, FetchResult
 from .social import (
     FeedRequest,
+    add_media_description,
     card_text,
     collect_feeds,
     count_or_zero,
+    join_field,
     post_title,
     repost_metadata,
 )
@@ -179,12 +181,14 @@ class BlueskyScraper(BaseScraper):
         card_url = str(external.get("uri") or "").strip()
         text = self._append_missing_links(raw_text, record.get("facets"), card_url)
         quoted = self._quoted_text(embed)
+        alt_text = self._alt_text(embed)
         external_title = str(external.get("title") or "").strip()
-        title = post_title(raw_text, fallback=external_title or quoted or "")
+        title = post_title(raw_text, fallback=external_title or quoted or "") or post_title(alt_text)
         if not title:
             return None
 
         content = "\n\n".join(filter(None, (text, card_text(external, card_url), quoted)))
+        content = add_media_description(content, alt_text)
         url = f"{POST_URL_BASE}/profile/{handle}/post/{rkey}"
         metadata = {
             "handle": handle,
@@ -248,6 +252,15 @@ class BlueskyScraper(BaseScraper):
                 return nested
         external = embed.get("external")
         return external if isinstance(external, dict) else None
+
+    @staticmethod
+    def _alt_text(embed: Any) -> str:
+        """Return the author's descriptions of the attached images or video."""
+        if not isinstance(embed, dict):
+            return ""
+        media = embed.get("media") if isinstance(embed.get("media"), dict) else embed
+        images = media.get("images")
+        return join_field(images if isinstance(images, list) else [media], "alt")
 
     @staticmethod
     def _quoted_text(embed: Any) -> str | None:
