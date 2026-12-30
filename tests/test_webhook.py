@@ -986,6 +986,32 @@ class TestSendDailySummary:
         assert blog_message["profile_item_count"] == 1
         del os.environ[_TEST_URL_ENV]
 
+    @pytest.mark.parametrize("lang, languages, allowed", [
+        ("ZH", ["zh"], True),
+        ("zh-CN", ["en", "zh_CN"], True),
+        ("zh_CN", ["zh-CN"], True),
+        ("zh-TW", ["zh-CN"], False),
+        ("zh-CN", ["zh"], False),
+        ("zh-CN", [], True),
+    ])
+    def test_language_filter_matches_whole_tags(self, monkeypatch, lang, languages, allowed):
+        monkeypatch.setenv(_TEST_URL_ENV, _TEST_URL)
+        config = WebhookConfig(enabled=True, url_env=_TEST_URL_ENV, languages=languages)
+        notifier = WebhookNotifier(config)
+        sent = WebhookDeliveryResult(WebhookDeliveryStatus.SUCCESS, status_code=200)
+        with patch.object(notifier, "notify", return_value=sent) as notify:
+            results = _run_async(notifier.send_daily_summary(
+                summary="Briefing", important_items=[_make_item()], all_items_count=1,
+                date="2026-04-24", lang=lang, summarizer=DailySummarizer(),
+            ))
+        if allowed:
+            notify.assert_awaited_once()
+            assert notify.await_args.args[0]["language"] == lang
+            assert results == [sent]
+        else:
+            notify.assert_not_called()
+            assert results == []
+
     def test_language_filter_skips_non_matching_lang(self):
         """webhook.languages=['zh'] skips 'en' language."""
         os.environ[_TEST_URL_ENV] = _TEST_URL

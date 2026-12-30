@@ -271,6 +271,18 @@ class AIModelConfig(BaseModel):
         return self
 
 
+def _language_key(language: str) -> str:
+    return language.replace("_", "-").casefold()
+
+
+def language_allowed(language: str, languages: Optional[List[str]]) -> bool:
+    """Match whole output tags without changing the configured spelling."""
+    if not languages:
+        return True
+    key = _language_key(language)
+    return any(_language_key(tag) == key for tag in languages)
+
+
 class AISettings(BaseModel):
     temperature: float = 0.3
     max_tokens: int = 4096
@@ -287,7 +299,7 @@ class AISettings(BaseModel):
         invalid = [language for language in languages if not language_tag.fullmatch(language)]
         if invalid:
             raise ValueError(f"invalid language code: {invalid[0]!r}")
-        language_keys = [language.replace("_", "-").casefold() for language in languages]
+        language_keys = [_language_key(language) for language in languages]
         if len(language_keys) != len(set(language_keys)):
             raise ValueError("output languages must be unique")
         return languages

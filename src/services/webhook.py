@@ -19,7 +19,7 @@ from ..ai.summarizer import DailySummarizer
 from ..cli.icons import get_icons
 from ..common.retry import retry_delay_within_budget
 from ..common.url_security import UnsafeURLError, safe_request, validate_http_url
-from ..models import ContentItem, WebhookConfig
+from ..models import ContentItem, WebhookConfig, language_allowed
 from . import feishu, wecom
 
 logger = logging.getLogger(__name__)
@@ -411,7 +411,7 @@ class WebhookNotifier:
         summarizer: DailySummarizer,
     ) -> List[dict[str, Any]]:
         """Build the variables for all webhook messages for one language."""
-        if self.config.languages and lang not in self.config.languages:
+        if not language_allowed(lang, self.config.languages):
             return []
 
         base_vars = {

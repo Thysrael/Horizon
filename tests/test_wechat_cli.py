@@ -75,6 +75,21 @@ def test_dry_run_needs_neither_session_nor_network(monkeypatch, tmp_path, capsys
     assert "No message was sent" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("lang, languages, allowed", [
+    ("ZH", ["zh"], True),
+    ("zh-CN", ["zh_CN"], True),
+    ("zh-TW", ["zh-CN"], False),
+    ("zh-CN", ["zh"], False),
+])
+def test_dry_run_language_filter(monkeypatch, tmp_path, capsys, lang, languages, allowed):
+    use_config(monkeypatch, tmp_path, languages=languages)
+    monkeypatch.setattr("sys.argv", ["horizon-wechat", "test", "--dry-run", "--lang", lang])
+    wechat_cli.main()
+    output = capsys.readouterr().err
+    assert ("No message was sent" in output) is allowed
+    assert ("filtered out" in output) is not allowed
+
+
 def test_sending_test_requires_enabled_config(monkeypatch, tmp_path):
     use_config(monkeypatch, tmp_path)
     monkeypatch.setattr("sys.argv", ["horizon-wechat", "test"])
