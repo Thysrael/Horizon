@@ -55,6 +55,30 @@ def test_rss_ids_are_deterministic() -> None:
     assert first_item.profile == "rss-profile"
 
 
+@pytest.mark.parametrize("guid", ["", "   "], ids=["empty", "whitespace"])
+def test_blank_guids_use_article_links_for_ids(guid) -> None:
+    def item(link):
+        return f"""<item><title>Daily update</title><link>{link}</link>
+            <guid isPermaLink="false">{guid}</guid>
+            <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate></item>"""
+
+    links = ["https://example.com/a", "https://example.com/b"]
+    entries = "".join(item(link) for link in links)
+    feed = f'<rss version="2.0"><channel><title>Test</title>{entries}</channel></rss>'
+    source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
+
+    async def fetch(body):
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, text=body))
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await RSSScraper([source], client).fetch(_SINCE)
+
+    result = asyncio.run(fetch(feed))
+    without_guid = asyncio.run(fetch(feed.replace(f'<guid isPermaLink="false">{guid}</guid>', "")))
+    assert [str(i.url) for i in result.items] == links
+    assert len({i.id for i in result.items}) == 2
+    assert [i.id for i in result.items] == [i.id for i in without_guid.items]
+
+
 def test_timezone_less_pubdate_is_treated_as_utc() -> None:
     client = _make_feed_client(_FEED.replace(" GMT", ""))
     source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")

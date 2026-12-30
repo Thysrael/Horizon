@@ -226,16 +226,16 @@ class RSSScraper(BaseScraper):
                 if not published_at or published_at < since:
                     continue
 
-                entry_id = entry.get("id", entry.get("link", ""))
-                if not str(entry_id).strip():
-                    # No guid and no link: use title and date so such entries
-                    # do not all share one ID.
-                    entry_id = f"{entry.get('title', '')}\n{published_at.isoformat()}"
-                entry_hash = hashlib.sha256(str(entry_id).encode("utf-8")).hexdigest()[:16]
                 raw_link = entry.get("link")
                 link_missing = raw_link is None or (
                     isinstance(raw_link, str) and not raw_link.strip()
                 )
+                entry_id = entry.get("id")
+                if entry_id is None or not str(entry_id).strip():
+                    # Treat a blank guid like an absent one: prefer the article link.
+                    entry_id = (f"{entry.get('title', '')}\n{published_at.isoformat()}"
+                                if link_missing else raw_link)
+                entry_hash = hashlib.sha256(str(entry_id).encode("utf-8")).hexdigest()[:16]
                 if link_missing:
                     item_url = safe_feed_url
                 else:
