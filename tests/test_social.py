@@ -9,6 +9,8 @@ from src.scrapers.social import post_title
 @pytest.mark.parametrize("prefix, expected", [
     ("GPT-6.3 is out. ", "GPT-6.3 is out."),
     ("Ask @jay.bsky.social! ", "Ask @jay.bsky.social!"),
+    ("Following @alice.例え.jp ", "Following @alice.例え.jp ".ljust(80, "x")),
+    ("Café au lait. Suite ", "Café au lait."),
     ("It works!🔥 ", "It works!"),
     ("What?! Really ", "What?!"),
     ("模型发布了。", "模型发布了。"),
@@ -20,13 +22,6 @@ def test_long_post_title_ends_at_a_sentence(prefix, expected):
 
 def test_telegram_keeps_english_punctuation_until_a_cjk_sentence_end():
     assert post_title("One. Two。" + "x" * 90, cjk_only=True) == "One. Two。"
-
-
-def test_long_post_title_keeps_a_non_ascii_domain_after_a_handle():
-    line = "Following @alice.例え.jp " + "x" * 90 + ". End"
-    assert post_title(line) == line[:80]
-    assert post_title("Café au lait. Suite " + "x" * 90) == "Café au lait."
-    assert post_title("It works!🔥 " + "x" * 90 + ". End") == "It works!"
 
 
 def test_timestamps_normalize_to_utc():

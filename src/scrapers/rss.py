@@ -136,13 +136,14 @@ class RSSScraper(BaseScraper):
         sources = [source for source in self.config["sources"] if source.enabled]
         slots = asyncio.Semaphore(MAX_CONCURRENT_FEEDS)
         host_locks = {source.url.host: asyncio.Lock() for source in sources}
+        limited_hosts: set[str | None] = set()
 
         async def fetch_source(source: RSSSourceConfig) -> FetchResult:
             # Wait for the host before occupying a global slot, so queued feeds
             # from one host cannot prevent other hosts from making progress.
             async with host_locks[source.url.host], slots:
                 try:
-                    return await self._fetch_feed(source, since)
+                    return await self._fetch_feed(source, since, limited_hosts)
                 except Exception as exc:
                     failure = FetchResult()
                     safe_url = _sanitize_feed_url(str(source.url))
@@ -164,13 +165,14 @@ class RSSScraper(BaseScraper):
         return result
 
     async def _fetch_feed(
-        self, source: RSSSourceConfig, since: datetime
+        self, source: RSSSourceConfig, since: datetime, limited_hosts: set[str | None]
     ) -> FetchResult:
         """Fetch items from a single RSS feed.
 
         Args:
             source: RSS feed configuration
             since: Only fetch items after this time
+            limited_hosts: Hosts awaiting a successful response after a final 429
 
         Returns:
             FetchResult: Feed content items and entry failures
@@ -180,13 +182,16 @@ class RSSScraper(BaseScraper):
         # Expand environment variables in URL (e.g. ${LWN_TOKEN})
         feed_url = _expand_feed_url(source)
         safe_feed_url = _sanitize_feed_url(str(source.url))
-        for attempt in range(RATE_LIMIT_RETRIES + 1):
+        # When the previous feed of this host waited in vain, try once without waiting.
+        host = source.url.host
+        retries = 0 if host in limited_hosts else RATE_LIMIT_RETRIES
+        for attempt in range(retries + 1):
             response = await self.client.get(
                 feed_url,
                 follow_redirects=True,
                 headers={"User-Agent": RSS_USER_AGENT},
             )
-            if response.status_code != 429 or attempt == RATE_LIMIT_RETRIES:
+            if response.status_code != 429 or attempt == retries:
                 break
             delay = retry_after_seconds(
                 response.headers.get("Retry-After"), default=RATE_LIMIT_BACKOFF_SEC * (attempt + 1)
@@ -199,10 +204,14 @@ class RSSScraper(BaseScraper):
                 break
             logger.info(
                 "RSS feed %s rate-limited (429); retrying in %.0fs (%d/%d)",
-                source.name, delay, attempt + 1, RATE_LIMIT_RETRIES,
+                source.name, delay, attempt + 1, retries,
             )
             await asyncio.sleep(delay)
+        if response.status_code == 429 and host not in limited_hosts:
+            limited_hosts.add(host)
+            logger.warning("RSS host %s is still rate-limited; trying its other feeds once each", host)
         response.raise_for_status()
+        limited_hosts.discard(host)
         feed = feedparser.parse(io.BytesIO(response.content), response_headers=dict(response.headers))
         if not validate_feed(feed, allow_mislabeled=True):
             raise ValueError("Invalid RSS/Atom feed")

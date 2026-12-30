@@ -328,8 +328,18 @@ def test_arabic_digest_falls_back_to_the_default_profile_name():
     assert f"**{name}**" in overview
 
 
-def test_every_language_defines_the_same_labels():
-    assert {frozenset(labels) for labels in LABELS.values()} == {frozenset(LABELS["en"])}
+def test_profile_name_matches_equivalent_language_tags():
+    summarizer = DailySummarizer(profile_names={"news": {"ur-Latn": "Khabrein"}})
+    assert summarizer.profile_name("news", "UR_latn") == "Khabrein"
+
+
+@pytest.mark.parametrize("language", LABELS)
+def test_digest_labels_render(language):
+    for template in LABELS[language].values():
+        assert template.format(
+            dt=datetime(2026, 1, 2, 12, 30), date="2026-01-02",
+            title="News", total=10, selected=3, index=1,
+        )
 
 
 def test_russian_empty_summary_is_localized():

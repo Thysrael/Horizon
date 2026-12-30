@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -359,7 +358,7 @@ class TestFactoryFunction:
                     base_url=base_url,
                     http_client=http_client,
                 )
-                with patch("src.ai.client.AsyncAnthropic", return_value=sdk_client):
+                with patch("anthropic.AsyncAnthropic", return_value=sdk_client):
                     client = create_ai_client(_make_config(base_url=base_url))
                     assert isinstance(client, AnthropicClient)
                     return await client.complete(system="test", user="hello")

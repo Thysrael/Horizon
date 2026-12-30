@@ -197,15 +197,24 @@ Generated briefings are saved to `data/summaries/` (or `<data-dir>/summaries/`).
 
 **Docker**
 
+Compose mounts `.env` as a read-only file. If a previous run created a
+directory named `.env`, check its contents and move it outside the checkout
+before copying the examples. If you can't move it, use a fresh checkout.
+An empty `.env` works if you supply credentials another way.
+
 ```bash
 git clone https://github.com/Thysrael/Horizon.git
 cd Horizon
+
+# Create missing files, then add your API keys to .env and edit your sources in data/config.json.
+test -e .env || cp .env.example .env
+test -e data/config.json || cp data/config.example.json data/config.json
 
 # Optional: build with comma-separated extras before the first run
 docker compose build --build-arg EXTRAS=openbb horizon
 
 # Run
-docker compose run --rm horizon [OPTIONS]
+docker compose run --rm horizon
 ```
 
 Full-text extraction with `trafilatura` is included in the base install. The `twitter` extra requires a Playwright browser and system packages not installed in the default `Dockerfile`.

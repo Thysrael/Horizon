@@ -1,32 +1,21 @@
 """AI client abstraction supporting multiple providers."""
 
 import asyncio
+import logging
 import os
 import re
+import sys
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
+
 import httpx
-import aiohttp
-from openai import (
-    APIConnectionError as OpenAIConnectionError,
-    APIStatusError as OpenAIStatusError,
-    AsyncAzureOpenAI,
-    AsyncOpenAI,
-)
-from anthropic import (
-    APIConnectionError as AnthropicConnectionError,
-    AsyncAnthropic,
-    BadRequestError as AnthropicBadRequestError,
-)
-from google import genai
-from google.genai import types
-
-
-import logging
 
 from ..models import AIConfig, AIModelList, AIProvider, AI_PROVIDER_DEFAULTS
 from .tokens import record_usage
 from .errors import AIProviderUnavailableError
+
+if TYPE_CHECKING:
+    from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)
 
@@ -104,29 +93,41 @@ def _normalize_ollama_base_url(base_url: str) -> str:
     return f"{normalized}/v1"
 
 
-def _is_temperature_unsupported(message: str) -> bool:
-    for clause in re.split(r"[.;\n]", message.lower()):
-        if "temperature" in clause and (
-            "deprecated" in clause
-            or "not support" in clause
-            or "unsupported" in clause
-            or "only the default" in clause
-            or "may only be set to 1" in clause
-            or "only 1 is allowed" in clause
-            # Anthropic: "temperature: Extra inputs are not permitted"
-            or "extra inputs are not permitted" in clause
-        ):
-            return True
-    return False
+_PARAMETER = r"\b(temperature|max_tokens|max_completion_tokens)\b"
+# Match the rejected name, not a suggested replacement or a value in another clause.
+_REJECTION_PATTERNS = (
+    rf"\b(?:unsupported|unknown parameter|not support)\b(?: parameter)?[:\s]+{_PARAMETER}",
+    rf"{_PARAMETER}(?: parameter)?[:\s]+(?:is\s+)?(?:unsupported|not supported|deprecated)\b",
+    (r"\b(temperature)[:\s]+(?:may only be set to 1\b|only 1 is allowed|"
+     r"only the default|extra inputs are not permitted)"),
+    r"\b(temperature) does not support [\d.]+(?: with this model)?\.\s*only the default\b",
+)
 
 
-def _is_token_limit_unsupported(message: str, use_max_completion_tokens: bool) -> bool:
-    """Only switch token-limit parameters when the sent parameter is rejected."""
-    lowered = message.lower()
-    token_param = "max_completion_tokens" if use_max_completion_tokens else "max_tokens"
-    return re.search(rf"\b{re.escape(token_param)}\b", lowered) is not None and any(
-        marker in lowered for marker in ("unsupported", "not support", "unknown parameter")
-    )
+def _rejected_parameter(exc: Exception) -> str | None:
+    """Prefer SDK error fields. A mention elsewhere in the message isn't a rejection."""
+    body = getattr(exc, "body", None)
+    detail = body.get("error", body) if isinstance(body, dict) else {}
+    if not isinstance(detail, dict):
+        detail = {}
+    param = detail.get("param") or getattr(exc, "param", None)
+    code = detail.get("code") or getattr(exc, "code", None)
+    if param and code in ("unsupported_parameter", "unknown_parameter"):
+        return param if isinstance(param, str) else None
+    # An invalid value alone does not justify switching parameter names or
+    # permanently omitting temperature. Allow explicit default-only diagnostics.
+    if code == "unsupported_value" and param != "temperature":
+        return None
+
+    message = detail.get("message") or str(exc)
+    if not isinstance(message, str):
+        return None
+    message = re.sub(r"""['"`]""", "", message.lower())
+    names = {name for pattern in _REJECTION_PATTERNS for name in re.findall(pattern, message)}
+    if len(names) != 1:
+        return None
+    name = names.pop()
+    return name if not param or param == name else None
 
 
 def _chat_extra_body(extra_body: dict, include_temperature: bool, use_max_completion_tokens: bool) -> dict:
@@ -142,7 +143,8 @@ def _chat_extra_body(extra_body: dict, include_temperature: bool, use_max_comple
 
 
 def _warn_if_cut_off(stop_reason: Any, model: str, max_tokens: int) -> None:
-    if stop_reason in ("length", "max_tokens", types.FinishReason.MAX_TOKENS):
+    # OpenAI, Anthropic and Gemini each use their own name for this.
+    if stop_reason in ("length", "max_tokens", "MAX_TOKENS"):
         logger.warning(
             "Response from %s was truncated at %d tokens. Consider increasing ai.max_tokens.",
             model, max_tokens,
@@ -199,6 +201,8 @@ class AnthropicClient(AIClient):
         if config.base_url:
             kwargs["base_url"] = config.base_url
 
+        from anthropic import AsyncAnthropic
+
         self.client = AsyncAnthropic(**kwargs)
         self.model = config.model
         self.temperature = config.temperature
@@ -226,6 +230,8 @@ class AnthropicClient(AIClient):
         temperature = self.temperature if temperature is None else temperature
         max_tokens = self.max_tokens if max_tokens is None else max_tokens
 
+        from anthropic import BadRequestError
+
         # SDK 1.x removed the temperature keyword; extra_body also works with
         # older SDKs and Anthropic-compatible endpoints that still support it.
         extra_body = {"temperature": temperature, **(self.config.extra_body or {})}
@@ -240,12 +246,12 @@ class AnthropicClient(AIClient):
         }
         try:
             message = await self.client.messages.create(**request_kwargs)
-        except AnthropicBadRequestError as exc:
-            if "temperature" not in extra_body or not _is_temperature_unsupported(str(exc)):
+        except BadRequestError as exc:
+            if "temperature" not in extra_body or _rejected_parameter(exc) != "temperature":
                 raise
-            self._supports_temperature = False
             extra_body.pop("temperature")
             message = await self.client.messages.create(**request_kwargs)
+            self._supports_temperature = False
         _warn_if_cut_off(getattr(message, "stop_reason", None), self.model, max_tokens)
         usage = getattr(message, "usage", None)
         if usage is not None:
@@ -271,7 +277,7 @@ class _OpenAIChatClient(AIClient):
     # and require `max_completion_tokens` instead.
     _MODELS_REQUIRING_MAX_COMPLETION_TOKENS = ("o1", "o3", "o4", "gpt-5")
 
-    def __init__(self, config: AIConfig, client: AsyncOpenAI):
+    def __init__(self, config: AIConfig, client: "AsyncOpenAI"):
         self.config = config
         self.client = client
         self.model = config.model
@@ -306,15 +312,17 @@ class _OpenAIChatClient(AIClient):
         temperature = self.temperature if temperature is None else temperature
         max_tokens = self.max_tokens if max_tokens is None else max_tokens
 
+        from openai import APIStatusError
+
         # Clamp temperature for providers that require it
         if self.provider in self._TEMP_CLAMP and temperature <= 0:
             temperature = 0.01
 
         # Deployment aliases can hide both requirements; learn each at most once.
+        include_temperature = self._supports_temperature
+        use_max_completion_tokens = self._use_max_completion_tokens
         retried_tokens = False
         while True:
-            include_temperature = self._supports_temperature
-            use_max_completion_tokens = self._use_max_completion_tokens
             try:
                 response = await self._do_request(
                     system=system,
@@ -325,16 +333,23 @@ class _OpenAIChatClient(AIClient):
                     use_max_completion_tokens=use_max_completion_tokens,
                 )
                 break
-            except OpenAIStatusError as exc:
+            except APIStatusError as exc:
                 if exc.status_code not in (400, 422):
                     raise
-                if include_temperature and _is_temperature_unsupported(str(exc)):
-                    self._supports_temperature = False
+                rejected = _rejected_parameter(exc)
+                if include_temperature and rejected == "temperature":
+                    include_temperature = False
                     continue
-                if retried_tokens or not _is_token_limit_unsupported(str(exc), use_max_completion_tokens):
+                sent = "max_completion_tokens" if use_max_completion_tokens else "max_tokens"
+                if retried_tokens or rejected != sent:
                     raise
-                self._use_max_completion_tokens = not use_max_completion_tokens
+                use_max_completion_tokens = not use_max_completion_tokens
                 retried_tokens = True
+        # Only cache adjustments confirmed by a successful request.
+        if not include_temperature:
+            self._supports_temperature = False
+        if retried_tokens:
+            self._use_max_completion_tokens = use_max_completion_tokens
         usage = getattr(response, "usage", None)
         if usage is not None:
             record_usage(
@@ -386,6 +401,8 @@ class OpenAIClient(_OpenAIChatClient):
     }
 
     def __init__(self, config: AIConfig):
+        from openai import AsyncOpenAI
+
         fallback = "no_key" if config.provider == AIProvider.OLLAMA else None
         kwargs = {"api_key": _resolve_api_key(config, fallback=fallback)}
         base_url = self._resolve_base_url(config)
@@ -427,6 +444,8 @@ class AzureOpenAIClient(_OpenAIChatClient):
         if not config.api_version:
             raise ValueError("api_version is required for azure provider")
 
+        from openai import AsyncAzureOpenAI
+
         client = AsyncAzureOpenAI(
             api_key=api_key,
             azure_endpoint=azure_endpoint,
@@ -444,6 +463,10 @@ class GeminiClient(AIClient):
         Args:
             config: AI configuration
         """
+        # Load the Gemini SDK only when it is used: it is slow to import and needs much memory.
+        from google import genai
+        from google.genai import types
+
         self.config = config
         if config.extra_body:
             raise ValueError("ai.extra_body is not supported for the gemini provider")
@@ -476,6 +499,8 @@ class GeminiClient(AIClient):
         """
         temperature = self.temperature if temperature is None else temperature
         max_tokens = self.max_tokens if max_tokens is None else max_tokens
+
+        from google.genai import types
 
         request = self.client.aio.models.generate_content(
             model=self.model,
@@ -572,10 +597,10 @@ class LiteLLMClient(AIClient):
         except self._litellm.BadRequestError as exc:
             # drop_params covers models LiteLLM knows; a proxy alias can still
             # hide a model that rejects temperature, so learn it once.
-            if not self._supports_temperature or not _is_temperature_unsupported(str(exc)):
+            if not self._supports_temperature or _rejected_parameter(exc) != "temperature":
                 raise
+            response = await self._do_request(system, user, temperature, max_tokens, include_temperature=False)
             self._supports_temperature = False
-            response = await self._do_request(system, user, temperature, max_tokens)
 
         usage = getattr(response, "usage", None)
         if usage is not None:
@@ -586,7 +611,10 @@ class LiteLLMClient(AIClient):
             )
         return _chat_response_text(response, self.model, max_tokens)
 
-    async def _do_request(self, system: str, user: str, temperature: float, max_tokens: int):
+    async def _do_request(
+        self, system: str, user: str, temperature: float, max_tokens: int, *, include_temperature: bool = True
+    ):
+        include_temperature = include_temperature and self._supports_temperature
         request_kwargs: Dict[str, Any] = {
             "model": self.model,
             "messages": [
@@ -603,7 +631,7 @@ class LiteLLMClient(AIClient):
             # reasoning models, response_format on some); drop them instead.
             "drop_params": True,
         }
-        if self._supports_temperature:
+        if include_temperature:
             request_kwargs["temperature"] = temperature
         if self.api_key:
             request_kwargs["api_key"] = self.api_key
@@ -611,7 +639,7 @@ class LiteLLMClient(AIClient):
             request_kwargs["api_base"] = self.api_base
         if self.config.extra_body:
             request_kwargs.update(
-                _chat_extra_body(self.config.extra_body, self._supports_temperature, False)
+                _chat_extra_body(self.config.extra_body, include_temperature, False)
             )
         return await self._litellm.acompletion(**request_kwargs)
 
@@ -704,21 +732,28 @@ class ChainedAIClient(AIClient):
                 if i < len(self.configs) - 1:
                     logger.warning(
                         "Provider %s failed (%s), falling back to %s...",
-                        self.configs[i].provider.value, exc, self.configs[i + 1].provider.value,
+                        self.configs[i].provider.value,
+                        _fallback_error_detail(exc),
+                        self.configs[i + 1].provider.value,
                     )
-        raise RuntimeError(f"All providers failed. Last error: {last_error}")
+        raise RuntimeError(
+            f"All providers failed. Last error: {_fallback_error_detail(last_error)}"
+        )
 
     @staticmethod
     def _should_fallback(exc: Exception) -> bool:
         """Determine if an error warrants fallback to the next provider."""
         if isinstance(exc, AIProviderUnavailableError):
             return False
-        # Do not infer a transport failure from an HTTP response or its message.
-        if isinstance(exc, aiohttp.ClientError):
-            return isinstance(exc, aiohttp.ClientConnectionError)
-        if isinstance(
-            exc,
-            (OpenAIConnectionError, AnthropicConnectionError, httpx.RequestError),
+        # Check only loaded SDKs: handling one provider's error must not load the others.
+        aiohttp = sys.modules.get("aiohttp")
+        if isinstance(exc, getattr(aiohttp, "ClientError", ())):
+            return isinstance(exc, getattr(aiohttp, "ClientConnectionError", ()))
+        if isinstance(exc, httpx.RequestError):
+            return True
+        if any(
+            isinstance(exc, getattr(sys.modules.get(sdk), "APIConnectionError", ()))
+            for sdk in ("openai", "anthropic")
         ):
             return True
         # OpenAI, Anthropic and LiteLLM errors have status_code; google-genai has code.
@@ -736,6 +771,22 @@ class ChainedAIClient(AIClient):
         if "empty response" in msg:
             return True
         return False
+
+
+def _fallback_error_detail(exc: Optional[Exception]) -> str:
+    """Keep provider diagnostics without copying raw exception text."""
+    if exc is None:
+        return "unknown error"
+    status = getattr(exc, "status_code", None)
+    if not (isinstance(status, int) and 100 <= status <= 599):
+        code = getattr(exc, "code", None)
+        status = code if isinstance(code, int) and 100 <= code <= 599 else None
+    detail = type(exc).__name__
+    if status is not None:
+        return f"{detail} HTTP {status}"
+    if str(exc) == "Empty response from provider":
+        return "Empty response from provider"
+    return detail
 
 
 def _create_chained_client(config: AIConfig) -> ChainedAIClient:

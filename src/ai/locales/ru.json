@@ -1,0 +1,29 @@
+{
+  "direction": "ltr",
+  "labels": {
+    "header": "Ежедневный дайджест Horizon",
+    "source": "Источник",
+    "background": "Контекст",
+    "discussion": "Обсуждение",
+    "references": "Ссылки",
+    "tags": "Теги",
+    "tag_separator": ", ",
+    "block_title": "**「{title}」**",
+    "selected_items": "Отобрано {selected} из {total} материалов.",
+    "overview_selected": "Отобрано {selected} из {total} материалов.",
+    "overview_details": "Подробности будут отправлены отдельными сообщениями.",
+    "card_digest_label": "Дайджест",
+    "card_read_text": "Читать полностью",
+    "item_position": "Материал {index}/{total}",
+    "published_at": "{dt:%d.%m.%Y %H:%M}",
+    "collapsible_empty": "Среди проанализированных материалов ({total}) ни один не достиг порога значимости.",
+    "collapsible_details": "Разверните панели ниже, чтобы прочитать полный обзор в Feishu/Lark.",
+    "title_daily": "Horizon {date}: ежедневный дайджест",
+    "title_overview": "Horizon {date}: обзор",
+    "title_collapsible": "Horizon {date}: дайджест с панелями",
+    "wechat_budget_footer": "Ответьте боту любым сообщением, чтобы продлить лимит ответов WeChat.",
+    "wechat_test_message": "# Тест WeChat Horizon\n\nЭто тестовое сообщение.",
+    "empty_analyzed": "Среди проанализированных материалов ({total}) ни один не достиг порога значимости.",
+    "empty_body": "Сегодня нет важных новостей. Возможно, в источниках мало новых материалов или задан слишком высокий порог значимости.\n\n1. Снизьте порог значимости в настройках профиля.\n2. Добавьте другие источники.\n3. Проверьте, работает ли модель.\n"
+  }
+}

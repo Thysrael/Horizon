@@ -132,12 +132,10 @@ class EmailManager:
             return
 
         mail = None
-        mailbox_selected = False
         try:
             mail = imaplib.IMAP4_SSL(self.config.imap_server, self.config.imap_port)
             mail.login(self.config.email_address, self.pwd)
-            status, _ = mail.select("INBOX")
-            mailbox_selected = status == "OK"
+            mail.select("INBOX")
 
             # SUBJECT matches substrings, so finish both searches before RFC822 marks mail seen.
             message_ids: set[bytes] = set()
@@ -191,13 +189,7 @@ class EmailManager:
             logger.error(f"Error checking subscriptions: {e}")
         finally:
             if mail is not None:
-                if mailbox_selected:
-                    try:
-                        mail.close()
-                    except Exception as e:
-                        logger.debug(
-                            "Could not close IMAP mailbox (%s)", type(e).__name__
-                        )
+                # Log out directly. IMAP CLOSE expunges mail marked \Deleted by other clients.
                 try:
                     mail.logout()
                 except Exception as e:

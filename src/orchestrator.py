@@ -87,7 +87,8 @@ class HorizonOrchestrator:
         self.publisher.check_subscriptions()
 
         try:
-            since = self._determine_time_window(force_hours)
+            started_at = datetime.now(timezone.utc)
+            since = self._determine_time_window(started_at, force_hours)
             self.console.print(
                 f"{self.icons['date']} Fetching content since: "
                 f"{since.strftime('%Y-%m-%d %H:%M:%S')}\n"
@@ -120,7 +121,7 @@ class HorizonOrchestrator:
             published = await self.publisher.publish(
                 selected.items,
                 total_fetched=report.total_fetched,
-                date=datetime.now(timezone.utc).date().isoformat(),
+                date=started_at.date().isoformat(),
             )
             summary.publication(published)
         except Exception as exc:
@@ -136,9 +137,11 @@ class HorizonOrchestrator:
             self.console.print(f"      {self.icons['detail']} {source}: {count}", markup=False)
         self.console.print("")
 
-    def _determine_time_window(self, force_hours: Optional[int] = None) -> datetime:
+    def _determine_time_window(
+        self, started_at: datetime, force_hours: Optional[int] = None
+    ) -> datetime:
         hours = force_hours if force_hours is not None else self.config.collection.time_window_hours
-        return datetime.now(timezone.utc) - timedelta(hours=hours)
+        return started_at - timedelta(hours=hours)
 
     async def fetch_all_sources(self, since: datetime) -> List[ContentItem]:
         """List-only API for integrations. Use collector.fetch() for diagnostics."""
