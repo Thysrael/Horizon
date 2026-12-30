@@ -20,6 +20,10 @@ def test_long_post_title_ends_at_a_sentence(prefix, expected):
     assert post_title(prefix + "x" * 90 + ". End") == expected
 
 
+def test_fallback_title_uses_the_same_first_line_limit():
+    assert post_title("  ", fallback="x" * 90) == "x" * 80
+
+
 def test_telegram_keeps_english_punctuation_until_a_cjk_sentence_end():
     assert post_title("One. Two。" + "x" * 90, cjk_only=True) == "One. Two。"
 

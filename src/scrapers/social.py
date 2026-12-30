@@ -42,9 +42,7 @@ def repost_metadata(original: datetime | None, reposted: datetime | None) -> dic
 
 def post_title(text: str, fallback: str = "", *, cjk_only: bool = False) -> str:
     """Shorten long first lines without splitting version numbers or handles."""
-    line = text.strip().partition("\n")[0].strip()
-    if not line:
-        return fallback.strip().partition("\n")[0].strip()
+    line = (text.strip() or fallback.strip()).partition("\n")[0].strip()
     if len(line) <= 80:
         return line
     pattern = r"[。！？]" if cjk_only else r"[.!?](?![\w.!?])|[。！？]"
