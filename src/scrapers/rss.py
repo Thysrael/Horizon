@@ -5,7 +5,6 @@ import calendar
 import hashlib
 import io
 import logging
-import os
 import re
 from datetime import datetime, timezone
 from typing import List, Optional
@@ -16,6 +15,7 @@ import feedparser
 
 from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
 from .feed import validate_feed
+from ..common.environment import getenv
 from .. import __version__
 from ..common.html import feed_field, feed_text
 from ..common.retry import retry_after_seconds
@@ -41,7 +41,7 @@ def _expand_feed_url(source: RSSSourceConfig) -> str:
     """Expand ``${VAR}`` environment placeholders in a configured RSS feed URL."""
     return re.sub(
         r"\$\{(\w+)\}",
-        lambda m: os.environ.get(m.group(1), m.group(0)).strip(),
+        lambda m: getenv(m.group(1), m.group(0)).strip(),
         str(source.url),
     )
 

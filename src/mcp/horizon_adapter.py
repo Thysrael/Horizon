@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
+from dotenv.main import DotEnv
 
 from ..models import Config, ContentItem, SOURCE_REGISTRY
 from ..storage.manager import StorageManager, _expand_env_vars
@@ -77,10 +77,17 @@ def resolve_config_path(horizon_path: Path, config_path: str | None = None) -> P
     return path
 
 
-def load_environment(horizon_path: Path) -> None:
-    """Load workspace credentials; application code comes from this installation."""
-    load_dotenv(horizon_path / ".env", override=False)
-    _load_mcp_secrets(horizon_path, override=False)
+def load_environment(horizon_path: Path) -> dict[str, str]:
+    """Read workspace settings without exporting them to the server process."""
+    values: dict[str, str] = {}
+    if os.getenv("PYTHON_DOTENV_DISABLED", "").lower() not in {"1", "true", "t", "yes", "y"}:
+        # Keep load_dotenv(override=False) precedence during ${...} interpolation.
+        dotenv = DotEnv(horizon_path / ".env", override=False).dict()
+        values = {key: value for key, value in dotenv.items() if value is not None}
+    for key, value in _load_mcp_secrets(horizon_path, values.get("HORIZON_MCP_SECRETS_PATH")).items():
+        if not values.get(key):
+            values[key] = value
+    return values
 
 
 def load_config(config_path: Path) -> Config:
@@ -166,12 +173,12 @@ def _is_horizon_repo(path: Path) -> bool:
     return (path / "src" / "main.py").exists() and (path / "pyproject.toml").exists()
 
 
-def _load_mcp_secrets(horizon_path: Path, override: bool = False) -> None:
-    """Load MCP secrets from JSON and inject string environment variables."""
+def _load_mcp_secrets(horizon_path: Path, path: str | None = None) -> dict[str, str]:
+    """Read validated MCP settings without mutating os.environ."""
 
-    secrets_path = _resolve_secrets_path(horizon_path)
+    secrets_path = _resolve_secrets_path(horizon_path, path)
     if not secrets_path:
-        return
+        return {}
 
     try:
         payload = json.loads(secrets_path.read_text(encoding="utf-8"))
@@ -197,6 +204,7 @@ def _load_mcp_secrets(horizon_path: Path, override: bool = False) -> None:
             details={"secrets_path": str(secrets_path)},
         )
 
+    values = {}
     for key, value in env_payload.items():
         if not ENV_KEY_RE.fullmatch(str(key)):
             continue
@@ -208,16 +216,17 @@ def _load_mcp_secrets(horizon_path: Path, override: bool = False) -> None:
             )
         if value.strip() == "":
             continue
-        if override or not os.getenv(key):
-            os.environ[key] = value
+        values[key] = value
+    return values
 
 
-def _resolve_secrets_path(horizon_path: Path) -> Path | None:
+def _resolve_secrets_path(horizon_path: Path, path: str | None = None) -> Path | None:
     """Resolve secrets config path via env and common locations."""
 
-    explicit = os.getenv("HORIZON_MCP_SECRETS_PATH")
+    explicit = os.getenv("HORIZON_MCP_SECRETS_PATH", path)
     if explicit:
-        explicit_path = Path(explicit).expanduser().resolve()
+        base = Path.cwd() if "HORIZON_MCP_SECRETS_PATH" in os.environ else horizon_path
+        explicit_path = (base / Path(explicit).expanduser()).resolve()
         if explicit_path.exists():
             return explicit_path
         raise HorizonMcpError(
@@ -226,12 +235,11 @@ def _resolve_secrets_path(horizon_path: Path) -> Path | None:
             details={"secrets_path": str(explicit_path)},
         )
 
-    cwd = Path.cwd()
     candidates = [
-        cwd / ".cursor" / "mcp.secrets.json",
-        cwd / ".cursor" / "mcp.secrets.local.json",
-        cwd / "config" / "mcp.secrets.json",
-        cwd / "config" / "mcp.secrets.local.json",
+        horizon_path / ".cursor" / "mcp.secrets.json",
+        horizon_path / ".cursor" / "mcp.secrets.local.json",
+        horizon_path / "config" / "mcp.secrets.json",
+        horizon_path / "config" / "mcp.secrets.local.json",
         horizon_path / "data" / "mcp.secrets.json",
         horizon_path / "data" / "mcp-secrets.json",
     ]

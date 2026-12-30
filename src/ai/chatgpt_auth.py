@@ -23,6 +23,7 @@ from filelock import FileLock
 import httpx
 import jwt
 
+from ..common.environment import getenv
 from .errors import AIProviderUnavailableError
 
 
@@ -42,10 +43,10 @@ _INVALID_REFRESH = {
 
 
 def auth_directory() -> Path:
-    override = os.environ.get("HORIZON_CHATGPT_AUTH_DIR")
+    override = getenv("HORIZON_CHATGPT_AUTH_DIR")
     if override:
         return Path(override).expanduser()
-    config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    config_home = Path(getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
     return config_home / "horizon" / "chatgpt"
 
 

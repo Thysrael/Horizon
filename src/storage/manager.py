@@ -1,7 +1,6 @@
 """Storage manager for configuration and state persistence."""
 
 import json
-import os
 import re
 import shutil
 from pathlib import Path
@@ -9,6 +8,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from ..common.environment import getenv
 from ..common.files import atomic_write_text
 from ..models import Config
 
@@ -42,7 +42,7 @@ def _expand_env_vars(value: Any) -> Any:
     """
     if isinstance(value, str):
         return _ENV_VAR_PATTERN.sub(
-            lambda m: os.environ.get(m.group(1), m.group(0)),
+            lambda m: getenv(m.group(1), m.group(0)),
             value,
         )
     if isinstance(value, dict):

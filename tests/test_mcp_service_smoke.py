@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -248,7 +249,7 @@ def test_metrics_tool_smoke() -> None:
 
 @pytest.fixture
 def pipeline_config(tmp_path: Path, monkeypatch) -> dict[str, str]:
-    monkeypatch.setattr("src.mcp.service.load_environment", lambda _: None)
+    monkeypatch.setattr("src.mcp.service.load_environment", lambda _: {})
     config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps({
         "ai": {"provider": "openai", "model": "test", "api_key_env": "TEST_API_KEY"},
@@ -410,6 +411,59 @@ def test_preview_clears_the_published_path_of_the_previous_summary(tmp_path, pip
     assert Path(published["published_path"]).is_file()
 
 
+def test_workspace_environment_isolated_across_pipeline_calls(tmp_path, monkeypatch):
+    from src.ai.client import _resolve_api_key
+    from src.common.environment import getenv
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".cursor").mkdir()
+    (tmp_path / ".cursor/mcp.secrets.json").write_text('{"HZ_TEST_KEY":"unrelated"}')
+    for key in ("HORIZON_MCP_SECRETS_PATH", "PYTHON_DOTENV_DISABLED", "HZ_TEST_KEY", "HZ_TEST_COLOR"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("HZ_TEST_HOST", "host")
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    for name in ("red", "blue", "empty"):
+        root = tmp_path / name
+        (root / "data").mkdir(parents=True)
+        (root / "data/config.json").write_text(json.dumps({
+            "ai": {"provider": "openai", "model": name, "api_key_env": "HZ_TEST_KEY"},
+            "processing": {"profiles_dir": str(Path(__file__).resolve().parents[1] / "profiles")},
+            "sources": {},
+        }))
+        if name != "empty":
+            (root / ".env").write_text(f"HZ_TEST_COLOR={name}\nHZ_TEST_HOST=local\n")
+            (root / "data/mcp.secrets.json").write_text(json.dumps({
+                "HZ_TEST_KEY": name, "HZ_TEST_COLOR": "shadowed",
+            }))
+
+    async def collect(orchestrator, since):
+        await asyncio.sleep(0)  # Interleave the two workspaces before reading any settings.
+        model = orchestrator.config.ai
+        assert await asyncio.to_thread(_resolve_api_key, model) == model.model
+        assert getenv("HZ_TEST_COLOR") == model.model
+        assert getenv("HZ_TEST_HOST") == "host"
+        assert "HZ_TEST_COLOR" not in os.environ and "HZ_TEST_KEY" not in os.environ
+        return FetchReport([]), []
+
+    monkeypatch.setattr(HorizonOrchestrator, "collect_for_digest", collect)
+
+    async def run():
+        await asyncio.gather(
+            service.run_pipeline(horizon_path="red"),
+            service.fetch_items(horizon_path="blue"),
+        )
+        await service.fetch_items(horizon_path="red")
+        assert getenv("HZ_TEST_KEY") is None
+        result = await service.validate_config(horizon_path="empty")
+        assert result["missing_env"] == ["HZ_TEST_KEY"]
+        existing = service.run_store.create_run("existing")
+        with pytest.raises(HorizonMcpError, match="HZ_RUN_ID_EXISTS"):
+            await service.fetch_items(horizon_path="blue", run_id=existing)
+        assert getenv("HZ_TEST_COLOR") is None
+
+    asyncio.run(run())
+
+
 def test_stages_reuse_fetch_paths_unless_overridden(tmp_path, monkeypatch, pipeline_config):
     service = HorizonPipelineService(runs_root=tmp_path / "runs")
     monkeypatch.setattr(SourceCollector, "fetch", AsyncMock(return_value=FetchReport([])))
@@ -532,7 +586,7 @@ def test_fetch_items_reports_run_id_collision_without_replacing_existing_run(
     monkeypatch.setattr(
         service,
         "_build_context",
-        lambda **kwargs: (SimpleNamespace(), ["rss"], []),
+        lambda **kwargs: (SimpleNamespace(environment={}), ["rss"], []),
     )
     monkeypatch.setattr(service, "_orchestrator", lambda ctx: object())
 
@@ -570,7 +624,7 @@ def test_filter_items_uses_public_filtering_pipeline_api(tmp_path: Path, monkeyp
         "_load_stage_items",
         lambda **kwargs: (
             [make_item("item-1", score=9.0), make_item("item-2", score=8.0)],
-            SimpleNamespace(config=SimpleNamespace(ai=SimpleNamespace(provider="openai"))),
+            SimpleNamespace(environment={}, config=SimpleNamespace(ai=SimpleNamespace(provider="openai"))),
         ),
     )
 
@@ -602,7 +656,7 @@ def test_filter_items_applies_balanced_digest(tmp_path: Path, monkeypatch) -> No
         "_load_stage_items",
         lambda **kwargs: (
             [make_item("item-1", score=9.0), make_item("item-2", score=8.0)],
-            SimpleNamespace(),
+            SimpleNamespace(environment={}),
         ),
     )
 
@@ -668,6 +722,7 @@ def test_filter_items_matches_native_filtering_pipeline(tmp_path: Path, monkeypa
         lambda **kwargs: (
             items,
             SimpleNamespace(
+                environment={},
                 horizon_path=Path(__file__).resolve().parents[1],
                 config_path=tmp_path / "config.json",
                 config=config,
@@ -710,7 +765,8 @@ def test_filter_items_counts_reanalysis_before_quotas(tmp_path, monkeypatch) -> 
     orchestrator.ai_client = AsyncMock()
     orchestrator.ai_client.complete.return_value = '{"score": 7.5, "reason": "reply", "summary": "updated"}'
     monkeypatch.setattr(TwitterScraper, "fetch_replies_for_item", AsyncMock(return_value=[Comment(text="reply")]))
-    monkeypatch.setattr(service, "_load_stage_items", lambda **kwargs: (items, config))
+    ctx = SimpleNamespace(environment={}, config=config)
+    monkeypatch.setattr(service, "_load_stage_items", lambda **kwargs: (items, ctx))
     monkeypatch.setattr(service, "_orchestrator", lambda ctx: orchestrator)
 
     result = asyncio.run(service.filter_items(run_id=run_id, threshold=8, topic_dedup=False))
@@ -873,6 +929,7 @@ def test_enrich_items_propagates_batch_failure(tmp_path: Path, monkeypatch) -> N
             raise RuntimeError("enrichment failed")
 
     ctx = SimpleNamespace(
+        environment={},
         config=SimpleNamespace(ai=SimpleNamespace(provider="openai", languages=["en"])),
     )
     monkeypatch.setattr(service, "_load_stage_items", lambda **kwargs: ([item], ctx))
@@ -940,7 +997,7 @@ def test_enrich_items_does_not_create_stage_when_all_items_fail(
                 failures={item.id: "ValueError: empty story"}
             )
 
-    ctx = SimpleNamespace(config=SimpleNamespace(ai=SimpleNamespace(provider="openai")))
+    ctx = SimpleNamespace(environment={}, config=SimpleNamespace(ai=SimpleNamespace(provider="openai")))
     monkeypatch.setattr(service, "_load_stage_items", lambda **kwargs: ([item], ctx))
     monkeypatch.setattr(service, "_orchestrator", lambda loaded_ctx: FailingOrchestrator())
 
@@ -960,7 +1017,7 @@ def test_send_webhook_reports_delivery_failure_truthfully(
         service,
         "_build_context",
         lambda **kwargs: (
-            SimpleNamespace(config=SimpleNamespace(webhook=webhook_config, ai=SimpleNamespace(languages=["en"]))),
+            SimpleNamespace(environment={}, config=SimpleNamespace(webhook=webhook_config, ai=SimpleNamespace(languages=["en"]))),
             [],
             [],
         ),

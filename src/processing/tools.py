@@ -1,7 +1,6 @@
 """Built-in tools available to enrichment blocks."""
 
 import asyncio
-import os
 from dataclasses import dataclass
 from datetime import timezone
 import logging
@@ -11,6 +10,7 @@ from typing import Any
 
 from ddgs import DDGS
 
+from ..common.environment import getenv
 from ..common.links import http_link
 from ..models import ContentItem
 from .history import HistorySearchTool
@@ -57,7 +57,7 @@ class WebSearchTool:
         self.validate_arguments(arguments)
         query = arguments["query"]
         try:
-            timeout_sec = max(0.1, float(os.getenv("HORIZON_WEB_SEARCH_TIMEOUT", self.default_timeout_sec)))
+            timeout_sec = max(0.1, float(getenv("HORIZON_WEB_SEARCH_TIMEOUT", self.default_timeout_sec)))
         except ValueError:
             timeout_sec = self.default_timeout_sec
         try:

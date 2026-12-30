@@ -3,7 +3,6 @@
 import asyncio
 import json
 import logging
-import os
 import re
 from rich.console import Console
 from dataclasses import asdict, dataclass
@@ -13,6 +12,7 @@ from datetime import datetime, timezone
 from typing import Any, List, Optional, Union, cast
 import httpx
 
+from ..common.environment import getenv
 from ..ai.localization import get_labels
 from ..ai.markdown_utils import clean_app_summary_markdown
 from ..ai.summarizer import DailySummarizer
@@ -313,7 +313,7 @@ class WebhookNotifier:
             )
             return
 
-        raw_url = os.getenv(self.config.url_env, "")
+        raw_url = getenv(self.config.url_env, "")
         if not raw_url.strip():
             # env var name configured, but the env var itself doesn't exist or is empty
             logger.warning(

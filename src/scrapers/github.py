@@ -1,6 +1,5 @@
 """GitHub scraper implementation."""
 
-import os
 import re
 from collections.abc import AsyncIterator
 from datetime import datetime, timezone
@@ -10,6 +9,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from .base import BaseScraper, FetchResult
+from ..common.environment import getenv
 from ..models import ContentItem, SourceType, GitHubSourceConfig
 
 class GitHubScraper(BaseScraper):
@@ -23,7 +23,7 @@ class GitHubScraper(BaseScraper):
             http_client: Shared async HTTP client
         """
         super().__init__({"sources": sources}, http_client)
-        self.token = os.getenv("GITHUB_TOKEN")
+        self.token = getenv("GITHUB_TOKEN")
         self.base_url = "https://api.github.com"
 
     def _get_headers(self) -> dict:

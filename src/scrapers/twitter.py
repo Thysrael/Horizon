@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -13,6 +12,7 @@ import httpx
 from dateutil.parser import isoparse
 from rich.markup import escape
 
+from ..common.environment import getenv
 from ..common.datetime import ensure_utc
 from ..models import Comment, ContentItem, SourceType, TwitterConfig
 from ..processing.content import comment_identity
@@ -87,7 +87,7 @@ class TwitterScraper(BaseScraper):
             logger.debug("No Twitter users or keywords configured, skipping.")
             return result
 
-        token = os.environ.get(self.config.apify_token_env)
+        token = getenv(self.config.apify_token_env)
         if not token:
             result.fail("credentials", ValueError(f"Missing environment variable: {self.config.apify_token_env}"))
             return result
@@ -231,7 +231,7 @@ class TwitterScraper(BaseScraper):
         if not self.config.fetch_reply_text:
             return []
 
-        token = os.environ.get(self.config.apify_token_env)
+        token = getenv(self.config.apify_token_env)
         if not token:
             return []
 

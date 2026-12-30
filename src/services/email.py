@@ -4,7 +4,6 @@ import email
 import html
 import imaplib
 import logging
-import os
 import re
 import smtplib
 import ssl
@@ -21,6 +20,7 @@ except ImportError:
 
 from rich.console import Console
 
+from ..common.environment import getenv
 from ..ai.localization import is_rtl
 from ..ai.markdown_utils import MARKDOWN_BACKSLASH_RE, clean_app_summary_markdown
 from ..models import EmailConfig
@@ -114,7 +114,7 @@ class EmailManager:
 
     def __init__(self, config: EmailConfig, console=None):
         self.config = config
-        self.pwd = os.getenv(self.config.password_env)
+        self.pwd = getenv(self.config.password_env)
         self.console = console if console is not None else Console(stderr=True)
 
         if not self.pwd and self.config.enabled:

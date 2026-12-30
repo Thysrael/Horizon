@@ -223,7 +223,7 @@ def test_mcp_preflight_only_requires_a_configured_key(tmp_path, monkeypatch, api
     from src.mcp.service import HorizonPipelineService
 
     monkeypatch.delenv("LITELLM_API_KEY", raising=False)
-    monkeypatch.setattr("src.mcp.service.load_environment", lambda _: None)
+    monkeypatch.setattr("src.mcp.service.load_environment", lambda _: {})
     config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps({
         "ai": {"provider": "litellm", "model": "anthropic/claude-sonnet-4-5", "api_key_env": api_key_env},

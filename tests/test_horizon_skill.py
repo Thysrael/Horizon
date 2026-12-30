@@ -11,7 +11,6 @@ import sys
 
 import pytest
 
-from src.mcp import horizon_adapter
 from src.mcp.run_store import RunStore
 from src.mcp.service import HorizonPipelineService
 from src.models import ContentItem, SourceType
@@ -27,8 +26,7 @@ spec.loader.exec_module(ops)
 @pytest.fixture
 def config_file(tmp_path, monkeypatch):
     # Tests never load a developer's credentials or contact external services.
-    monkeypatch.setattr(horizon_adapter, "load_dotenv", lambda *args, **kwargs: None)
-    monkeypatch.setattr(horizon_adapter, "_load_mcp_secrets", lambda *args, **kwargs: None)
+    monkeypatch.setattr("src.mcp.service.load_environment", lambda _: {})
     path = tmp_path / "custom-config.json"
     path.write_text(json.dumps({
         "ai": {"provider": "openai", "model": "test", "api_key_env": "SKILL_TEST_KEY"},

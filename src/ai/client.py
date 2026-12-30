@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 import re
 import sys
 from abc import ABC, abstractmethod
@@ -10,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 import httpx
 
+from ..common.environment import getenv
 from ..models import AIConfig, AIModelList, AIProvider, AI_PROVIDER_DEFAULTS
 from .tokens import record_usage
 from .errors import AIProviderUnavailableError
@@ -44,7 +44,7 @@ _DEFAULT_API_KEY_ENVS = {
 
 
 def _resolve_api_key(config: AIConfig, *, fallback: Optional[str] = None) -> str:
-    api_key = os.getenv(config.api_key_env)
+    api_key = getenv(config.api_key_env)
     if api_key:
         return api_key
     if fallback is not None:
@@ -415,7 +415,7 @@ class OpenAIClient(_OpenAIChatClient):
         base_url = (config.base_url or "").strip()
         if not base_url:
             for env_name in cls._BASE_URL_ENVS.get(config.provider.value, ()):
-                base_url = os.getenv(env_name, "").strip()
+                base_url = getenv(env_name, "").strip()
                 if base_url:
                     break
         if not base_url:
@@ -438,7 +438,7 @@ class AzureOpenAIClient(_OpenAIChatClient):
         api_key = _resolve_api_key(config)
         if not config.azure_endpoint_env:
             raise ValueError("azure_endpoint_env is required for azure provider")
-        azure_endpoint = os.getenv(config.azure_endpoint_env)
+        azure_endpoint = getenv(config.azure_endpoint_env)
         if not azure_endpoint:
             raise ValueError(f"Missing Azure endpoint: {config.azure_endpoint_env}")
         if not config.api_version:
@@ -558,7 +558,7 @@ class LiteLLMClient(AIClient):
         self.config = config
         # The key is optional: without one LiteLLM reads the upstream's own
         # environment variables (ANTHROPIC_API_KEY, AWS_*, GOOGLE_APPLICATION_CREDENTIALS, ...).
-        self.api_key = os.getenv(config.api_key_env) if config.api_key_env else None
+        self.api_key = getenv(config.api_key_env) if config.api_key_env else None
         self.api_base = (config.base_url or "").strip().rstrip("/") or None
         model = config.model
         # Behind a proxy the model is the proxy's own name; an unprefixed name
