@@ -140,6 +140,14 @@ class ContentAnalyzer:
             discussion_parts.append(f"Discussion: {meta['discussion_url']}")
         if meta.get("community_note"):
             discussion_parts.append(f"Community Note: {meta['community_note']}")
+        starred_by = meta.get("github_starred_by") or []
+        if len(starred_by) > 1:
+            # Tracked users who starred the repo, separate from its total
+            # star count, which the GitHub trending content already carries.
+            distinct = len(dict.fromkeys(str(user) for user in starred_by))
+            discussion_parts.append(
+                f"Tracked users who starred this repo: {distinct}"
+            )
 
         discussion_section = "\n".join(discussion_parts) if discussion_parts else ""
 

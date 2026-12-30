@@ -445,3 +445,40 @@ def test_analyze_batch_logs_provider_error_after_retries(monkeypatch, caplog):
     assert item.processing.analysis.reason == "Analysis failed"
     assert "Error code: 403 - model not enabled for this key" in caplog.text
     assert "RetryError" not in caplog.text
+
+
+def test_analysis_prompt_reports_tracked_stargazers_separately_from_total_stars():
+    item = ContentItem(
+        id="github:event:10",
+        source_type=SourceType.GITHUB,
+        title="alice starred example/tool",
+        url="https://github.com/example/tool",
+        content="GitHub trending repository (daily): example/tool\nTotal stars: 17,976",
+        author="alice",
+        published_at=datetime(2026, 12, 30, tzinfo=timezone.utc),
+        profile="tech-news",
+        metadata={"github_starred_by": ["alice", "bob", "alice"]},
+    )
+
+    prompt = _capture_analysis_prompt(item)
+
+    assert "Total stars: 17,976" in prompt
+    assert "Tracked users who starred this repo: 2" in prompt
+
+
+def test_analysis_prompt_has_no_tracked_stargazer_line_for_a_single_star():
+    item = ContentItem(
+        id="github:event:11",
+        source_type=SourceType.GITHUB,
+        title="alice starred example/tool",
+        url="https://github.com/example/tool",
+        content="GitHub trending repository (daily): example/tool\nTotal stars: 17,976",
+        author="alice",
+        published_at=datetime(2026, 12, 30, tzinfo=timezone.utc),
+        profile="tech-news",
+        metadata={"github_starred_by": ["alice"]},
+    )
+
+    prompt = _capture_analysis_prompt(item)
+
+    assert "Tracked users who starred this repo" not in prompt

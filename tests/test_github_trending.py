@@ -247,3 +247,33 @@ def test_star_actors_stay_within_their_profile_route():
     by_profile = {str(item.profile): item for item in merged}
     assert by_profile["tech-news"].metadata["github_starred_by"] == ["alice"]
     assert by_profile["research"].metadata["github_starred_by"] == ["bob"]
+
+
+def test_only_the_star_list_is_merged_across_duplicates():
+    from src.models import ContentItem, SourceType
+
+    first = ContentItem(
+        id="github:event:8",
+        source_type=SourceType.GITHUB,
+        title="alice starred example/tool",
+        url="https://github.com/example/tool",
+        author="alice",
+        published_at=datetime(2026, 12, 30, tzinfo=timezone.utc),
+        metadata={"github_starred_by": ["alice"], "labels": ["one"]},
+    )
+    second = ContentItem(
+        id="github:event:9",
+        source_type=SourceType.GITHUB,
+        title="bob starred example/tool",
+        url="https://github.com/example/tool",
+        author="bob",
+        published_at=datetime(2026, 12, 30, tzinfo=timezone.utc),
+        metadata={"github_starred_by": ["bob"], "labels": ["two"]},
+    )
+
+    merged = merge_cross_source_duplicates([first, second])
+
+    assert len(merged) == 1
+    assert sorted(merged[0].metadata["github_starred_by"]) == ["alice", "bob"]
+    # Other list fields keep the primary item's value.
+    assert merged[0].metadata["labels"] == ["one"]

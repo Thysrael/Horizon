@@ -377,6 +377,12 @@ class DailySummarizer:
         # Names are isolated one by one: horizon.js finds the source line by its first word.
         name = meta.get("feed_name") or item.author or "unknown"
         source_parts.append(_markdown_text(name, language))
+        starred_by = meta.get("github_starred_by") or []
+        if len(starred_by) > 1:
+            names = ", ".join(dict.fromkeys(str(user) for user in starred_by))
+            source_parts.append(
+                _markdown_text(labels["starred_by"].format(names=names), language)
+            )
         if item.published_at:
             source_parts.append(labels["published_at"].format(dt=item.published_at))
         source_line = " \u00b7 ".join(source_parts)  # ·

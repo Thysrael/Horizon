@@ -75,8 +75,9 @@ def merge_content(primary: ContentItem, dup: ContentItem) -> None:
 def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]:
     """Group by URL and requested profile route, leaving the inputs untouched.
 
-    A metadata key that holds a list on both sides collects the values of
-    every duplicate, so a merged item keeps what each contributor recorded.
+    Only ``github_starred_by`` collects list values from every duplicate, so
+    a merged item keeps every tracked user who starred the repo. Other list
+    fields keep the primary item's value.
     """
     url_groups: dict[tuple[object, ...], list[ContentItem]] = defaultdict(list)
     for position, item in enumerate(items):
@@ -107,7 +108,11 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
                     continue
                 if primary.metadata.get(key) is None:
                     primary.metadata[key] = value
-                elif isinstance(primary.metadata[key], list) and isinstance(value, list):
+                elif (
+                    key == "github_starred_by"
+                    and isinstance(primary.metadata[key], list)
+                    and isinstance(value, list)
+                ):
                     values = primary.metadata[key]
                     values.extend(entry for entry in value if entry not in values)
             merge_content(primary, item)

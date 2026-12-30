@@ -277,19 +277,32 @@ def test_merge_with_typed_comments_is_idempotent_and_does_not_mutate_inputs() ->
     assert first[0].comments[0] == comment
 
 
-def test_list_metadata_collects_values_from_every_duplicate() -> None:
+def test_only_the_star_list_collects_values_from_every_duplicate() -> None:
     url = "https://example.com/story"
     items = [
-        item("first", url, metadata={"actors": ["alice"]}),
-        item("second", url, source_type=SourceType.REDDIT, metadata={"actors": ["bob"]}),
-        item("third", url, source_type=SourceType.HACKERNEWS, metadata={"actors": ["alice"]}),
+        item("first", url, metadata={"github_starred_by": ["alice"]}),
+        item("second", url, source_type=SourceType.REDDIT, metadata={"github_starred_by": ["bob"]}),
+        item("third", url, source_type=SourceType.HACKERNEWS, metadata={"github_starred_by": ["alice"]}),
     ]
 
     result = merge(items)
 
     assert len(result) == 1
-    assert result[0].metadata["actors"] == ["alice", "bob"]
-    assert merge(result)[0].metadata["actors"] == ["alice", "bob"]
+    assert result[0].metadata["github_starred_by"] == ["alice", "bob"]
+    assert merge(result)[0].metadata["github_starred_by"] == ["alice", "bob"]
+
+
+def test_other_list_metadata_keeps_the_primary_value() -> None:
+    url = "https://example.com/story"
+    items = [
+        item("first", url, metadata={"actors": ["alice"]}),
+        item("second", url, source_type=SourceType.REDDIT, metadata={"actors": ["bob"]}),
+    ]
+
+    result = merge(items)
+
+    assert len(result) == 1
+    assert result[0].metadata["actors"] == ["alice"]
 
 
 def test_items_with_fallback_urls_are_never_merged() -> None:

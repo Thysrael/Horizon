@@ -865,3 +865,21 @@ def test_cleaning_leaves_links_written_in_an_article_alone():
     text = "Write `[text](#item-1)` for a link, or:\n\n```md\n1. [text](#item-2)\n```"
 
     assert clean_app_summary_markdown(text) == text
+
+
+def test_digest_source_line_shows_every_starring_user():
+    item = _make_item(1)
+    item.metadata["github_starred_by"] = ["alice", "bob"]
+
+    result = DailySummarizer().generate_webhook_item(item, language="en", index=1, total=1)
+
+    assert "starred by alice, bob" in result
+
+
+def test_digest_source_line_leaves_a_single_star_alone():
+    item = _make_item(1)
+    item.metadata["github_starred_by"] = ["alice"]
+
+    result = DailySummarizer().generate_webhook_item(item, language="en", index=1, total=1)
+
+    assert "starred by" not in result
