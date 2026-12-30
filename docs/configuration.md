@@ -227,6 +227,11 @@ This also applies to internal `temperature=0` overrides and a `temperature` fiel
 in `ai.extra_body`. Models that accept temperature keep the configured value.
 OpenAI-compatible and Azure clients can adapt both the token-limit parameter and
 temperature in the same call, with at most one retry per parameter.
+Horizon checks the provider's error code and parameter name first. When these
+are incomplete, the error message must explicitly reject the parameter sent.
+Ambiguous messages and ordinary out-of-range values leave the request unchanged.
+If a model explicitly allows only the default temperature, Horizon omits the
+parameter. The client remembers an adjustment only after the retry succeeds.
 
 **OpenAI**:
 

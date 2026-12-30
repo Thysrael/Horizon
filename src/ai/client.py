@@ -104,29 +104,41 @@ def _normalize_ollama_base_url(base_url: str) -> str:
     return f"{normalized}/v1"
 
 
-def _is_temperature_unsupported(message: str) -> bool:
-    for clause in re.split(r"[.;\n]", message.lower()):
-        if "temperature" in clause and (
-            "deprecated" in clause
-            or "not support" in clause
-            or "unsupported" in clause
-            or "only the default" in clause
-            or "may only be set to 1" in clause
-            or "only 1 is allowed" in clause
-            # Anthropic: "temperature: Extra inputs are not permitted"
-            or "extra inputs are not permitted" in clause
-        ):
-            return True
-    return False
+_PARAMETER = r"\b(temperature|max_tokens|max_completion_tokens)\b"
+# Match the rejected name, not a suggested replacement or a value in another clause.
+_REJECTION_PATTERNS = (
+    rf"\b(?:unsupported|unknown parameter|not support)\b(?: parameter)?[:\s]+{_PARAMETER}",
+    rf"{_PARAMETER}(?: parameter)?[:\s]+(?:is\s+)?(?:unsupported|not supported|deprecated)\b",
+    (r"\b(temperature)[:\s]+(?:may only be set to 1\b|only 1 is allowed|"
+     r"only the default|extra inputs are not permitted)"),
+    r"\b(temperature) does not support [\d.]+(?: with this model)?\.\s*only the default\b",
+)
 
 
-def _is_token_limit_unsupported(message: str, use_max_completion_tokens: bool) -> bool:
-    """Only switch token-limit parameters when the sent parameter is rejected."""
-    lowered = message.lower()
-    token_param = "max_completion_tokens" if use_max_completion_tokens else "max_tokens"
-    return re.search(rf"\b{re.escape(token_param)}\b", lowered) is not None and any(
-        marker in lowered for marker in ("unsupported", "not support", "unknown parameter")
-    )
+def _rejected_parameter(exc: Exception) -> str | None:
+    """Prefer SDK error fields. A mention elsewhere in the message isn't a rejection."""
+    body = getattr(exc, "body", None)
+    detail = body.get("error", body) if isinstance(body, dict) else {}
+    if not isinstance(detail, dict):
+        detail = {}
+    param = detail.get("param") or getattr(exc, "param", None)
+    code = detail.get("code") or getattr(exc, "code", None)
+    if param and code in ("unsupported_parameter", "unknown_parameter"):
+        return param if isinstance(param, str) else None
+    # An invalid value alone does not justify switching parameter names or
+    # permanently omitting temperature. Allow explicit default-only diagnostics.
+    if code == "unsupported_value" and param != "temperature":
+        return None
+
+    message = detail.get("message") or str(exc)
+    if not isinstance(message, str):
+        return None
+    message = re.sub(r"""['"`]""", "", message.lower())
+    names = {name for pattern in _REJECTION_PATTERNS for name in re.findall(pattern, message)}
+    if len(names) != 1:
+        return None
+    name = names.pop()
+    return name if not param or param == name else None
 
 
 def _chat_extra_body(extra_body: dict, include_temperature: bool, use_max_completion_tokens: bool) -> dict:
@@ -241,11 +253,11 @@ class AnthropicClient(AIClient):
         try:
             message = await self.client.messages.create(**request_kwargs)
         except AnthropicBadRequestError as exc:
-            if "temperature" not in extra_body or not _is_temperature_unsupported(str(exc)):
+            if "temperature" not in extra_body or _rejected_parameter(exc) != "temperature":
                 raise
-            self._supports_temperature = False
             extra_body.pop("temperature")
             message = await self.client.messages.create(**request_kwargs)
+            self._supports_temperature = False
         _warn_if_cut_off(getattr(message, "stop_reason", None), self.model, max_tokens)
         usage = getattr(message, "usage", None)
         if usage is not None:
@@ -311,10 +323,10 @@ class _OpenAIChatClient(AIClient):
             temperature = 0.01
 
         # Deployment aliases can hide both requirements; learn each at most once.
+        include_temperature = self._supports_temperature
+        use_max_completion_tokens = self._use_max_completion_tokens
         retried_tokens = False
         while True:
-            include_temperature = self._supports_temperature
-            use_max_completion_tokens = self._use_max_completion_tokens
             try:
                 response = await self._do_request(
                     system=system,
@@ -328,13 +340,20 @@ class _OpenAIChatClient(AIClient):
             except OpenAIStatusError as exc:
                 if exc.status_code not in (400, 422):
                     raise
-                if include_temperature and _is_temperature_unsupported(str(exc)):
-                    self._supports_temperature = False
+                rejected = _rejected_parameter(exc)
+                if include_temperature and rejected == "temperature":
+                    include_temperature = False
                     continue
-                if retried_tokens or not _is_token_limit_unsupported(str(exc), use_max_completion_tokens):
+                sent = "max_completion_tokens" if use_max_completion_tokens else "max_tokens"
+                if retried_tokens or rejected != sent:
                     raise
-                self._use_max_completion_tokens = not use_max_completion_tokens
+                use_max_completion_tokens = not use_max_completion_tokens
                 retried_tokens = True
+        # Only cache adjustments confirmed by a successful request.
+        if not include_temperature:
+            self._supports_temperature = False
+        if retried_tokens:
+            self._use_max_completion_tokens = use_max_completion_tokens
         usage = getattr(response, "usage", None)
         if usage is not None:
             record_usage(
@@ -572,10 +591,10 @@ class LiteLLMClient(AIClient):
         except self._litellm.BadRequestError as exc:
             # drop_params covers models LiteLLM knows; a proxy alias can still
             # hide a model that rejects temperature, so learn it once.
-            if not self._supports_temperature or not _is_temperature_unsupported(str(exc)):
+            if not self._supports_temperature or _rejected_parameter(exc) != "temperature":
                 raise
+            response = await self._do_request(system, user, temperature, max_tokens, include_temperature=False)
             self._supports_temperature = False
-            response = await self._do_request(system, user, temperature, max_tokens)
 
         usage = getattr(response, "usage", None)
         if usage is not None:
@@ -586,7 +605,10 @@ class LiteLLMClient(AIClient):
             )
         return _chat_response_text(response, self.model, max_tokens)
 
-    async def _do_request(self, system: str, user: str, temperature: float, max_tokens: int):
+    async def _do_request(
+        self, system: str, user: str, temperature: float, max_tokens: int, *, include_temperature: bool = True
+    ):
+        include_temperature = include_temperature and self._supports_temperature
         request_kwargs: Dict[str, Any] = {
             "model": self.model,
             "messages": [
@@ -603,7 +625,7 @@ class LiteLLMClient(AIClient):
             # reasoning models, response_format on some); drop them instead.
             "drop_params": True,
         }
-        if self._supports_temperature:
+        if include_temperature:
             request_kwargs["temperature"] = temperature
         if self.api_key:
             request_kwargs["api_key"] = self.api_key
@@ -611,7 +633,7 @@ class LiteLLMClient(AIClient):
             request_kwargs["api_base"] = self.api_base
         if self.config.extra_body:
             request_kwargs.update(
-                _chat_extra_body(self.config.extra_body, self._supports_temperature, False)
+                _chat_extra_body(self.config.extra_body, include_temperature, False)
             )
         return await self._litellm.acompletion(**request_kwargs)
 
