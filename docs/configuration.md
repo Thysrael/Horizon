@@ -832,6 +832,10 @@ The runtime `collection` section controls the fetch window and contains only
 
 - `time_window_hours`: Fetch content from last N hours
 
+The CLI dates each digest by the UTC day when collection starts, even if
+processing finishes after midnight. Runs that start on the same UTC day
+write to the same archive and GitHub Pages files for each language.
+
 The runtime `digest` section controls final section order and optional balanced
 digest limits:
 

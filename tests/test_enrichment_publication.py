@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from io import StringIO
 import re
 from types import SimpleNamespace
@@ -69,6 +69,27 @@ def pipeline(tmp_path, monkeypatch):
     orchestrator.publisher.wechat.send_daily_summary.return_value = WeChatDeliveryResult(WeChatDeliveryStatus.SUCCESS)
     monkeypatch.chdir(tmp_path)
     return orchestrator, items
+
+
+def test_run_keeps_collection_date_when_analysis_crosses_midnight(pipeline, tmp_path, monkeypatch):
+    orchestrator, _ = pipeline
+    orchestrator.select_digest_items.return_value.items = []
+    started = datetime(2026, 12, 10, 23, 55, tzinfo=timezone.utc)
+    clock = Mock()
+    clock.now.return_value = started
+    monkeypatch.setattr("src.orchestrator.datetime", clock)
+
+    def analyze(items):
+        clock.now.return_value = started + timedelta(minutes=7)
+        return items
+
+    orchestrator.analyzer.analyze_batch.side_effect = analyze
+    asyncio.run(orchestrator.run(force_hours=24))
+
+    orchestrator.collector.fetch.assert_awaited_once_with(started - timedelta(hours=24))
+    assert (orchestrator.storage.summaries_dir / "horizon-2026-12-10-zh.md").is_file()
+    assert (tmp_path / "docs/_posts/2026-12-10-summary-zh.md").is_file()
+    assert orchestrator.publisher.webhook.send_daily_summary.await_args.kwargs["date"] == "2026-12-10"
 
 
 def test_run_counts_current_tokens_and_skips_filtered_languages(pipeline, request):
