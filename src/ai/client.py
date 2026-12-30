@@ -1,29 +1,21 @@
 """AI client abstraction supporting multiple providers."""
 
 import asyncio
+import logging
 import os
 import re
+import sys
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
-import httpx
-import aiohttp
-from openai import (
-    APIConnectionError as OpenAIConnectionError,
-    APIStatusError as OpenAIStatusError,
-    AsyncAzureOpenAI,
-    AsyncOpenAI,
-)
-from anthropic import (
-    APIConnectionError as AnthropicConnectionError,
-    AsyncAnthropic,
-    BadRequestError as AnthropicBadRequestError,
-)
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
-import logging
+import httpx
 
 from ..models import AIConfig, AIModelList, AIProvider, AI_PROVIDER_DEFAULTS
 from .tokens import record_usage
 from .errors import AIProviderUnavailableError
+
+if TYPE_CHECKING:
+    from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)
 
@@ -209,6 +201,8 @@ class AnthropicClient(AIClient):
         if config.base_url:
             kwargs["base_url"] = config.base_url
 
+        from anthropic import AsyncAnthropic
+
         self.client = AsyncAnthropic(**kwargs)
         self.model = config.model
         self.temperature = config.temperature
@@ -236,6 +230,8 @@ class AnthropicClient(AIClient):
         temperature = self.temperature if temperature is None else temperature
         max_tokens = self.max_tokens if max_tokens is None else max_tokens
 
+        from anthropic import BadRequestError
+
         # SDK 1.x removed the temperature keyword; extra_body also works with
         # older SDKs and Anthropic-compatible endpoints that still support it.
         extra_body = {"temperature": temperature, **(self.config.extra_body or {})}
@@ -250,7 +246,7 @@ class AnthropicClient(AIClient):
         }
         try:
             message = await self.client.messages.create(**request_kwargs)
-        except AnthropicBadRequestError as exc:
+        except BadRequestError as exc:
             if "temperature" not in extra_body or _rejected_parameter(exc) != "temperature":
                 raise
             extra_body.pop("temperature")
@@ -281,7 +277,7 @@ class _OpenAIChatClient(AIClient):
     # and require `max_completion_tokens` instead.
     _MODELS_REQUIRING_MAX_COMPLETION_TOKENS = ("o1", "o3", "o4", "gpt-5")
 
-    def __init__(self, config: AIConfig, client: AsyncOpenAI):
+    def __init__(self, config: AIConfig, client: "AsyncOpenAI"):
         self.config = config
         self.client = client
         self.model = config.model
@@ -316,6 +312,8 @@ class _OpenAIChatClient(AIClient):
         temperature = self.temperature if temperature is None else temperature
         max_tokens = self.max_tokens if max_tokens is None else max_tokens
 
+        from openai import APIStatusError
+
         # Clamp temperature for providers that require it
         if self.provider in self._TEMP_CLAMP and temperature <= 0:
             temperature = 0.01
@@ -335,7 +333,7 @@ class _OpenAIChatClient(AIClient):
                     use_max_completion_tokens=use_max_completion_tokens,
                 )
                 break
-            except OpenAIStatusError as exc:
+            except APIStatusError as exc:
                 if exc.status_code not in (400, 422):
                     raise
                 rejected = _rejected_parameter(exc)
@@ -403,6 +401,8 @@ class OpenAIClient(_OpenAIChatClient):
     }
 
     def __init__(self, config: AIConfig):
+        from openai import AsyncOpenAI
+
         fallback = "no_key" if config.provider == AIProvider.OLLAMA else None
         kwargs = {"api_key": _resolve_api_key(config, fallback=fallback)}
         base_url = self._resolve_base_url(config)
@@ -443,6 +443,8 @@ class AzureOpenAIClient(_OpenAIChatClient):
             raise ValueError(f"Missing Azure endpoint: {config.azure_endpoint_env}")
         if not config.api_version:
             raise ValueError("api_version is required for azure provider")
+
+        from openai import AsyncAzureOpenAI
 
         client = AsyncAzureOpenAI(
             api_key=api_key,
@@ -743,12 +745,15 @@ class ChainedAIClient(AIClient):
         """Determine if an error warrants fallback to the next provider."""
         if isinstance(exc, AIProviderUnavailableError):
             return False
-        # Do not infer a transport failure from an HTTP response or its message.
-        if isinstance(exc, aiohttp.ClientError):
-            return isinstance(exc, aiohttp.ClientConnectionError)
-        if isinstance(
-            exc,
-            (OpenAIConnectionError, AnthropicConnectionError, httpx.RequestError),
+        # Check only loaded SDKs: handling one provider's error must not load the others.
+        aiohttp = sys.modules.get("aiohttp")
+        if isinstance(exc, getattr(aiohttp, "ClientError", ())):
+            return isinstance(exc, getattr(aiohttp, "ClientConnectionError", ()))
+        if isinstance(exc, httpx.RequestError):
+            return True
+        if any(
+            isinstance(exc, getattr(sys.modules.get(sdk), "APIConnectionError", ()))
+            for sdk in ("openai", "anthropic")
         ):
             return True
         # OpenAI, Anthropic and LiteLLM errors have status_code; google-genai has code.

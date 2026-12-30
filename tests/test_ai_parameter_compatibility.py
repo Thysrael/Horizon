@@ -46,7 +46,8 @@ async def client_for(provider, handler, **overrides):
         else:
             sdk_type = openai.AsyncOpenAI
         sdk = sdk_type(**options)
-        with patch(f"src.ai.client.{sdk_type.__name__}", return_value=sdk):
+        module = anthropic if provider == "anthropic" else openai
+        with patch.object(module, sdk_type.__name__, return_value=sdk):
             yield create_ai_client(config)
 
 

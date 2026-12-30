@@ -1,3 +1,4 @@
+import os
 import shlex
 import subprocess
 import sys
@@ -28,11 +29,28 @@ def test_version_matches_project_without_config_or_banner(monkeypatch, capsys, t
     assert output.err == ""
 
 
-def test_startup_does_not_load_the_gemini_sdk():
-    code = "import sys, src.main; print('google.genai' in sys.modules)"
+def test_startup_and_fallback_checks_do_not_load_unused_sdks():
+    # Use a fresh interpreter: other tests import SDKs during collection.
+    code = """
+import sys
+import src.main, src.mcp.server, src.setup.wizard
+from src.ai.client import ChainedAIClient
+from src.models import AIConfig
+
+def loaded():
+    return {"openai", "anthropic", "google.genai", "litellm"}.intersection(sys.modules)
+
+chain = ChainedAIClient([
+    AIConfig(provider=provider, model="test", api_key_env="TEST_SDK_KEY")
+    for provider in ("deepseek", "anthropic", "gemini")
+])
+assert not loaded(), loaded()
+chain._get_client(0)
+assert chain._should_fallback(RuntimeError("rate limit"))
+assert loaded() == {"openai"}, loaded()
+"""
     root = Path(__file__).resolve().parents[1]
-    completed = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, check=True)
-    assert completed.stdout.strip() == "False"
+    subprocess.run([sys.executable, "-c", code], cwd=root, env={**os.environ, "TEST_SDK_KEY": "offline"}, check=True)
 
 
 @pytest.fixture(params=[main_module, webhook_cli], ids=["main", "webhook"])
