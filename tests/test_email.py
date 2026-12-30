@@ -6,6 +6,7 @@ from email.policy import default
 from unittest.mock import Mock, call
 
 import pytest
+from pydantic import ValidationError
 
 from src.models import EmailConfig
 from src.services.email import EmailManager
@@ -67,6 +68,41 @@ def _email_config(**overrides):
     }
     data.update(overrides)
     return EmailConfig(**data)
+
+
+def test_email_config_allows_disabled_email_without_server_settings():
+    assert EmailConfig(enabled=False).enabled is False
+    assert EmailConfig().enabled is False
+
+
+def test_email_config_requires_server_settings_when_enabled():
+    with pytest.raises(ValidationError, match="imap_server, smtp_server, email_address"):
+        EmailConfig(enabled=True)
+
+
+def test_email_config_accepts_complete_enabled_settings():
+    config = EmailConfig(
+        enabled=True,
+        imap_server="imap.example.com",
+        smtp_server="smtp.example.com",
+        email_address="noreply@example.com",
+    )
+
+    assert config.enabled is True
+
+
+@pytest.mark.parametrize("field", ["imap_server", "smtp_server", "email_address"])
+def test_email_config_rejects_blank_enabled_settings(field):
+    values = {
+        "imap_server": "imap.example.com",
+        "smtp_server": "smtp.example.com",
+        "email_address": "noreply@example.com",
+        "enabled": True,
+    }
+    values[field] = "  "
+
+    with pytest.raises(ValidationError, match=field):
+        EmailConfig(**values)
 
 
 def test_send_daily_summary_uses_smtp_username_when_configured(monkeypatch):
