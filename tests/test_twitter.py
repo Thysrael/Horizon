@@ -112,21 +112,29 @@ def test_missing_token_reports_credentials_failure(monkeypatch, options):
     assert set(result.failures) == {"credentials"}
 
 
-def test_successful_fetch_returns_items(monkeypatch):
+@pytest.fixture
+def fetch_dataset(monkeypatch):
+    """Exercise the normal Apify start, poll and download sequence with a given dataset."""
     monkeypatch.setenv("APIFY_TOKEN", "test_token")
-    since = datetime.now(timezone.utc) - timedelta(hours=1)
+
+    def fetch(rows, *, since=None, **options):
+        def handler(request):
+            if "/runs" in request.url.path and request.method == "POST":
+                return httpx.Response(200, json=_run_resp())
+            if "/actor-runs/" in request.url.path:
+                return httpx.Response(200, json=_status_resp())
+            if "/datasets/" in request.url.path:
+                return httpx.Response(200, json=rows)
+            _no_request(request)
+
+        return _fetch(_make_config(**options), handler, since)
+
+    return fetch
+
+
+def test_successful_fetch_returns_items(fetch_dataset):
     tweets = [_tweet("1"), _tweet("2", text="Another tweet")]
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if "/runs" in request.url.path and request.method == "POST":
-            return httpx.Response(200, json=_run_resp())
-        if "/actor-runs/" in request.url.path:
-            return httpx.Response(200, json=_status_resp())
-        if "/datasets/" in request.url.path:
-            return httpx.Response(200, json=tweets)
-        raise AssertionError(f"Unexpected: {request.url}")
-
-    result = _fetch(_make_config(profile="twitter-profile"), handler, since).items
+    result = fetch_dataset(tweets, profile="twitter-profile").items
 
     assert len(result) == 2
     assert result[0].source_type.value == "twitter"
@@ -151,25 +159,8 @@ def test_playwright_parse_tweet_propagates_profile():
     assert item.profile == "playwright-profile"
 
 
-def test_metadata_keys_aligned_for_analyzer(monkeypatch):
-    """Analyzer reads favorite_count/retweet_count/reply_count — verify they are set."""
-    monkeypatch.setenv("APIFY_TOKEN", "test_token")
-    since = datetime.now(timezone.utc) - timedelta(hours=1)
-    tweets = [_tweet("42", **{"favorite_count": 99, "retweet_count": 7, "reply_count": 3})]
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if "/runs" in request.url.path and request.method == "POST":
-            return httpx.Response(200, json=_run_resp())
-        if "/actor-runs/" in request.url.path:
-            return httpx.Response(200, json=_status_resp())
-        if "/datasets/" in request.url.path:
-            return httpx.Response(200, json=tweets)
-        raise AssertionError(f"Unexpected: {request.url}")
-
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(TwitterScraper(_make_config(), client).fetch(since)).items
-    asyncio.run(client.aclose())
+def test_metadata_keys_aligned_for_analyzer(fetch_dataset):
+    result = fetch_dataset([_tweet("42", favorite_count=99, retweet_count=7, reply_count=3)]).items
 
     assert len(result) == 1
     meta = result[0].metadata
@@ -180,21 +171,10 @@ def test_metadata_keys_aligned_for_analyzer(monkeypatch):
     assert "conversation_id" in meta
 
 
-def test_filters_old_tweets(monkeypatch):
-    monkeypatch.setenv("APIFY_TOKEN", "test_token")
+def test_filters_old_tweets(fetch_dataset):
     since = datetime.now(timezone.utc)
     old = (since - timedelta(hours=2)).strftime("%a %b %d %H:%M:%S +0000 %Y")
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if "/runs" in request.url.path and request.method == "POST":
-            return httpx.Response(200, json=_run_resp())
-        if "/actor-runs/" in request.url.path:
-            return httpx.Response(200, json=_status_resp())
-        if "/datasets/" in request.url.path:
-            return httpx.Response(200, json=[_tweet("1", created_at=old)])
-        raise AssertionError(f"Unexpected: {request.url}")
-
-    result = _fetch(_make_config(), handler, since)
+    result = fetch_dataset([_tweet("1", created_at=old)], since=since)
     assert result.status == "empty"
     assert result.successful == 1
 
@@ -231,69 +211,22 @@ def test_start_run_http_error_reports_source(monkeypatch, options, source):
     assert "Failed to start" in result.failures[source]
 
 
-def test_no_results_item_skipped(monkeypatch):
-    monkeypatch.setenv("APIFY_TOKEN", "test_token")
-    since = datetime.now(timezone.utc) - timedelta(hours=1)
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if "/runs" in request.url.path and request.method == "POST":
-            return httpx.Response(200, json=_run_resp())
-        if "/actor-runs/" in request.url.path:
-            return httpx.Response(200, json=_status_resp())
-        if "/datasets/" in request.url.path:
-            return httpx.Response(200, json=[{"noResults": True}, _tweet("99")])
-        raise AssertionError(f"Unexpected: {request.url}")
-
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(TwitterScraper(_make_config(), client).fetch(since)).items
-    asyncio.run(client.aclose())
+def test_no_results_item_skipped(fetch_dataset):
+    result = fetch_dataset([{"noResults": True}, _tweet("99")]).items
 
     assert len(result) == 1
     assert result[0].id == "twitter:tweet:99"
 
 
-def test_iso_date_fallback(monkeypatch):
-    monkeypatch.setenv("APIFY_TOKEN", "test_token")
-    since = datetime.now(timezone.utc) - timedelta(hours=1)
-    iso_tweet = _tweet("77")
-    iso_tweet["created_at"] = datetime.now(timezone.utc).isoformat()
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if "/runs" in request.url.path and request.method == "POST":
-            return httpx.Response(200, json=_run_resp())
-        if "/actor-runs/" in request.url.path:
-            return httpx.Response(200, json=_status_resp())
-        if "/datasets/" in request.url.path:
-            return httpx.Response(200, json=[iso_tweet])
-        raise AssertionError(f"Unexpected: {request.url}")
-
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(TwitterScraper(_make_config(), client).fetch(since)).items
-    asyncio.run(client.aclose())
-    assert len(result) == 1
+def test_iso_date_fallback(fetch_dataset):
+    tweet = _tweet("77", created_at=datetime.now(timezone.utc).isoformat())
+    assert [item.id for item in fetch_dataset([tweet]).items] == ["twitter:tweet:77"]
 
 
-def test_url_constructed_when_missing(monkeypatch):
-    monkeypatch.setenv("APIFY_TOKEN", "test_token")
-    since = datetime.now(timezone.utc) - timedelta(hours=1)
+def test_url_constructed_when_missing(fetch_dataset):
     tweet = _tweet("55", screen_name="testuser")
     tweet.pop("url", None)
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if "/runs" in request.url.path and request.method == "POST":
-            return httpx.Response(200, json=_run_resp())
-        if "/actor-runs/" in request.url.path:
-            return httpx.Response(200, json=_status_resp())
-        if "/datasets/" in request.url.path:
-            return httpx.Response(200, json=[tweet])
-        raise AssertionError(f"Unexpected: {request.url}")
-
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(TwitterScraper(_make_config(), client).fetch(since)).items
-    asyncio.run(client.aclose())
+    result = fetch_dataset([tweet]).items
 
     assert len(result) == 1
     assert "testuser" in str(result[0].url)
@@ -361,20 +294,8 @@ def test_keyword_failure_does_not_drop_user_tweets(monkeypatch):
     assert set(result.failures) == {"search:AI"}
 
 
-def test_keyword_no_results_returns_empty(monkeypatch):
-    monkeypatch.setenv("APIFY_TOKEN", "test_token")
-    since = datetime.now(timezone.utc) - timedelta(hours=1)
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if "/runs" in request.url.path and request.method == "POST":
-            return httpx.Response(200, json=_run_resp())
-        if "/actor-runs/" in request.url.path:
-            return httpx.Response(200, json=_status_resp())
-        if "/datasets/" in request.url.path:
-            return httpx.Response(200, json=[{"noResults": True}])
-        raise AssertionError(f"Unexpected: {request.url}")
-
-    result = _fetch(_make_config(users=[], keywords=["nobody-uses-this"]), handler, since)
+def test_keyword_no_results_returns_empty(fetch_dataset):
+    result = fetch_dataset([{"noResults": True}], users=[], keywords=["nobody-uses-this"])
     assert result.status == "empty"
     assert result.successful == 1
 
@@ -396,14 +317,7 @@ def test_users_and_keywords_dedupe_by_id(monkeypatch):
             return httpx.Response(200, json=[shared])
         raise AssertionError(f"Unexpected: {request.url}")
 
-    transport = httpx.MockTransport(handler)
-    client = httpx.AsyncClient(transport=transport)
-    result = asyncio.run(
-        TwitterScraper(
-            _make_config(users=["karpathy"], keywords=["LLM"]), client
-        ).fetch(since)
-    ).items
-    asyncio.run(client.aclose())
+    result = _fetch(_make_config(users=["karpathy"], keywords=["LLM"]), handler, since).items
 
     assert len(result) == 1
     assert result[0].id == "twitter:tweet:same"
