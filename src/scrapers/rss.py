@@ -1,20 +1,18 @@
 """RSS feed scraper implementation."""
 
 import asyncio
-import calendar
 import hashlib
 import io
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import List, Optional
-from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin, urlsplit, urlunsplit
 import httpx
 import feedparser
 
 from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
-from .feed import validate_feed
+from .feed import parse_feed_date, validate_feed
 from ..common.environment import getenv
 from .. import __version__
 from ..common.html import feed_field, feed_text
@@ -222,7 +220,7 @@ class RSSScraper(BaseScraper):
         pairs = zip(feed.entries, link_entries, strict=True)
         for ordinal, (entry, link_entry) in enumerate(pairs, start=1):
             try:
-                published_at = self._parse_date(entry)
+                published_at = parse_feed_date(entry)
                 if not published_at or published_at < since:
                     continue
 
@@ -282,35 +280,6 @@ class RSSScraper(BaseScraper):
         # A feed with only rejected entries is not a successful empty response.
         result.successful = int(bool(result.items) or not result.failures)
         return result
-
-    def _parse_date(self, entry: dict) -> datetime:
-        """Parse publication date from feed entry.
-
-        Args:
-            entry: Feed entry data
-
-        Returns:
-            datetime: Parsed publication date or None
-        """
-        # Try different date fields
-        for field in ["published", "updated", "created"]:
-            if field in entry:
-                try:
-                    # Try parsing structured time first
-                    if f"{field}_parsed" in entry and entry[f"{field}_parsed"]:
-                        return datetime.fromtimestamp(
-                            calendar.timegm(entry[f"{field}_parsed"]), tz=timezone.utc
-                        )
-                    # Fallback to string parsing
-                    date_str = entry[field]
-                    parsed_date = parsedate_to_datetime(date_str)
-                    if parsed_date.tzinfo is None:
-                        parsed_date = parsed_date.replace(tzinfo=timezone.utc)
-                    return parsed_date
-                except Exception:
-                    continue
-
-        return None
 
     def _extract_content(self, entry: dict) -> str:
         """Extract text content from feed entry.

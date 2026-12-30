@@ -27,6 +27,7 @@ from typing import Any, List, Optional
 import httpx
 
 from .base import BaseScraper, FetchResult
+from ..common.datetime import ensure_utc
 from ..models import ContentItem, GDELTConfig, SourceType
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,7 @@ class GDELTScraper(BaseScraper):
         if self.gdelt_config.timespan:
             params["timespan"] = self.gdelt_config.timespan
         else:
-            since_utc = self._ensure_utc(since)
+            since_utc = ensure_utc(since)
             now_utc = datetime.now(timezone.utc)
             params["startdatetime"] = since_utc.strftime("%Y%m%d%H%M%S")
             params["enddatetime"] = now_utc.strftime("%Y%m%d%H%M%S")
@@ -171,9 +172,3 @@ class GDELTScraper(BaseScraper):
         except (ValueError, TypeError):
             return None
         return dt.replace(tzinfo=timezone.utc)
-
-    @staticmethod
-    def _ensure_utc(moment: datetime) -> datetime:
-        if moment.tzinfo is None:
-            return moment.replace(tzinfo=timezone.utc)
-        return moment.astimezone(timezone.utc)

@@ -1,12 +1,10 @@
 """Reddit scraper implementation."""
 
 import asyncio
-import calendar
 import io
 import logging
 import re
 from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 from typing import Any, List, Optional, cast
 from urllib.parse import urljoin, urlsplit
 
@@ -16,7 +14,7 @@ from bs4 import BeautifulSoup
 from pydantic import HttpUrl
 
 from .base import BaseScraper, FetchResult
-from .feed import validate_feed
+from .feed import parse_feed_date, validate_feed
 from ..common.html import feed_field
 from ..models import (
     Comment,
@@ -157,7 +155,7 @@ class RedditScraper(BaseScraper):
             raise RedditBlockedError("invalid feed")
         items = []
         for entry in feed.entries[: cfg.fetch_limit]:
-            published_at = self._parse_rss_date(entry)
+            published_at = parse_feed_date(entry)
             if not published_at or published_at < since:
                 continue
 
@@ -457,24 +455,6 @@ class RedditScraper(BaseScraper):
     @staticmethod
     async def _empty_comments() -> List[dict]:
         return []
-
-    @staticmethod
-    def _parse_rss_date(entry: dict) -> Optional[datetime]:
-        for field in ["published", "updated", "created"]:
-            parsed_field = f"{field}_parsed"
-            if parsed_field in entry and entry[parsed_field]:
-                return datetime.fromtimestamp(
-                    calendar.timegm(entry[parsed_field]), tz=timezone.utc
-                )
-            if field in entry:
-                try:
-                    parsed = parsedate_to_datetime(entry[field])
-                    if parsed.tzinfo is None:
-                        parsed = parsed.replace(tzinfo=timezone.utc)
-                    return parsed
-                except Exception:
-                    continue
-        return None
 
     async def _fetch_comments(self, subreddit: str, post_id: str) -> List[dict]:
         fetch_limit = self.reddit_config.fetch_comments
