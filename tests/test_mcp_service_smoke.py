@@ -950,3 +950,70 @@ def test_send_webhook_reports_delivery_failure_truthfully(
     assert result["sent"] is False
     assert result["status"] == "platform_failure"
     assert result["status_code"] == 200
+
+
+@pytest.mark.parametrize("requested, expected", [
+    (None, ["en"]),
+    ([], ["en"]),
+    (["en"], ["en"]),
+    (["zh"], ["zh"]),
+    (["zh", "fr"], ["zh", "fr"]),
+])
+def test_pipeline_language_override_controls_enrichment_and_summary(
+    tmp_path, monkeypatch, pipeline_config, requested, expected
+):
+    from src.mcp import server
+
+    config_path = Path(pipeline_config["config_path"])
+    config = json.loads(config_path.read_text())
+    config["ai"]["languages"] = ["en"]
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    saved_config = config_path.read_bytes()
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    monkeypatch.setattr(server, "service", service)
+    story = make_item("story", score=9)
+    report = FetchReport([SourceFetchOutcome("RSS Feeds", "success", [story])])
+    monkeypatch.setattr(SourceCollector, "fetch", AsyncMock(return_value=report))
+    monkeypatch.setattr(
+        HorizonOrchestrator, "analyze_items", AsyncMock(side_effect=lambda items: items)
+    )
+
+    # No external calls: use actual enrichment with deterministic model replies.
+    complete = AsyncMock(side_effect=[
+        json.dumps({"tool_requests": []}),
+        *[json.dumps({"title": "Story", "blocks": [
+            {"id": "summary", "title": "Summary", "content": "Story text"},
+            {"id": "background", "title": "Background", "content": "Context"},
+        ]})] * len(expected),
+    ])
+    monkeypatch.setattr("src.orchestrator.create_ai_client", lambda _: SimpleNamespace(complete=complete))
+
+    result = asyncio.run(server.hz_run_pipeline(**pipeline_config, languages=requested, topic_dedup=False))
+    assert result["ok"], result
+    data = result["data"]
+    assert data["enrich"]["status"] == "success"
+    assert data["enrich"]["enriched"] == 1
+    assert [(s["language"], s["items_used"]) for s in data["summaries"]] == [
+        (lang, 1) for lang in expected
+    ]
+    stored = service.run_store.load_items(data["run_id"], "enriched")
+    assert list(stored[0]["processing"]["artifacts"]) == expected
+    assert config_path.read_bytes() == saved_config
+    for call, lang in zip(complete.await_args_list[1:], expected, strict=True):
+        assert f"`{lang}`" in call.kwargs["user"].rsplit("# Target language", 1)[1]
+
+
+@pytest.mark.parametrize("requested", [["en/../../bad"], ["zh-CN", "zh_CN"]])
+def test_pipeline_rejects_invalid_language_overrides_before_fetch(
+    tmp_path, monkeypatch, pipeline_config, requested
+):
+    from src.mcp import server
+
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    monkeypatch.setattr(server, "service", service)
+    fetch = AsyncMock(return_value=FetchReport([]))
+    monkeypatch.setattr(SourceCollector, "fetch", fetch)
+    result = asyncio.run(server.hz_run_pipeline(**pipeline_config, languages=requested))
+    assert not result["ok"]
+    assert result["error"]["code"] == "HZ_INVALID_INPUT"
+    fetch.assert_not_awaited()

@@ -15,7 +15,7 @@ from rich.console import Console
 
 from ..ai.summarizer import DailySummarizer
 from ..ai.errors import AIProviderUnavailableError
-from ..models import AIProvider, Config, ContentItem, configured_models
+from ..models import AIProvider, AISettings, Config, ContentItem, configured_models
 from ..orchestrator import HorizonOrchestrator
 from ..processing import ProfileRegistry
 from ..processing.collection_window import collection_hours
@@ -328,6 +328,8 @@ class HorizonPipelineService:
         horizon_path: str | None,
         config_path: str | None,
         sources: list[str] | None,
+        *,
+        languages: list[str] | None = None,
     ) -> tuple[dict[str, Any], list[ContentItem], HorizonOrchestrator]:
         # Reject an explicit invalid override before loading the workspace config.
         if hours is not None:
@@ -340,6 +342,13 @@ class HorizonPipelineService:
         )
         if hours is None:
             hours = _validated_collection_hours(ctx.config.collection.time_window_hours)
+        if languages:
+            # Apply the override before constructing the enricher and publisher.
+            # The loaded config is local to this call; do not update the file.
+            try:
+                ctx.config.ai.languages = AISettings(languages=languages).languages
+            except ValueError as exc:
+                raise HorizonMcpError(code="HZ_INVALID_INPUT", message=str(exc)) from exc
 
         orchestrator = self._orchestrator(ctx)
 
@@ -664,7 +673,9 @@ class HorizonPipelineService:
         save_to_horizon_data: bool = False,
     ) -> dict[str, Any]:
         """Use one orchestrator per call, saving checkpoints for later standalone stages."""
-        fetch_result, items, orchestrator = await self._fetch(hours, None, horizon_path, config_path, sources)
+        fetch_result, items, orchestrator = await self._fetch(
+            hours, None, horizon_path, config_path, sources, languages=languages
+        )
         run_id = fetch_result["run_id"]
         if fetch_result["fetch_status"] == "failure":
             raise HorizonMcpError(
@@ -703,7 +714,7 @@ class HorizonPipelineService:
                 summarizer=orchestrator.publisher.summarizer,
                 storage=orchestrator.storage if save_to_horizon_data else None,
             )
-            for lang in languages or orchestrator.config.ai.languages
+            for lang in orchestrator.config.ai.languages
         ]
         result["meta"] = self.run_store.load_meta(run_id)
         return result
