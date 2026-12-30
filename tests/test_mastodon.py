@@ -191,6 +191,15 @@ def test_account_filters_and_limit(include):
     )
 
 
+def test_card_only_post_shortens_title_but_preserves_content():
+    headline = "Release notes. " + "x" * 90
+    payload = [status("card", "", card={"title": headline, "url": "https://example.com"})]
+    result = fetch(lambda _: httpx.Response(200, json=payload), hashtags=[HASHTAG])
+    item, = result.items
+    assert item.title == "Release notes."
+    assert headline in item.content
+
+
 def test_media_descriptions_keep_posts_without_text():
     media = [{"description": "Chart: 3x faster"}, {"description": None}, {"description": "Table of results"}]
     payload = [
