@@ -32,10 +32,11 @@ def sleeps(monkeypatch):
     return waited
 
 
-def _fetch(respond):
+def _fetch(respond, *urls):
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-            return await RSSScraper([RSSSourceConfig(name="Community", url=_URL)], client).fetch(_SINCE)
+            sources = [RSSSourceConfig(name=url.rsplit("/", 1)[1], url=url) for url in urls]
+            return await RSSScraper(sources or [RSSSourceConfig(name="Community", url=_URL)], client).fetch(_SINCE)
 
     return asyncio.run(run())
 
@@ -101,47 +102,26 @@ def test_other_errors_are_not_retried(sleeps):
     assert sleeps == []
 
 
-def _fetch_many(respond, *urls):
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-            sources = [RSSSourceConfig(name=url.rsplit("/", 1)[1], url=url) for url in urls]
-            return await RSSScraper(sources, client).fetch(_SINCE)
-
-    return asyncio.run(run())
-
-
-def test_other_feeds_of_a_limited_host_are_tried_once_without_waiting(sleeps):
+def test_only_the_first_limited_feed_per_host_retries(sleeps):
     calls = []
 
     def respond(request):
         calls.append(request.url.path)
         return httpx.Response(429)
 
-    result = _fetch_many(respond, *(f"https://community.example/{name}" for name in "abc"))
-
-    assert calls == ["/a"] * (rss.RATE_LIMIT_RETRIES + 1) + ["/b", "/c"]
-    assert len(sleeps) == rss.RATE_LIMIT_RETRIES
+    result = _fetch(respond, "https://community.example/a", "https://community.example/b", "https://other.example/c")
+    assert calls.count("/a") == calls.count("/c") == rss.RATE_LIMIT_RETRIES + 1
+    assert calls.count("/b") == 1
+    assert len(sleeps) == 2 * rss.RATE_LIMIT_RETRIES
     assert list(result.failures) == ["a", "b", "c"]
 
 
-def test_a_limited_host_does_not_change_retries_for_another_host(sleeps):
-    calls = []
-
-    def respond(request):
-        calls.append(request.url.host)
-        return httpx.Response(429)
-
-    _fetch_many(respond, "https://community.example/a", "https://other.example/b")
-
-    assert calls.count("community.example") == calls.count("other.example") == rss.RATE_LIMIT_RETRIES + 1
-
-
-def test_retries_return_once_a_limited_host_answers_again(sleeps):
-    limited = [httpx.Response(429)] * (rss.RATE_LIMIT_RETRIES + 1)
-    responses = iter([*limited, httpx.Response(200, text=_FEED), httpx.Response(429), httpx.Response(200, text=_FEED)])
-
-    result = _fetch_many(lambda request: next(responses), *(f"https://community.example/{name}" for name in "abc"))
-
-    assert list(result.failures) == ["a"]
+def test_only_success_restores_retries_after_rate_limiting(sleeps):
+    statuses = iter([429] * (rss.RATE_LIMIT_RETRIES + 1) + [503, 429, 200, 429, 200])
+    result = _fetch(
+        lambda request: httpx.Response(next(statuses), text=_FEED),
+        *(f"https://community.example/{name}" for name in "abcde"),
+    )
+    assert list(result.failures) == ["a", "b", "c"]
     assert result.successful == 2
     assert len(sleeps) == rss.RATE_LIMIT_RETRIES + 1

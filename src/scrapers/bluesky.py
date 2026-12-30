@@ -94,21 +94,22 @@ class BlueskyScraper(BaseScraper):
                 params["lang"] = cfg.lang
 
         items: list[ContentItem] = []
-        requested = 0
-        while requested < cfg.fetch_limit:
-            params["limit"] = min(cfg.fetch_limit - requested, MAX_PAGE_LIMIT)
+        inspected = 0
+        while inspected < cfg.fetch_limit:
+            params["limit"] = min(cfg.fetch_limit - inspected, MAX_PAGE_LIMIT)
             try:
                 payload = await self._get_json(method, params, api_base=base)
             except httpx.HTTPError as exc:
                 if "cursor" not in params:
                     raise
                 # Keep the pages already read.
-                logger.warning("Bluesky paging stopped after %d posts: %s", requested, exc)
+                logger.warning("Bluesky paging stopped after %d posts: %s", inspected, exc)
                 break
             entries = payload.get(field)
             if not isinstance(entries, list):
                 raise TypeError(f"Bluesky returned invalid {field}")
-            requested += params["limit"]
+            # Short pages can still have a cursor. Count posts before local filtering.
+            inspected += len(entries)
             for entry in entries:
                 item = self._parse_entry(entry, since, cfg)
                 if item:
@@ -117,7 +118,7 @@ class BlueskyScraper(BaseScraper):
                         return items
 
             cursor = payload.get("cursor")
-            if not entries or not cursor or cursor == params.get("cursor"):
+            if cfg.fetch_limit <= MAX_PAGE_LIMIT or not entries or not cursor or cursor == params.get("cursor"):
                 break
             # Author feeds run from new to old, so nothing further is in the window.
             if isinstance(cfg, BlueskyUserConfig) and self._before(entries[-1], since):

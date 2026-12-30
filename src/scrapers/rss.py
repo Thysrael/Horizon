@@ -172,7 +172,7 @@ class RSSScraper(BaseScraper):
         Args:
             source: RSS feed configuration
             since: Only fetch items after this time
-            limited_hosts: Hosts whose last feed ended with a 429, updated here
+            limited_hosts: Hosts awaiting a successful response after a final 429
 
         Returns:
             FetchResult: Feed content items and entry failures
@@ -207,12 +207,11 @@ class RSSScraper(BaseScraper):
                 source.name, delay, attempt + 1, retries,
             )
             await asyncio.sleep(delay)
-        if response.status_code != 429:
-            limited_hosts.discard(host)
-        elif host not in limited_hosts:
+        if response.status_code == 429 and host not in limited_hosts:
             limited_hosts.add(host)
             logger.warning("RSS host %s is still rate-limited; trying its other feeds once each", host)
         response.raise_for_status()
+        limited_hosts.discard(host)
         feed = feedparser.parse(io.BytesIO(response.content), response_headers=dict(response.headers))
         if not validate_feed(feed, allow_mislabeled=True):
             raise ValueError("Invalid RSS/Atom feed")
