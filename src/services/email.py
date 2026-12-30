@@ -30,6 +30,8 @@ logger = logging.getLogger(__name__)
 _LIST_ITEM = r"[ \t]*(?:\d+[.)]|[-*+])[ \t]"
 _LIST_AFTER_TEXT_RE = re.compile(rf"(?m)^((?!{_LIST_ITEM}).*\S.*)\n(?={_LIST_ITEM})")
 
+_LINK_URL_RE = re.compile(r"(?<=\]\()https?://[^\s)]+")
+
 
 def _escape_email_text(value: str) -> str:
     """Block raw HTML without escaping the summarizer's entities a second time.
@@ -222,7 +224,10 @@ class EmailManager:
         if not self.config.enabled or not subscribers:
             return 0
 
-        plain_summary = clean_app_summary_markdown(summary_md)
+        # The digest writes & in links as &amp;, which plain text would show as is.
+        plain_summary = clean_app_summary_markdown(
+            _LINK_URL_RE.sub(lambda match: html.unescape(match[0]), summary_md)
+        )
         safe_summary = _prepare_email_markdown(
             clean_app_summary_markdown(summary_md, html_entities=True)
         )
