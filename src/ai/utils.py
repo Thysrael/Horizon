@@ -58,11 +58,21 @@ def parse_json_response(response: str) -> Optional[dict]:
     # raw_decode understands braces in strings and lets us skip non-JSON
     # brace groups in prose (e.g. "{0-10}").
     decoder = json.JSONDecoder()
-    start = text.find("{")
-    while start != -1:
+    opening = re.compile(r"[\[{]")
+    cursor = 0
+    while match := opening.search(text, cursor):
+        start = match.start()
         try:
-            obj, _ = decoder.raw_decode(text, start)
+            obj, cursor = decoder.raw_decode(text, start)
         except ValueError:
+            cursor = start + 1
+            if text[start] == "[":
+                # Allow bracketed prose, but don't scan inside a truncated
+                # array for an object that looks like a complete answer.
+                if re.match(r'\s*(?:[\[{"-]|\d|true|false|null)', text[cursor:]):
+                    if re.match(r"[^\[\]{}]*\]", text[cursor:]) is None:
+                        return None
+                continue
             # Skip prose placeholders such as {0-10}, but never retry inside
             # a broken JSON object: a nested draft could look like the answer.
             if text[start + 1:].lstrip().startswith('"'):
@@ -70,6 +80,6 @@ def parse_json_response(response: str) -> Optional[dict]:
         else:
             if isinstance(obj, dict):
                 return obj
-        start = text.find("{", start + 1)
+            # A complete array was consumed. Resume after its closing bracket.
 
     return None
