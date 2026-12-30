@@ -182,3 +182,68 @@ def test_same_repo_on_two_charts_merges_into_one_item():
     assert item.title == "Thysrael/Horizon"
     assert item.metadata["stars_period"] == 1026
     assert item.metadata["merged_sources"] == ["github"]
+
+
+def _watch_event(event_id: str, username: str, profile: str = "tech-news"):
+    return GitHubScraper([], None)._parse_event(
+        {
+            "type": "WatchEvent",
+            "id": event_id,
+            "created_at": "2026-12-01T10:00:00Z",
+            "repo": {"name": "example/tool"},
+        },
+        GitHubSourceConfig(type="user_events", username=username, profile=profile),
+    )
+
+
+def test_star_parser_keeps_the_starring_username_in_metadata():
+    item = _watch_event("1", "alice")
+
+    assert item.metadata["github_starred_by"] == ["alice"]
+
+
+def test_merged_stars_keep_both_starring_usernames_in_either_order():
+    alice = _watch_event("1", "alice")
+    bob = _watch_event("2", "bob")
+
+    forward = merge_cross_source_duplicates([alice, bob])
+    backward = merge_cross_source_duplicates([bob, alice])
+
+    assert len(forward) == len(backward) == 1
+    assert sorted(forward[0].metadata["github_starred_by"]) == ["alice", "bob"]
+    assert sorted(backward[0].metadata["github_starred_by"]) == ["alice", "bob"]
+
+
+def test_repeated_star_counts_once_and_a_push_never_joins_the_star_list():
+    push = GitHubScraper([], None)._parse_event(
+        {
+            "type": "PushEvent",
+            "id": "3",
+            "created_at": "2026-12-01T11:00:00Z",
+            "repo": {"name": "example/tool"},
+            "payload": {"ref": "refs/heads/main"},
+        },
+        GitHubSourceConfig(type="user_events", username="carol", profile="tech-news"),
+    )
+
+    merged = merge_cross_source_duplicates(
+        [push, _watch_event("4", "alice"), _watch_event("5", "alice")]
+    )
+
+    assert len(merged) == 1
+    # The push is the richest item, so it stays primary, but its author
+    # never enters the star list and a repeated star is not counted twice.
+    assert merged[0].author == "carol"
+    assert merged[0].metadata["github_starred_by"] == ["alice"]
+
+
+def test_star_actors_stay_within_their_profile_route():
+    alice = _watch_event("6", "alice", profile="tech-news")
+    bob = _watch_event("7", "bob", profile="research")
+
+    merged = merge_cross_source_duplicates([alice, bob])
+
+    assert len(merged) == 2
+    by_profile = {str(item.profile): item for item in merged}
+    assert by_profile["tech-news"].metadata["github_starred_by"] == ["alice"]
+    assert by_profile["research"].metadata["github_starred_by"] == ["bob"]

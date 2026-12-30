@@ -264,6 +264,17 @@ class GitHubScraper(BaseScraper):
         else:
             return None
 
+        metadata = {
+            "event_type": event_type,
+            "repo": repo_name,
+            "category": source.category,
+        }
+        if event_type == "WatchEvent":
+            # The URL merge can join stars of the same repo from several
+            # tracked users; keep every starring username so the merged
+            # item can show who starred it.
+            metadata["github_starred_by"] = [username]
+
         return ContentItem(
             id=self._generate_id("github", "event", event_id),
             source_type=SourceType.GITHUB,
@@ -273,11 +284,7 @@ class GitHubScraper(BaseScraper):
             author=username,
             published_at=created_at,
             profile=source.profile,
-            metadata={
-                "event_type": event_type,
-                "repo": repo_name,
-                "category": source.category,
-            }
+            metadata=metadata,
         )
 
     async def _fetch_repo_releases(

@@ -277,6 +277,21 @@ def test_merge_with_typed_comments_is_idempotent_and_does_not_mutate_inputs() ->
     assert first[0].comments[0] == comment
 
 
+def test_list_metadata_collects_values_from_every_duplicate() -> None:
+    url = "https://example.com/story"
+    items = [
+        item("first", url, metadata={"actors": ["alice"]}),
+        item("second", url, source_type=SourceType.REDDIT, metadata={"actors": ["bob"]}),
+        item("third", url, source_type=SourceType.HACKERNEWS, metadata={"actors": ["alice"]}),
+    ]
+
+    result = merge(items)
+
+    assert len(result) == 1
+    assert result[0].metadata["actors"] == ["alice", "bob"]
+    assert merge(result)[0].metadata["actors"] == ["alice", "bob"]
+
+
 def test_items_with_fallback_urls_are_never_merged() -> None:
     feed_url = "https://example.com/feed"
     items = [
