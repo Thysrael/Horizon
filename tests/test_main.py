@@ -1,4 +1,6 @@
 import shlex
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from unittest.mock import Mock
@@ -24,6 +26,13 @@ def test_version_matches_project_without_config_or_banner(monkeypatch, capsys, t
     output = capsys.readouterr()
     assert output.out == f"Horizon {expected}\n"
     assert output.err == ""
+
+
+def test_startup_does_not_load_the_gemini_sdk():
+    code = "import sys, src.main; print('google.genai' in sys.modules)"
+    root = Path(__file__).resolve().parents[1]
+    completed = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, check=True)
+    assert completed.stdout.strip() == "False"
 
 
 @pytest.fixture(params=[main_module, webhook_cli], ids=["main", "webhook"])

@@ -18,9 +18,6 @@ from anthropic import (
     AsyncAnthropic,
     BadRequestError as AnthropicBadRequestError,
 )
-from google import genai
-from google.genai import types
-
 
 import logging
 
@@ -154,7 +151,8 @@ def _chat_extra_body(extra_body: dict, include_temperature: bool, use_max_comple
 
 
 def _warn_if_cut_off(stop_reason: Any, model: str, max_tokens: int) -> None:
-    if stop_reason in ("length", "max_tokens", types.FinishReason.MAX_TOKENS):
+    # OpenAI, Anthropic and Gemini each use their own name for this.
+    if stop_reason in ("length", "max_tokens", "MAX_TOKENS"):
         logger.warning(
             "Response from %s was truncated at %d tokens. Consider increasing ai.max_tokens.",
             model, max_tokens,
@@ -463,6 +461,10 @@ class GeminiClient(AIClient):
         Args:
             config: AI configuration
         """
+        # Load the Gemini SDK only when it is used: it is slow to import and needs much memory.
+        from google import genai
+        from google.genai import types
+
         self.config = config
         if config.extra_body:
             raise ValueError("ai.extra_body is not supported for the gemini provider")
@@ -495,6 +497,8 @@ class GeminiClient(AIClient):
         """
         temperature = self.temperature if temperature is None else temperature
         max_tokens = self.max_tokens if max_tokens is None else max_tokens
+
+        from google.genai import types
 
         request = self.client.aio.models.generate_content(
             model=self.model,
