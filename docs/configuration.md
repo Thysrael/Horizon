@@ -130,7 +130,10 @@ region tag such as `ar-SA` gets the right-to-left layout but English labels.
 
 Fixed interface text (headings, labels, dates, message titles) is built in for
 `en`, `zh`, `ru`, `ar`, and `fr`. Other language tags still get AI-generated content in
-that language, but the fixed interface text falls back to English.
+that language, but the fixed interface text falls back to English. Label and
+profile name lookups ignore case and treat `_` and `-` alike. For example,
+`UR_latn` and `ur-Latn` both select Roman Urdu (left to right), distinct from `ur`.
+See [Digest translations](../CONTRIBUTING.md#digest-translations) to add labels.
 
 For eligible ChatGPT subscribers, [Sign in with ChatGPT](chatgpt.md) provides an
 optional `openai-chatgpt` provider using the official ChatGPT plan-usage flow.

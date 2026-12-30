@@ -66,6 +66,18 @@ To add a language:
    release headlines automatically. You can translate the headlines without
    changing their version tags or links.
 
+### Digest translations
+
+Copy [en.json](src/ai/locales/en.json) to `src/ai/locales/<language-tag>.json`
+(for example, `ur-Latn.json`). Set `direction` to `ltr` or `rtl` for the script.
+Translate every label, keeping the Markdown and named arguments. You can reorder
+arguments and adapt dates: `{dt.day}` and `{dt:%d}` both use `dt`.
+For localized section headings, add the tag to `display_names` in each relevant
+`profiles/<id>/profile.json`.
+
+Run `uv run pytest tests/test_summarizer.py tests/test_rtl_layout.py` and confirm
+in the PR that a fluent speaker reviewed the translation.
+
 ### Where to put code
 
 - Give each module a clear responsibility. For example, the orchestrator decides when to publish; the publisher decides how to deliver a digest.

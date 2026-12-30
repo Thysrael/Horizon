@@ -1,12 +1,14 @@
 """Right-to-left layout of published digests."""
 import asyncio
+import json
 from collections import defaultdict
 from pathlib import Path
 
 import pytest
 from rich.console import Console
 
-from src.ai.localization import LABELS, _LOCALES, isolate, isolate_ltr, is_rtl
+from src.ai import localization
+from src.ai.localization import get_labels, isolate, isolate_ltr, is_rtl
 from src.models import Config
 from src.processing import ProfileRegistry
 from src.services.pages import save_pages_post
@@ -18,17 +20,34 @@ PROFILES = Path(__file__).resolve().parents[1] / "profiles"
 
 @pytest.mark.parametrize("language,expected", [
     ("ar", True), ("ar-SA", True), ("ar_EG", True), ("fa", True), ("he", True), ("ur", True),
+    ("ur-Latn", False), ("UR_latn_PK", False), ("ur-PK", True),
     ("en", False), ("zh", False), ("ru", False), ("fr", False), ("arc", False),
 ])
 def test_is_rtl(language, expected) -> None:
     assert is_rtl(language) is expected
 
 
-def test_each_locale_file_declares_a_direction() -> None:
-    assert set(_LOCALES) == set(LABELS)
-    for tag, locale in _LOCALES.items():
-        assert locale["direction"] in ("ltr", "rtl")
-        assert is_rtl(tag) is (locale["direction"] == "rtl")
+def test_locale_lookup_normalizes_exact_tags_only(tmp_path, monkeypatch):
+    for tag, title in [("en", "Daily"), ("ur-Latn", "Rozana")]:
+        locale = {"direction": "ltr", "labels": {"header": title}}
+        (tmp_path / f"{tag}.json").write_text(json.dumps(locale), encoding="utf-8")
+    for tag, locale in localization._load_locales(tmp_path).items():
+        monkeypatch.setitem(localization.LABELS, tag, locale["labels"])
+    assert get_labels("UR_latn")["header"] == "Rozana"
+    assert get_labels("ar-SA")["header"] == "Daily"
+
+
+@pytest.mark.parametrize("change,error", [
+    ({"direction": "auto"}, "direction"),
+    ({"labels": {}}, "count"),
+    ({"labels": {"count": "{wrong}"}}, "placeholders"),
+])
+def test_invalid_locale(tmp_path, change, error):
+    base = {"direction": "ltr", "labels": {"count": "{total}"}}
+    for tag, locale in [("en", base), ("fr", base | change)]:
+        (tmp_path / f"{tag}.json").write_text(json.dumps(locale), encoding="utf-8")
+    with pytest.raises(ValueError, match=error):
+        localization._load_locales(tmp_path)
 
 
 def _post_body(tmp_path, monkeypatch, language: str) -> str:

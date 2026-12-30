@@ -4,6 +4,7 @@ import json
 import re
 import unicodedata
 from pathlib import Path
+from string import Formatter
 
 from opencc import OpenCC
 
@@ -18,12 +19,69 @@ _ISOLATE_MARKS = dict.fromkeys(range(0x2066, 0x206A))
 _PARAGRAPH_BREAK = re.compile(r"(\n\s*\n)")
 
 
+def locale_key(language: str) -> str:
+    """Normalize lookup keys without changing configured output filenames."""
+    return language.replace("_", "-").casefold()
+
+
+def _placeholders(template: str, label: str) -> set[str]:
+    if not isinstance(template, str) or not template.strip():
+        raise ValueError(f"{label}: expected a non-empty string")
+    try:
+        # {dt.day} and {dt:%d} both need the same datetime argument.
+        return {name.partition(".")[0] for _, name, _, _ in Formatter().parse(template) if name is not None}
+    except ValueError as exc:
+        raise ValueError(f"{label}: invalid format string: {exc}") from exc
+
+
+def _load_locales(directory: Path) -> dict[str, dict]:
+    locales = {}
+    for path in sorted(directory.glob("*.json")):
+        tag = locale_key(path.stem)
+        if tag in locales:
+            raise ValueError(f"{path.name}: duplicate locale {tag}")
+        locale = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(locale, dict) or locale.get("direction") not in ("ltr", "rtl"):
+            raise ValueError(f"{path.name}: direction must be ltr or rtl")
+        if not isinstance(locale.get("labels"), dict):
+            raise ValueError(f"{path.name}: expected a labels object")
+        locales[tag] = locale
+    if "en" not in locales:
+        raise ValueError("Missing English fallback locale en.json")
+    english = locales["en"]["labels"]
+    expected = {key: _placeholders(text, f"en.{key}") for key, text in english.items()}
+    for tag, locale in locales.items():
+        if tag == "en":
+            continue
+        labels = locale["labels"]
+        if mismatch := labels.keys() ^ english.keys():
+            raise ValueError(f"{tag}: label keys differ from English: {sorted(mismatch)}")
+        for key, text in labels.items():
+            if _placeholders(text, f"{tag}.{key}") != expected[key]:
+                raise ValueError(f"{tag}.{key}: placeholders differ from English")
+    return locales
+
+
+_LOCALES = _load_locales(Path(__file__).parent / "locales")
+LABELS = {tag: locale["labels"] for tag, locale in _LOCALES.items()}
+
+
+def get_labels(language: str) -> dict[str, str]:
+    """Use English labels when there is no exact locale match."""
+    return LABELS.get(locale_key(language), LABELS["en"])
+
+
 def is_rtl(language: str) -> bool:
-    """Whether a language tag such as ``ar`` or ``ar-SA`` is written right to left."""
-    tag = language.replace("_", "-").lower()
+    """Prefer the locale's direction, then an explicit script, then the base language."""
+    tag = locale_key(language)
     if tag in _LOCALES:
         return _LOCALES[tag]["direction"] == "rtl"
-    return tag.split("-")[0] in _RTL_LANGUAGES
+    base, _, suffix = tag.partition("-")
+    if suffix.partition("-")[0] == "latn":
+        return False
+    if base in _LOCALES:
+        return _LOCALES[base]["direction"] == "rtl"
+    return base in {"ar", "fa", "he", "ur"}
 
 
 def isolate(text: str, language: str) -> str:
@@ -53,26 +111,6 @@ def normalize_language(text: str, language: str) -> str:
     if language.lower() == "zh":
         return _TRADITIONAL_TO_SIMPLIFIED.convert(text)
     return text
-
-
-_LOCALES_DIR = Path(__file__).parent / "locales"
-_LOCALES = {
-    path.stem: json.loads(path.read_text(encoding="utf-8"))
-    for path in sorted(_LOCALES_DIR.glob("*.json"))
-}
-# Fixed UI strings per language tag. Unknown tags fall back to English;
-# only AI-generated content follows arbitrary language tags.
-LABELS = {tag: locale["labels"] for tag, locale in _LOCALES.items()}
-# Languages written right to left: their pages and emails need ``dir="rtl"``.
-# fa and he have no labels yet, so they stay in the fixed set.
-_RTL_LANGUAGES = frozenset({"ar", "fa", "he", "ur"}) | {
-    tag for tag, locale in _LOCALES.items() if locale["direction"] == "rtl"
-}
-
-
-def get_labels(language: str) -> dict[str, str]:
-    """Return UI labels for a language tag, falling back to English."""
-    return LABELS.get(language.lower(), LABELS["en"])
 
 
 def block_lead(title: str, language: str) -> str:
