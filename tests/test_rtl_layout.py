@@ -129,6 +129,14 @@ def test_each_left_to_right_paragraph_is_isolated_on_its_own() -> None:
     assert isolate_ltr("", "ar") == ""
 
 
+def test_single_paragraph_breaks_restart_direction_isolation() -> None:
+    for separator in ("\n", "\r\n", "\r", "\u2029"):
+        text = separator.join(("One.", "Two?", "مرحبا", "Three!"))
+        expected = separator.join(("\u2066One.\u2069", "\u2066Two?\u2069", "مرحبا", "\u2066Three!\u2069"))
+        assert isolate_ltr(text, "ar") == expected
+        assert isolate_ltr(text, "en") == text
+
+
 def test_a_tag_takes_its_direction_from_its_first_letter() -> None:
     assert isolate("`#وسم`", "ar") == "\u2068`#وسم`\u2069"
     assert isolate("`#AI`", "en") == "`#AI`"
