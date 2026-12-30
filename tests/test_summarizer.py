@@ -905,6 +905,18 @@ def test_every_builtin_profile_names_itself_in_every_localized_language():
         assert languages <= set(names), (profile_id, languages - set(names))
 
 
+@pytest.mark.parametrize("language, expected", [
+    ("fr-CA", "Actualités"), ("AR_sa", "أخبار"), ("fr-CH", "Nouvelles suisses"),
+    ("zh-TW", "News"), ("ar-Latn", "News"), ("de-AT", "News"), ("en-GB", "News"),
+])
+def test_profile_heading_follows_the_regional_labels(language, expected):
+    names = {
+        "default": "News", "en": "English news", "zh": "新闻", "ar": "أخبار", "fr": "Actualités",
+        "fr-CH": "Nouvelles suisses", "de": "Nachrichten",
+    }
+    assert DailySummarizer(profile_names={"news": names}).profile_name("news", language) == expected
+
+
 def test_sinhala_summary_uses_the_localized_profile_heading(localized_summarizer):
     result = _run_async(localized_summarizer.generate_summary([_make_item(1)], "2026-04-25", 10, language="si"))
 

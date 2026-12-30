@@ -66,16 +66,17 @@ _LOCALES = _load_locales(Path(__file__).parent / "locales")
 LABELS = {tag: locale["labels"] for tag, locale in _LOCALES.items()}
 
 
+def inherited_locale(language: str) -> str:
+    """Return the locale shared by a regional tag, such as fr for fr-CA, or an empty string."""
+    base, _, region = locale_key(language).partition("-")
+    if re.fullmatch(r"[a-z]{2}|[0-9]{3}", region) and _LOCALES.get(base, {}).get("inherit_regions", False):
+        return base
+    return ""
+
+
 def get_labels(language: str) -> dict[str, str]:
     """Prefer exact locales, then supported regional fallbacks, then English."""
-    tag = locale_key(language)
-    if tag in LABELS:
-        return LABELS[tag]
-
-    base, _, region = tag.partition("-")
-    if re.fullmatch(r"[a-z]{2}|[0-9]{3}", region) and _LOCALES.get(base, {}).get("inherit_regions", False):
-        return LABELS[base]
-    return LABELS["en"]
+    return LABELS.get(locale_key(language)) or LABELS[inherited_locale(language) or "en"]
 
 
 def is_rtl(language: str) -> bool:
