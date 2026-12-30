@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import re
+from collections.abc import Callable
 from rich.console import Console
 from dataclasses import asdict, dataclass
 from enum import Enum
@@ -157,13 +158,15 @@ def _render(
     return template
 
 
-def _render_encoded(template: str, variables: dict) -> str:
-    """Encode substituted values without escaping URL or form delimiters."""
+def _render_encoded(
+    template: str, variables: dict, escape: Callable[[str], str] = lambda value: quote(value, safe="")
+) -> str:
+    """Encode substituted values without escaping the template's own delimiters."""
 
     def encode(match: re.Match) -> str:
         value = cast(str, _render(match.group(), variables))
         # Unknown placeholders stay unchanged.
-        return value if value == match.group() else quote(value, safe="")
+        return value if value == match.group() else escape(value)
 
     return _PLACEHOLDER_RE.sub(encode, template)
 
@@ -183,6 +186,11 @@ def _prepare_variables_for_body(
     prepared = dict(variables)
     prepared["summary"] = _format_markdown_for_webhook(str(variables["summary"]))
     return prepared
+
+
+def _escape_json(value: str) -> str:
+    """Escape a value for use inside a JSON string."""
+    return json.dumps(value, ensure_ascii=False)[1:-1]
 
 
 def _isjson(s: str) -> bool:
@@ -364,11 +372,16 @@ class WebhookNotifier:
                 rendered = cast(str, _render(raw_body, body_variables))
                 body_content = rendered
                 if _isjson(rendered):
-                    try:
-                        json.loads(rendered)
-                        content_type = "application/json"
-                    except json.JSONDecodeError:
-                        pass
+                    # A quote or line break in a value would break a JSON template. A value
+                    # that is JSON itself only parses as it is.
+                    escaped = _render_encoded(raw_body, body_variables, _escape_json)
+                    for candidate in (escaped, rendered):
+                        try:
+                            json.loads(candidate)
+                        except json.JSONDecodeError:
+                            continue
+                        body_content, content_type = candidate, "application/json"
+                        break
 
         headers["Content-Type"] = content_type
         return request_url, body_content, headers
