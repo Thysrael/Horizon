@@ -16,7 +16,7 @@ from .prompting.analysis import analysis_system_prompt, analysis_user_prompt
 from .utils import gather_ai_tasks, parse_json_response
 from .errors import AIProviderUnavailableError
 from ..models import ContentAnalysis, ContentItem
-from ..processing.content import render_comments, select_content
+from ..processing.content import github_stargazers, render_comments, select_content
 from ..processing.profiles import ProfileRegistry
 
 
@@ -149,6 +149,9 @@ class ContentAnalyzer:
             discussion_parts.append(f"Discussion: {meta['discussion_url']}")
         if meta.get("community_note"):
             discussion_parts.append(f"Community Note: {meta['community_note']}")
+        tracked = len(github_stargazers(item))
+        if tracked > 1:
+            discussion_parts.append(f"Tracked users who starred this repo: {tracked}")
 
         discussion_section = "\n".join(discussion_parts) if discussion_parts else ""
 

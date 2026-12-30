@@ -12,6 +12,7 @@ from .localization import (  # noqa: F401  (LABELS re-exported)
 from .markdown_utils import MARKDOWN_BACKSLASH_RE
 from ..common.links import encode_digest_url, http_link
 from ..models import ContentItem, locale_key
+from ..processing.content import github_stargazers
 
 
 _CJK = r"[\u4e00-\u9fff\u3400-\u4dbf]"
@@ -387,7 +388,11 @@ class DailySummarizer:
             source_parts.append(_markdown_text(f"r/{meta['subreddit']}", language))
         # Names are isolated one by one: horizon.js finds the source line by its first word.
         name = meta.get("feed_name") or item.author or "unknown"
-        source_parts.append(_markdown_text(name, language))
+        names = github_stargazers(item)
+        if len(names) <= 1 or meta.get("event_type") != "WatchEvent" or name not in names:
+            source_parts.append(_markdown_text(name, language))
+        if len(names) > 1:
+            source_parts.append(_markdown_text("⭐ " + ", ".join(names), language))
         if item.published_at:
             source_parts.append(labels["published_at"].format(dt=item.published_at))
         source_line = " \u00b7 ".join(source_parts)  # ·

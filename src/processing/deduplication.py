@@ -8,7 +8,7 @@ from rich.markup import escape
 
 from ..models import ContentItem, profile_route_key
 from ..scrapers.base import URL_IS_FALLBACK_KEY
-from .content import comment_identity
+from .content import comment_identity, github_stargazers
 from .filtering import score_of
 
 
@@ -105,6 +105,8 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
                     primary.metadata[key] = value
             merge_content(primary, item)
 
+        if names := github_stargazers(*group):
+            primary.metadata["github_starred_by"] = names
         primary.metadata["merged_sources"] = list(
             dict.fromkeys(item.source_type.value for item in copies)
         )

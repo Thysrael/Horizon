@@ -64,6 +64,19 @@ def _capture_analysis_prompt(item: ContentItem) -> str:
     return requests[0]["user"]
 
 
+def test_tracked_stargazers_are_distinct_from_total_stars():
+    item = _make_item("github:event:10")
+    item.source_type = SourceType.GITHUB
+    item.content = "Total stars: 17,976"
+    item.metadata["github_starred_by"] = ["Alice", "alice"]
+    assert "Tracked users" not in _capture_analysis_prompt(item)
+
+    item.metadata["github_starred_by"].append("bob")
+    prompt = _capture_analysis_prompt(item)
+    assert "Total stars: 17,976" in prompt
+    assert "Tracked users who starred this repo: 2" in prompt
+
+
 def test_analyze_batch_does_not_sleep_by_default(monkeypatch):
     analyzer = ContentAnalyzer(SimpleNamespace(), PROFILES)
     items = [_make_item("rss:test:1"), _make_item("rss:test:2")]

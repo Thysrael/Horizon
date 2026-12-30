@@ -70,6 +70,20 @@ def _make_item(idx: int) -> ContentItem:
     return item
 
 
+@pytest.mark.parametrize("event,author,names,expected", [
+    ("WatchEvent", "Alice", ["Alice"], "Alice"),
+    ("WatchEvent", "Alice", ["Alice", "alice", "bob"], "⭐ Alice, bob"),
+    ("PushEvent", "carol", ["Alice", "bob"], "carol · ⭐ Alice, bob"),
+])
+def test_github_star_source_line(event, author, names, expected):
+    item = _make_item(1)
+    item.source_type = SourceType.GITHUB
+    item.author = author
+    item.metadata = {"event_type": event, "github_starred_by": names}
+    digest = _run_async(DailySummarizer().generate_summary([item], "2026-04-25", 1, "en"))
+    assert f"github · {expected} · Apr 25" in digest
+
+
 def test_generate_webhook_overview_lists_items_without_full_details():
     summarizer = DailySummarizer()
     items = [_make_item(1), _make_item(2)]

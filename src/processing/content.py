@@ -2,7 +2,19 @@
 
 from typing import Iterable, Literal
 
-from ..models import Comment, SourceType
+from ..models import Comment, ContentItem, SourceType
+
+
+def github_stargazers(*items: ContentItem) -> list[str]:
+    """GitHub logins are case-insensitive. Preserve the first spelling and order."""
+    names: dict[str, str] = {}
+    for item in items:
+        users = item.metadata.get("github_starred_by")
+        if isinstance(users, list):
+            for user in users:
+                if isinstance(user, str) and (name := user.strip()):
+                    names.setdefault(name.casefold(), name)
+    return list(names.values())
 
 
 def comment_identity(
