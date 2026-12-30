@@ -1123,6 +1123,17 @@ class TestWeComWebhook:
         assert upload["url"] == "https://qyapi.weixin.qq.com/cgi-bin/webhook/upload_media"
         assert upload["filename"] == "Horizon-2026-12-25-zh.md"
 
+    @pytest.mark.parametrize("template", ["https://:443/#{date}", "https://example.com/#{unknown}"])
+    def test_card_falls_back_to_first_valid_headline(self, monkeypatch, template):
+        notifier = self._notifier(monkeypatch, published_url=template)
+        invalid = _make_item().model_copy(update={"url": "https://example.org:bad/story"})
+        url = "https://example.org/a(b)?x=1&y=2"
+        message, = self._messages(notifier, _WECOM_LONG_SUMMARY, [invalid, _make_item(url=url)])
+        preview = notifier.build_preview(message)
+        card = json.loads(preview["body"])["template_card"]
+        assert card["card_action"]["url"] == url
+        assert "wecom_attachment_upload" in preview
+
     def test_long_digest_uploads_attachment_then_sends_card(self, monkeypatch):
         notifier = self._notifier(monkeypatch, headers="Authorization: Bearer test\nX-Route: group")
         messages = self._messages(notifier, _WECOM_LONG_SUMMARY)

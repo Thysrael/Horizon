@@ -5,6 +5,8 @@ import re
 from functools import partial
 from urllib.parse import urlsplit
 
+from ..common.links import http_link
+
 
 _DETAILS_RE = re.compile(
     r"<details>\s*<summary>(.*?)</summary>\s*(.*?)\s*</details>",
@@ -26,7 +28,6 @@ _MARKDOWN_SPECIAL_RE = re.compile(r"([\\`*_{}\[\]<>()#+!|])")
 MARKDOWN_BACKSLASH_RE = re.compile(r"\\([\\`*_{}\[\]()<>#!|+.-])")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
 _UNSAFE_MARKDOWN_URL_CHAR_RE = re.compile(r"[\s<>\[\]\\]")
-_SAFE_URL_SCHEMES = {"http", "https", "mailto"}
 
 
 def _strip_html_tags(value: str) -> str:
@@ -54,19 +55,12 @@ def _is_safe_markdown_link_url(value: str) -> bool:
     if value.count("(") != value.count(")"):
         return False
 
-    try:
-        parsed = urlsplit(value)
-    except ValueError:
-        return False
-
-    scheme = parsed.scheme.lower()
-    if scheme not in _SAFE_URL_SCHEMES:
-        return False
-
-    if scheme in {"http", "https"}:
-        return bool(parsed.netloc)
-
-    return bool(parsed.path)
+    if value.lower().startswith("mailto:"):
+        try:
+            return bool(urlsplit(value).path)
+        except ValueError:
+            return False
+    return http_link(value) is not None
 
 
 def _convert_details_to_markdown(value: str, *, html_entities: bool = False) -> str:

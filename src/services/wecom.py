@@ -10,6 +10,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..ai.localization import get_labels
 from ..ai.summarizer import DailySummaryView
+from ..common.links import http_link
 
 # https://developer.work.weixin.qq.com/document/path/99110
 WECOM_MARKDOWN_BYTE_LIMIT = 4096
@@ -79,7 +80,7 @@ def build_digest_card(
         {"title": entry.title, "url": url}
         for group in view.groups
         for entry in group.items
-        if (url := safe_headline_url(entry.item.url))
+        if (url := http_link(entry.item.url))
     ]
     return DigestCard(
         title=variables["message_title"],
@@ -155,25 +156,7 @@ def published_digest_url(template: Optional[str], variables: dict[str, Any]) -> 
         placeholders.setdefault("month", parts[1])
         placeholders.setdefault("day", parts[2])
     rendered = _render_placeholders(template.strip(), placeholders)
-    if "#{" in rendered or not rendered.startswith(("http://", "https://")):
-        return None
-    return rendered
-
-
-def safe_headline_url(value: object) -> Optional[str]:
-    """Return the item URL for a card headline when it is a public http(s) link."""
-    raw = str(value or "").strip()
-    if not raw:
-        return None
-    if any(ord(char) < 32 or ord(char) == 127 for char in raw):
-        return None
-    try:
-        parsed = urlsplit(raw)
-    except ValueError:
-        return None
-    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
-        return None
-    return raw
+    return None if "#{" in rendered else http_link(rendered)
 
 
 def _render_placeholders(template: str, variables: dict[str, Any]) -> str:

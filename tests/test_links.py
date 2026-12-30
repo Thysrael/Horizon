@@ -68,3 +68,14 @@ def test_reference_link_with_brackets_survives_markdown_cleanup():
     url = encode_digest_url("https://example.com/list?ids[]=1")
     details = f'<details><summary>References</summary>\n<ul>\n<li><a href="{url}">Issues</a></li>\n</ul>\n</details>'
     assert "- [Issues](https://example.com/list?ids%5B%5D=1)" in clean_app_summary_markdown(details)
+
+
+@pytest.mark.parametrize("url, expected", [
+    ("https://example.org:bad/a", "Source"),
+    ("https://:443/a", "Source"),
+    ("mailto:news@example.org", "[Source](mailto:news@example.org)"),
+    ("mailto:", "Source"),
+])
+def test_markdown_references_require_valid_http_links_or_mail_addresses(url, expected):
+    details = f'<details><summary>References</summary><ul><li><a href="{url}">Source</a></li></ul></details>'
+    assert clean_app_summary_markdown(details) == f"**References**\n\n- {expected}"
