@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 
 from src.models import Comment, ContentItem, RSSSourceConfig, SourceType
@@ -373,3 +374,26 @@ def test_linkless_rss_entries_stay_separate_through_the_merge() -> None:
         "Fourth note",
     ]
     assert len({entry.id for entry in merged}) == 4
+
+
+@pytest.mark.parametrize("homepage, titles", [
+    ("http://kernel.org", ["6.12", "6.6", "6.1"]),
+    ("http://[broken", ["6.12", "6.1"]),
+])
+def test_rss_entries_linking_to_the_homepage_stay_separate(homepage, titles) -> None:
+    links = {"6.12": "https://www.kernel.org/", "6.6": "https://www.kernel.org/", "6.1": "https://www.kernel.org/news",
+             "6.1 again": "https://www.kernel.org/news"}
+    entries = "".join(
+        f"<item><title>{title}</title><link>{link}</link><guid isPermaLink='false'>{title}</guid>"
+        "<pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate></item>"
+        for title, link in links.items()
+    )
+    feed = f"<rss version='2.0'><channel><title>Kernel</title><link>{homepage}</link>{entries}</channel></rss>"
+    source = RSSSourceConfig(name="Kernel", url="https://www.kernel.org/feeds/kdist.xml")
+
+    async def fetch():
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, text=feed))
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await RSSScraper([source], client).fetch(datetime(2026, 4, 24, tzinfo=timezone.utc))
+
+    assert [entry.title for entry in merge(asyncio.run(fetch()).items)] == titles

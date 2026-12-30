@@ -35,6 +35,15 @@ RATE_LIMIT_MAX_WAIT_SEC = 60.0
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s'\"]+")
 
 
+def _page_key(base: str, link: str) -> tuple[str, str, str] | None:
+    """Identify a page regardless of http or https, a www prefix, or a trailing slash."""
+    try:
+        parts = urlsplit(urljoin(base, link))
+    except ValueError:  # e.g. an unclosed bracket in the host
+        return None
+    return parts.netloc.lower().removeprefix("www."), parts.path.rstrip("/"), parts.query
+
+
 def _expand_feed_url(source: RSSSourceConfig) -> str:
     """Expand ``${VAR}`` environment placeholders in a configured RSS feed URL."""
     return re.sub(
@@ -217,6 +226,7 @@ class RSSScraper(BaseScraper):
         feed_id = _feed_id(str(source.url), safe_feed_url)
         link_base = _sanitize_feed_url(str(response.url)) if response.history else safe_feed_url
         link_entries = _link_entries(response, link_base, feed.entries)
+        homepage = _page_key(link_base, feed.feed.get("link") or "")
         pairs = zip(feed.entries, link_entries, strict=True)
         for ordinal, (entry, link_entry) in enumerate(pairs, start=1):
             try:
@@ -239,9 +249,11 @@ class RSSScraper(BaseScraper):
                 else:
                     link = link_entry.get("link") or raw_link
                     item_url = urljoin(link_base, link)
+                # Some feeds link every entry to their homepage.
+                url_is_fallback = link_missing or _page_key(link_base, item_url) == homepage
 
                 content = None
-                if not link_missing and source.content_extractor and self._extractors:
+                if not url_is_fallback and source.content_extractor and self._extractors:
                     extractor = self._extractors.get(source.content_extractor)
                     if extractor:
                         content = await extractor.extract(item_url, self.client)
@@ -253,7 +265,7 @@ class RSSScraper(BaseScraper):
                     "category": source.category,
                     "tags": [tag.term for tag in entry.get("tags", [])],
                 }
-                if link_missing:
+                if url_is_fallback:
                     # The URL is the feed's, not the entry's: equal URLs must not
                     # make cross-source deduplication merge different entries.
                     metadata[URL_IS_FALLBACK_KEY] = True
