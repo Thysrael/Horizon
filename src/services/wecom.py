@@ -9,8 +9,7 @@ from typing import Any, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..ai.localization import get_labels
-from ..ai.summarizer import DailySummarizer
-from ..models import ContentItem
+from ..ai.summarizer import DailySummaryView
 
 # https://developer.work.weixin.qq.com/document/path/99110
 WECOM_MARKDOWN_BYTE_LIMIT = 4096
@@ -71,16 +70,14 @@ class DigestCard:
 
 def build_digest_card(
     variables: dict[str, Any],
-    items: list[ContentItem],
-    summarizer: DailySummarizer,
+    view: DailySummaryView,
     published_template: str | None,
 ) -> DigestCard:
-    lang = variables["language"]
-    labels = get_labels(lang)
+    labels = get_labels(view.language)
     published = published_digest_url(published_template, variables)
     headlines = [
         {"title": entry.title, "url": url}
-        for group in summarizer.build_view(items, lang).groups
+        for group in view.groups
         for entry in group.items
         if (url := safe_headline_url(entry.item.url))
     ]

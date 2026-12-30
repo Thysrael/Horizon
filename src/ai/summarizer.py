@@ -87,6 +87,11 @@ def _pangu(text: str) -> str:
     return text
 
 
+def _markdown_heading(text: str, language: str) -> str:
+    text = _markdown_text(text, language)
+    return _pangu(text) if language == "zh" else text
+
+
 @dataclass(frozen=True)
 class SummaryItemView:
     item: ContentItem
@@ -109,6 +114,7 @@ class SummaryGroupView:
 class DailySummaryView:
     groups: List[SummaryGroupView]
     item_count: int
+    language: str
 
 
 class DailySummarizer:
@@ -199,7 +205,7 @@ class DailySummarizer:
                     items=view_items,
                 )
             )
-        return DailySummaryView(groups=groups, item_count=len(items))
+        return DailySummaryView(groups=groups, item_count=len(items), language=language)
 
     @staticmethod
     def _item_anchor(profile_id: str, index: int) -> str:
@@ -213,64 +219,8 @@ class DailySummarizer:
         total_fetched: int,
         language: str = "en",
     ) -> str:
-        """Generate daily summary in Markdown format.
-
-        Items are rendered in score-descending order (already sorted by orchestrator).
-
-        Args:
-            items: High-scoring content items (already enriched)
-            date: Date string (YYYY-MM-DD)
-            total_fetched: Total number of items fetched before filtering
-            language: Language tag for the localized output
-
-        Returns:
-            str: Markdown formatted summary
-        """
-        labels = get_labels(language)
-
-        if not items:
-            return self._generate_empty_summary(date, total_fetched, labels)
-
-        header = (
-            f"# {labels['header']} - {date}\n\n"
-            f"> {labels['selected_items'].format(total=total_fetched, selected=len(items))}\n\n"
-            "---\n\n"
-        )
-
-        toc_sections = []
-        body_sections = []
-        view = self.build_view(items, language)
-        for group in view.groups:
-            profile_name = _markdown_text(group.name, language)
-            if language == "zh":
-                profile_name = _pangu(profile_name)
-            toc_entries = [f"**{profile_name}**"]
-            for view_item in group.items:
-                title = _markdown_text(view_item.title, language)
-                if language == "zh":
-                    title = _pangu(title)
-                toc_entries.append(
-                    f"{view_item.index}. [{title}](#{view_item.anchor_id}) "
-                    f"\u2b50\ufe0f {view_item.score}/10"
-                )
-            toc_sections.append("\n".join(toc_entries))
-            body_sections.append(f"## {profile_name}\n\n")
-            body_sections.extend(
-                self._format_item(
-                    view_item.item,
-                    labels,
-                    language,
-                    view_item.index,
-                    heading_level=3,
-                    anchor_id=view_item.anchor_id,
-                    title_override=view_item.title,
-                    score_override=view_item.score,
-                )
-                for view_item in group.items
-            )
-
-        toc = "\n\n".join(toc_sections) + "\n\n---\n\n"
-        return normalize_language(header + toc + "".join(body_sections), language)
+        """Generate a Markdown digest from items already sorted by the orchestrator."""
+        return self.render_view(self.build_view(items, language), date, total_fetched)
 
     def generate_webhook_overview(
         self,
@@ -280,36 +230,47 @@ class DailySummarizer:
         language: str = "en",
     ) -> str:
         """Generate a compact overview for multi-message webhook delivery."""
+        return self.render_view(self.build_view(items, language), date, total_fetched, overview=True)
+
+    def render_view(
+        self, view: DailySummaryView, date: str, total_fetched: int, *, overview: bool = False,
+    ) -> str:
+        """Render the same grouped index with article links or local digest anchors."""
+        language = view.language
         labels = get_labels(language)
-        if not items:
+        if not view.item_count:
             return self._generate_empty_summary(date, total_fetched, labels)
 
+        selection = labels["overview_selected" if overview else "selected_items"]
         header = (
             f"# {labels['header']} - {date}\n\n"
-            f"> {labels['overview_selected'].format(selected=len(items), total=total_fetched)}\n\n"
-            f"{labels['overview_details']}\n\n"
+            f"> {selection.format(selected=view.item_count, total=total_fetched)}\n\n"
         )
+        header += labels["overview_details"] + "\n\n" if overview else "---\n\n"
 
         sections = []
-        view = self.build_view(items, language)
+        body = []
         for group in view.groups:
-            profile_name = _markdown_text(group.name, language)
-            if language == "zh":
-                profile_name = _pangu(profile_name)
+            profile_name = _markdown_heading(group.name, language)
             entries = [f"**{profile_name}**"]
-            for view_item in group.items:
-                title = _markdown_text(view_item.title, language)
-                if language == "zh":
-                    title = _pangu(title)
-                url = _safe_url(view_item.item.url)
+            if not overview:
+                body.append(f"## {profile_name}\n\n")
+            for entry in group.items:
+                title = _markdown_heading(entry.title, language)
+                url = _safe_url(entry.item.url) if overview else f"#{entry.anchor_id}"
                 title_link = f"[{title}]({url})" if url else title
-                entries.append(
-                    f"{view_item.index}. {title_link} "
-                    f"\u2b50\ufe0f {view_item.score}/10"
-                )
+                entries.append(f"{entry.index}. {title_link} ⭐️ {entry.score}/10")
+                if not overview:
+                    body.append(self._format_item(
+                        entry.item, labels, language, entry.index, heading_level=3,
+                        anchor_id=entry.anchor_id, title_override=entry.title, score_override=entry.score,
+                    ))
             sections.append("\n".join(entries))
 
-        return normalize_language(header + "\n\n".join(sections), language)
+        digest = header + "\n\n".join(sections)
+        if not overview:
+            digest += "\n\n---\n\n" + "".join(body)
+        return normalize_language(digest, language)
 
     def generate_webhook_item(
         self,

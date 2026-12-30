@@ -144,7 +144,8 @@ async def _run_test(
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     items = _make_test_items()
     summarizer = DailySummarizer()
-    summary = await summarizer.generate_summary(items, today, len(items), language=lang)
+    view = summarizer.build_view(items, lang)
+    summary = summarizer.render_view(view, today, len(items))
 
     effective_config = webhook_config
     if delivery_override:
@@ -168,7 +169,7 @@ async def _run_test(
 
         messages = notifier.build_daily_summary_messages(
             summary=summary,
-            important_items=items,
+            important_items=view,
             all_items_count=len(items),
             date=today,
             lang=lang,
@@ -203,7 +204,7 @@ async def _run_test(
     console.print(f"\n── Sending Test Notification (lang={lang}) ──", style="bold", markup=False)
     results = await notifier.send_daily_summary(
         summary=summary,
-        important_items=items,
+        important_items=view,
         all_items_count=len(items),
         date=today,
         lang=lang,

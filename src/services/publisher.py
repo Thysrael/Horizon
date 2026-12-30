@@ -75,7 +75,8 @@ class DigestPublisher:
         published = []
         for lang in self.languages:
             localized = localized_items(items, lang)
-            summary = await self.summarizer.generate_summary(localized, date, total_fetched, language=lang)
+            view = self.summarizer.build_view(localized, lang)
+            summary = self.summarizer.render_view(view, date, total_fetched)
             path = self.storage.save_daily_summary(date, summary, language=lang)
             self.console.print(f"{self.icons['save']} Saved {lang.upper()} summary to: {path}\n", markup=False)
             digest = PublishedDigest(lang, pages_saved=self._publish_pages(summary, date, lang))
@@ -90,7 +91,7 @@ class DigestPublisher:
             if self.webhook:
                 messages = await self.webhook.send_daily_summary(
                     summary=summary,
-                    important_items=localized,
+                    important_items=view,
                     all_items_count=total_fetched,
                     date=date,
                     lang=lang,

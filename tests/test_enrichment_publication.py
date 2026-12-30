@@ -24,11 +24,12 @@ from src.models import (
     SourcesConfig,
     SourceType,
     WeChatConfig,
+    WebhookConfig,
 )
 from src.orchestrator import HorizonOrchestrator
 from src.scrapers.collector import FetchReport, SourceFetchOutcome
 from src.services.pages import _escape_jekyll_liquid
-from src.services.webhook import WebhookDeliveryResult, WebhookDeliveryStatus
+from src.services.webhook import WebhookDeliveryResult, WebhookDeliveryStatus, WebhookNotifier
 from src.services.wechat import WeChatDeliveryResult, WeChatDeliveryStatus, WeChatNotifier
 from src.storage.manager import StorageManager
 
@@ -192,7 +193,8 @@ def test_partial_enrichment_excludes_failures_from_digest_and_delivery(pipeline,
         assert str(failed.url) not in text
     delivery = orchestrator.publisher.webhook.send_daily_summary.await_args.kwargs
     assert delivery["summary"] == summary
-    assert delivery["important_items"] == [successful]
+    group, = delivery["important_items"].groups
+    assert [entry.item for entry in group.items] == [successful]
     assert delivery["all_items_count"] == 2
     orchestrator.publisher.wechat.send_daily_summary.assert_awaited_once_with(summary, "zh")
     orchestrator.publisher.webhook.send_failure.assert_not_awaited()
@@ -259,7 +261,7 @@ def test_empty_selection_still_publishes_empty_digest(pipeline, monkeypatch):
     assert "Horizon completed with warnings" in output
     assert "Analysis 1 succeeded, 1 failed" in output
     assert len(list(orchestrator.storage.summaries_dir.glob("*.md"))) == 1
-    assert orchestrator.publisher.webhook.send_daily_summary.await_args.kwargs["important_items"] == []
+    assert orchestrator.publisher.webhook.send_daily_summary.await_args.kwargs["important_items"].groups == []
     orchestrator.publisher.webhook.send_failure.assert_not_awaited()
 
 
@@ -275,10 +277,17 @@ def test_pages_write_failure_does_not_block_local_archive_or_delivery(pipeline, 
     publisher.wechat.send_daily_summary.assert_awaited_once_with(summary, "zh")
 
 
-def test_publisher_delivers_only_the_artifacts_for_each_language(pipeline):
+def test_publisher_reuses_one_view_per_language_for_multipart_delivery(pipeline, monkeypatch):
     orchestrator, items = pipeline
     publisher = orchestrator.publisher
     publisher.languages = ["zh", "en"]
+    monkeypatch.setenv("TEST_WEBHOOK_URL", "https://example.com/hook")
+    publisher.webhook = WebhookNotifier(
+        WebhookConfig(enabled=True, url_env="TEST_WEBHOOK_URL", delivery="summary_and_items")
+    )
+    publisher.webhook.notify = AsyncMock(return_value=WebhookDeliveryResult(WebhookDeliveryStatus.SUCCESS))
+    build = Mock(wraps=publisher.summarizer.build_view)
+    monkeypatch.setattr(publisher.summarizer, "build_view", build)
     for item, lang in zip(items, publisher.languages, strict=True):
         item.processing.artifacts[lang] = ContentArtifact(
             language=lang, title=f"Title {lang}",
@@ -287,11 +296,14 @@ def test_publisher_delivers_only_the_artifacts_for_each_language(pipeline):
 
     asyncio.run(publisher.publish(items, total_fetched=5, date="2026-04-01"))
 
-    deliveries = [call.kwargs for call in publisher.webhook.send_daily_summary.await_args_list]
-    assert [(d["lang"], d["important_items"]) for d in deliveries] == [
-        ("zh", [items[0]]), ("en", [items[1]]),
+    assert [call.args for call in build.call_args_list] == [([items[0]], "zh"), ([items[1]], "en")]
+    messages = [call.args[0] for call in publisher.webhook.notify.await_args_list]
+    assert [(m["language"], m["message_kind"]) for m in messages] == [
+        ("zh", "overview"), ("zh", "item"), ("en", "overview"), ("en", "item"),
     ]
-    assert all(d["all_items_count"] == 5 for d in deliveries)
+    for message in messages:
+        assert message["all_items"] == 5 and message["important_items"] == 1
+        assert f"Title {message['language']}" in message["summary"]
 
 
 @pytest.mark.parametrize("enabled,imap_enabled", [(False, True), (True, False), (True, True)])
