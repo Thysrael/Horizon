@@ -8,6 +8,8 @@ from string import Formatter
 
 from opencc import OpenCC
 
+from ..models import locale_key
+
 
 _TRADITIONAL_TO_SIMPLIFIED = OpenCC("t2s")
 
@@ -17,11 +19,6 @@ _LTR_ISOLATE, _AUTO_ISOLATE, _END_ISOLATE = "\u2066", "\u2068", "\u2069"
 # Isolation marks already in untrusted text would close or unbalance ours.
 _ISOLATE_MARKS = dict.fromkeys(range(0x2066, 0x206A))
 _PARAGRAPH_BREAK = re.compile(r"(\n\s*\n)")
-
-
-def locale_key(language: str) -> str:
-    """Normalize lookup keys without changing configured output filenames."""
-    return language.replace("_", "-").casefold()
 
 
 def _placeholders(template: str, label: str) -> set[str]:

@@ -85,7 +85,10 @@ def test_hackernews_shortened_links_keep_the_full_url():
 def test_hackernews_ellipsis_that_is_not_a_shortened_link_is_kept():
     scraper = HackerNewsScraper(HackerNewsConfig(), AsyncMock())
     item = scraper._parse_story(
-        {"id": 44, "time": 1793534400, "title": "Docs", "text": '<a href="https://example.org/docs">Read more...</a> and wait...'},
+        {"id": 44, "time": 1793534400, "title": "Docs", "text": (
+            '<a href="https://example.org/docs">Read more...</a> and '
+            '<a href="https://example.org/other">...</a>'
+        )},
         [],
     )
-    assert item.content == "Read more... and wait..."
+    assert item.content == "Read more... and ..."

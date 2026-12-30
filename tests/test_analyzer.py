@@ -193,19 +193,6 @@ def test_analyze_item_accepts_valid_result(fenced):
 
 
 def test_analyze_item_includes_twitter_view_count_in_prompt():
-    requests = []
-
-    async def complete(**kwargs):
-        requests.append(kwargs)
-        return json.dumps(
-            {
-                "score": 8,
-                "reason": "Relevant",
-                "summary": "A useful update",
-                "tags": [],
-            }
-        )
-
     scraper = TwitterScraper(TwitterConfig(profile="tech-news"), http_client=None)
     item = scraper._parse_item(
         {
@@ -219,14 +206,7 @@ def test_analyze_item_includes_twitter_view_count_in_prompt():
         since=datetime(2026, 4, 26, tzinfo=timezone.utc),
     )
     assert item is not None
-    assert item.metadata["view_count"] == 12345
-
-    asyncio.run(
-        ContentAnalyzer(SimpleNamespace(complete=complete), PROFILES)._analyze_item(item)
-    )
-
-    assert len(requests) == 1
-    assert "Engagement: 10 likes, 12345 views" in requests[0]["user"]
+    assert "Engagement: 10 likes, 12345 views" in _capture_analysis_prompt(item)
 
 
 def test_bluesky_engagement_reaches_analysis_prompt():

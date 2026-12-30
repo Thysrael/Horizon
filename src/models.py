@@ -271,7 +271,8 @@ class AIModelConfig(BaseModel):
         return self
 
 
-def _language_key(language: str) -> str:
+def locale_key(language: str) -> str:
+    """Normalize lookup keys without changing configured output filenames."""
     return language.replace("_", "-").casefold()
 
 
@@ -279,8 +280,8 @@ def language_allowed(language: str, languages: Optional[List[str]]) -> bool:
     """Match whole output tags without changing the configured spelling."""
     if not languages:
         return True
-    key = _language_key(language)
-    return any(_language_key(tag) == key for tag in languages)
+    key = locale_key(language)
+    return any(locale_key(tag) == key for tag in languages)
 
 
 class AISettings(BaseModel):
@@ -299,7 +300,7 @@ class AISettings(BaseModel):
         invalid = [language for language in languages if not language_tag.fullmatch(language)]
         if invalid:
             raise ValueError(f"invalid language code: {invalid[0]!r}")
-        language_keys = [_language_key(language) for language in languages]
+        language_keys = [locale_key(language) for language in languages]
         if len(language_keys) != len(set(language_keys)):
             raise ValueError("output languages must be unique")
         return languages
@@ -845,11 +846,10 @@ class EmailConfig(BaseModel):
         if not self.enabled:
             return self
 
-        missing = [
-            field
-            for field in ("imap_server", "smtp_server", "email_address")
-            if not getattr(self, field).strip()
-        ]
+        required = ["smtp_server", "email_address"]
+        if self.imap_enabled:
+            required.append("imap_server")
+        missing = [field for field in required if not getattr(self, field).strip()]
         if missing:
             raise ValueError(f"Required when email is enabled: {', '.join(missing)}")
         return self

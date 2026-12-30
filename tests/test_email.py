@@ -76,34 +76,22 @@ def test_email_config_allows_disabled_email_without_server_settings():
     assert EmailConfig().enabled is False
 
 
-def test_email_config_requires_server_settings_when_enabled():
-    with pytest.raises(ValidationError, match="imap_server, smtp_server, email_address"):
-        EmailConfig(enabled=True)
-
-
-def test_email_config_accepts_complete_enabled_settings():
+def test_send_only_email_does_not_require_imap():
     config = EmailConfig(
         enabled=True,
-        imap_server="imap.example.com",
+        imap_enabled=False,
         smtp_server="smtp.example.com",
         email_address="noreply@example.com",
     )
-
-    assert config.enabled is True
+    assert config.imap_server == ""
+    with pytest.raises(ValidationError, match="smtp_server, email_address"):
+        EmailConfig(enabled=True, imap_enabled=False)
 
 
 @pytest.mark.parametrize("field", ["imap_server", "smtp_server", "email_address"])
 def test_email_config_rejects_blank_enabled_settings(field):
-    values = {
-        "imap_server": "imap.example.com",
-        "smtp_server": "smtp.example.com",
-        "email_address": "noreply@example.com",
-        "enabled": True,
-    }
-    values[field] = "  "
-
     with pytest.raises(ValidationError, match=field):
-        EmailConfig(**values)
+        _email_config(**{field: "  "})
 
 
 def test_send_daily_summary_uses_smtp_username_when_configured(monkeypatch):
@@ -673,73 +661,3 @@ def test_check_subscriptions_ignores_sender_address_case(
     else:
         # The stored entry is the one removed.
         storage.remove_subscriber.assert_called_once_with("reader@example.com")
-
-
-@pytest.mark.parametrize("artifact_title", [None, "Localized release\n\tintroduces a new API"])
-def test_multiline_rss_title_keeps_article_link_in_email(monkeypatch, artifact_title):
-    import asyncio
-    from datetime import datetime, timezone
-
-    import httpx
-    from bs4 import BeautifulSoup
-
-    from src.ai.summarizer import DailySummarizer
-    from src.models import (
-        ClassificationResult, ContentAnalysis, ContentArtifact, ContentBlock,
-        ProcessingResult, RSSSourceConfig,
-    )
-    from src.scrapers.rss import RSSScraper
-
-    feed = """<rss version="2.0"><channel><title>Example updates</title>
-      <item><guid isPermaLink="false">item-1</guid>
-        <title>New framework\nintroduces a new API</title>
-        <link>https://example.com/item</link>
-        <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
-        <description>Release notes</description>
-      </item></channel></rss>"""
-    since = datetime(2026, 4, 24, tzinfo=timezone.utc)
-
-    async def fetch():
-        transport = httpx.MockTransport(lambda _: httpx.Response(200, content=feed))
-        async with httpx.AsyncClient(transport=transport) as client:
-            return await RSSScraper(
-                [RSSSourceConfig(name="Test", url="https://example.com/feed")], client
-            ).fetch(since)
-
-    item = asyncio.run(fetch()).items[0]
-    assert item.title == "New framework\nintroduces a new API"
-    body = "Release notes.\n\nSecond paragraph."
-    item.processing = ProcessingResult(
-        classification=ClassificationResult(profile="tech-news", method="source_override"),
-        analysis=ContentAnalysis(score=9, reason="Release", summary=body),
-    )
-    if artifact_title is not None:
-        item.processing.artifacts["en"] = ContentArtifact(
-            language="en", title=artifact_title,
-            blocks=[ContentBlock(id="summary", title="Summary", content=body, primary=True)],
-        )
-    expected_title = " ".join((artifact_title or item.title).split())
-    summarizer = DailySummarizer()
-    digest = asyncio.run(summarizer.generate_summary([item], "2026-04-24", 1, language="en"))
-    monkeypatch.setenv("EMAIL_PASSWORD", "fake")
-    monkeypatch.setattr("src.services.email.smtplib.SMTP_SSL", FakeSMTP)
-    FakeSMTP.instances = []
-    assert EmailManager(_email_config()).send_daily_summary(
-        digest, "Daily", ["user@example.com"], language="en"
-    ) == 1
-    message = FakeSMTP.instances[0].messages[0]
-    html_body = message.get_payload()[1].get_payload(decode=True).decode("utf-8")
-    html = BeautifulSoup(html_body, "html.parser")
-    link = html.select_one("h3 a")
-    assert link is not None
-    assert link.get_text() == expected_title
-    assert link["href"] == "https://example.com/item"
-    assert f"[{expected_title}](#item-tech-news-1)" in digest
-    assert body in digest
-    overview = summarizer.generate_webhook_overview([item], "2026-04-24", 1, language="en")
-    detail = summarizer.generate_webhook_item(item, language="en", index=1, total=1)
-    assert f"[{expected_title}](https://example.com/item)" in overview
-    assert f"## [{expected_title}](https://example.com/item)" in detail
-    assert item.title == "New framework\nintroduces a new API"
-    if artifact_title is not None:
-        assert item.processing.artifacts["en"].title == artifact_title

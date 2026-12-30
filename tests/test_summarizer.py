@@ -688,6 +688,36 @@ def test_tags_show_literally_inside_their_code_spans():
     )
 
 
+@pytest.mark.parametrize("localized", [False, True])
+def test_multiline_titles_keep_links_across_outputs(localized):
+    from src.services.email import _prepare_email_markdown, _render_email_markdown
+
+    item = _make_item(1)
+    if not localized:
+        item.processing.artifacts.clear()
+    source = item.processing.artifacts.get("en", item)
+    source.title = "New framework\n\tintroduces an API"
+    body = "Release notes.\n\nSecond paragraph."
+    if localized:
+        source.blocks[0].content = body
+    else:
+        item.processing.analysis.summary = body
+
+    summarizer = DailySummarizer()
+    digest = _run_async(summarizer.generate_summary([item], "2026-04-25", 1, language="en"))
+    overview = summarizer.generate_webhook_overview([item], "2026-04-25", 1, language="en")
+    detail = summarizer.generate_webhook_item(item, "en", 1, 1)
+    html_body = _render_email_markdown(_prepare_email_markdown(clean_app_summary_markdown(digest)))
+    link = BeautifulSoup(html_body, "html.parser").select_one("h3 a")
+
+    title = "New framework introduces an API"
+    assert link and (link.get_text(), link["href"]) == (title, str(item.url))
+    assert f"[{title}](#item-tech-news-1)" in digest and body in digest
+    assert f"[{title}]({item.url})" in overview
+    assert f"## [{title}]({item.url})" in detail
+    assert source.title == "New framework\n\tintroduces an API"
+
+
 def test_email_shows_the_same_tags_as_the_markdown():
     from src.services.email import _prepare_email_markdown, _render_email_markdown
 

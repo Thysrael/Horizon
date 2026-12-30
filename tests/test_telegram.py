@@ -160,6 +160,21 @@ def test_fetch_follows_older_pages_up_to_fetch_limit(fetch_limit, expected, curs
     assert requested == cursors
 
 
+def test_overlapping_preview_with_stalled_cursor_stops_without_duplicates():
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.params.get("before"))
+        page = _CHANNEL_HTML.replace("channel/1", "channel/2")
+        if calls[-1]:
+            page = _CHANNEL_HTML + page
+        return httpx.Response(200, text='<a class="tme_messages_more" data-before="2"></a>' + page)
+
+    result = _fetch(handler, "channel", fetch_limit=10)
+    assert calls == [None, "2"]
+    assert _post_ids(result) == [1, 2]
+
+
 def test_fetch_stops_at_the_start_of_the_collection_window():
     posts = {post: "2026-07-06T10:00:00+00:00" for post in range(4, 7)}
     posts |= {post: "2026-07-05T10:00:00+00:00" for post in range(1, 4)}

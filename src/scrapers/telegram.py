@@ -62,26 +62,35 @@ class TelegramScraper(BaseScraper):
     ) -> AsyncIterator[List[ContentItem]]:
         """Yield the newest page first so a later failure cannot discard its posts."""
         remaining = cfg.fetch_limit
+        seen_posts: set[str] = set()
+        seen_cursors: set[str] = set()
         params = {}
         while remaining > 0:
             soup = await self._fetch_page(cfg.channel, params)
-            messages = soup.select("div.tgme_widget_message[data-post]")[-remaining:]
+            messages = soup.select("div.tgme_widget_message[data-post]")
             # Telegram redirects group previews to a landing page with HTTP 200.
             if not messages and soup.select_one("div.tgme_page"):
                 raise ValueError("Telegram returned a landing page. Use a public channel with a web preview.")
 
+            # Overlapping previews must not consume the limit twice.
+            messages = [msg for msg in messages if msg["data-post"] not in seen_posts][-remaining:]
+            if not messages:
+                break
+            seen_posts.update(msg["data-post"] for msg in messages)
+            remaining -= len(messages)
             items = (self._parse_message(msg, cfg, since) for msg in messages)
             yield [item for item in items if item]
 
             # A page holds about 20 posts, oldest first, and links to the page before it.
             older = soup.select_one("a.tme_messages_more[data-before]")
-            if not messages or not older:
+            cursor = older["data-before"] if older else None
+            if not remaining or not cursor or cursor in seen_cursors:
                 break
             oldest = self._published_at(messages[0])
             if oldest and oldest < ensure_utc(since):
                 break
-            remaining -= len(messages)
-            params = {"before": older["data-before"]}
+            seen_cursors.add(cursor)
+            params = {"before": cursor}
 
     async def _fetch_page(self, channel: str, params: dict[str, str]) -> BeautifulSoup:
         headers = {"User-Agent": USER_AGENT}

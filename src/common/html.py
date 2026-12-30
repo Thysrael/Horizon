@@ -5,7 +5,7 @@ from bs4 import BeautifulSoup, NavigableString
 _BLOCKS = ("p", "div", "li", "pre", "blockquote", "tr", "h1", "h2", "h3", "h4", "h5", "h6")
 
 
-def html_to_text(value: str) -> str:
+def html_to_text(value: str, *, expand_shortened_links: bool = False) -> str:
     """Preserve inline text, paragraph boundaries and indentation in code blocks."""
     if "<" not in value and "&" not in value:
         return value
@@ -13,6 +13,15 @@ def html_to_text(value: str) -> str:
     soup = BeautifulSoup(value, "lxml")
     for tag in soup.find_all(("script", "style")):
         tag.decompose()
+    if expand_shortened_links and "..." in value:
+        for link in soup.find_all("a", href=True):
+            label = link.get_text()
+            if (
+                label.startswith(("https://", "http://"))
+                and label.endswith("...")
+                and link["href"].startswith(label[:-3])
+            ):
+                link.string = link["href"]
     for block in soup.find_all(_BLOCKS):
         previous = block.previous_sibling
         # Ignore formatting whitespace between blocks, never inside preformatted text.

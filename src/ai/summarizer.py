@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .localization import (  # noqa: F401  (LABELS re-exported)
-    LABELS, block_lead, get_labels, isolate, isolate_ltr, locale_key, normalize_language,
+    LABELS, block_lead, get_labels, isolate, isolate_ltr, normalize_language,
 )
 from .markdown_utils import MARKDOWN_BACKSLASH_RE
 from ..common.links import encode_digest_url, http_link
-from ..models import ContentItem
+from ..models import ContentItem, locale_key
 
 
 _CJK = r"[\u4e00-\u9fff\u3400-\u4dbf]"
@@ -177,9 +177,9 @@ class DailySummarizer:
                         index=index,
                         global_index=global_index,
                         group_count=len(profile_items),
-                        title=_single_line_title(normalize_language(
-                            artifact.title if artifact else item.title, language
-                        )),
+                        title=normalize_language(
+                            _single_line_title(artifact.title if artifact else item.title), language
+                        ),
                         score=(
                             analysis.score
                             if analysis and analysis.score is not None
