@@ -287,6 +287,17 @@ def test_treats_tracking_and_slash_variants_as_the_same_story(tmp_path):
     assert "https://example.com:bad/atlas" not in {entry["url"] for entry in malformed}
 
 
+def test_history_excludes_an_arxiv_paper_linked_in_another_format(tmp_path):
+    (tmp_path / "horizon-2026-04-01.md").write_text(
+        story("Atlas paper", "Atlas results.", "https://arxiv.org/pdf/2409.06203.pdf"),
+        encoding="utf-8",
+    )
+    tool = HistorySearchTool(tmp_path)
+
+    assert search(tool, "Atlas", exclude_url="https://arxiv.org/abs/2409.06203") == []
+    assert len(search(tool, "Atlas", exclude_url="https://arxiv.org/abs/2409.06203v1")) == 1
+
+
 def test_bounds_returned_summary_and_handles_missing_archive(tmp_path):
     tool = HistorySearchTool(tmp_path / "missing")
     assert search(tool, "Atlas") == []

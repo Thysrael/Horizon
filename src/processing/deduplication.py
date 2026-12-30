@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Callable
+import re
 from urllib.parse import unquote_plus, urlsplit
 
 from rich.markup import escape
@@ -11,6 +12,11 @@ from ..scrapers.base import URL_IS_FALLBACK_KEY
 from .content import comment_identity
 from .filtering import score_of
 
+
+# arXiv uses YYMM.number for modern papers and archive/YYMMNNN for older ones.
+_ARXIV_PDF = re.compile(
+    r"/pdf/((?:[0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(?:v[1-9][0-9]*)?)(?:\.pdf)?"
+)
 
 _TRACKING_QUERY_PARAMETERS = {
     "_ga",
@@ -37,6 +43,11 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
     if (scheme, port) in {("http", 80), ("https", 443)}:
         port = None
 
+    path = parsed.path.rstrip("/") or "/"
+    if host == "arxiv.org" and port is None and (pdf := _ARXIV_PDF.fullmatch(path)):
+        # Preserve explicit versions: an unversioned link follows the latest revision.
+        path = f"/abs/{pdf[1]}"
+
     query_parts = []
     for part in parsed.query.split("&") if parsed.query else []:
         name = unquote_plus(part.partition("=")[0]).lower()
@@ -50,7 +61,7 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
         parsed.password or "",
         host,
         port,
-        parsed.path.rstrip("/") or "/",
+        path,
         "&".join(query_parts),
     )
 

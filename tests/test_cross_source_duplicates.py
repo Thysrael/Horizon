@@ -54,6 +54,39 @@ def test_normalizes_host_case_default_ports_path_trailing_slash_and_fragment() -
     assert result[0].metadata["merged_sources"] == ["rss", "reddit"]
 
 
+@pytest.mark.parametrize(
+    ("identifier", "suffix"),
+    [("2409.06203", ""), ("2008.02307", ".pdf"), ("0704.0001v2", ""), ("hep-ex/0307015v1", ".pdf")],
+)
+def test_arxiv_abstract_and_pdf_merge_without_rewriting_the_link(identifier, suffix):
+    abstract = item("feed", f"https://arxiv.org/abs/{identifier}")
+    pdf = item(
+        "post", f"https://arxiv.org/pdf/{identifier}{suffix}?utm_source=hn#page=2",
+        source_type=SourceType.HACKERNEWS, content="Discussion of the paper",
+    )
+
+    merged, = merge([abstract, pdf])
+
+    assert merged.url == pdf.url
+    assert merged.metadata["merged_sources"] == ["rss", "hackernews"]
+
+
+def test_arxiv_distinct_versions_and_unrelated_paths_stay_separate():
+    urls = [
+        "https://arxiv.org/abs/2409.06203",
+        "https://arxiv.org/pdf/2409.06203v1",
+        "https://arxiv.org/pdf/2409.06203v2",
+        "https://arxiv.org/pdf/2409.06203?edition=print",
+        "https://arxiv.org:8443/abs/2409.06203",
+        "https://arxiv.org:8443/pdf/2409.06203",
+        "https://arxiv.org/abs/manual",
+        "https://arxiv.org/pdf/manual.pdf",
+        "https://example.org/abs/2409.06203",
+        "https://example.org/pdf/2409.06203",
+    ]
+    assert len(merge([item(str(i), url) for i, url in enumerate(urls)])) == len(urls)
+
+
 def test_preserves_scheme_and_non_default_port_distinctions() -> None:
     items = [
         item("https", "https://example.com/story"),
