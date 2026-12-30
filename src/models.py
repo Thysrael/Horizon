@@ -827,18 +827,32 @@ class WeChatConfig(BaseModel):
 class EmailConfig(BaseModel):
     """Email configuration for updates/subscriptions."""
 
-    imap_server: str
+    imap_server: str = ""
     imap_port: int = 993
     imap_enabled: bool = True
-    smtp_server: str
+    smtp_server: str = ""
     smtp_port: int = 465
     smtp_username: Optional[str] = None
-    email_address: str
+    email_address: str = ""
     password_env: str = "EMAIL_PASSWORD"
     sender_name: str = "Horizon Daily"
     subscribe_keyword: str = "SUBSCRIBE"
     unsubscribe_keyword: str = "UNSUBSCRIBE"
     enabled: bool = False
+
+    @model_validator(mode="after")
+    def validate_enabled_settings(self) -> "EmailConfig":
+        if not self.enabled:
+            return self
+
+        missing = [
+            field
+            for field in ("imap_server", "smtp_server", "email_address")
+            if not getattr(self, field).strip()
+        ]
+        if missing:
+            raise ValueError(f"Required when email is enabled: {', '.join(missing)}")
+        return self
 
 
 class CategoryGroupConfig(BaseModel):
