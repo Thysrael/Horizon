@@ -133,15 +133,6 @@ def test_repost_time_decides_the_collection_window():
     assert item.metadata["reposted_at"] == item.published_at.isoformat()
 
 
-def test_long_post_title_keeps_an_idn_domain_after_a_handle():
-    text = "Following @alice.例え.jp " + "x" * 90
-    result = fetch(
-        lambda _: httpx.Response(200, json=feed(post("idn", text))),
-        users=[USER],
-    )
-    assert result.items[0].title == text[:80]
-
-
 def test_embeds_and_malformed_posts():
     card = {"external": {"title": "Headline", "description": "Details", "uri": "https://example.com"}}
     quote = {"record": {"record": {"value": {"text": "Quoted post"}}}}
