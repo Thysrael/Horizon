@@ -179,6 +179,7 @@ def test_open_smtp_closes_connection_when_starttls_fails(monkeypatch):
 
 
 @pytest.mark.parametrize("language,rtl", [
+    ("pa-Arab", True), ("pa-Guru", False),
     ("ar", True), ("ar-SA", True), ("fa", True), ("he", True), ("ur", True), ("en", False), ("zh", False),
 ])
 def test_send_daily_summary_lays_out_right_to_left_languages(monkeypatch, language, rtl):

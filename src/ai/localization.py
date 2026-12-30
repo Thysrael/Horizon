@@ -83,7 +83,10 @@ def is_rtl(language: str) -> bool:
     if tag in _LOCALES:
         return _LOCALES[tag]["direction"] == "rtl"
     base, _, suffix = tag.partition("-")
-    if suffix.partition("-")[0] == "latn":
+    script = suffix.partition("-")[0]
+    if script in {"arab", "hebr"}:
+        return True
+    if script == "latn":
         return False
     if base in _LOCALES:
         return _LOCALES[base]["direction"] == "rtl"
