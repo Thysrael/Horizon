@@ -2,6 +2,7 @@
 
 import html
 import re
+from functools import partial
 from urllib.parse import urlsplit
 
 
@@ -33,9 +34,14 @@ def _strip_html_tags(value: str) -> str:
     return html.unescape(_HTML_TAG_RE.sub("", value)).strip()
 
 
-def _escape_markdown_text(value: str) -> str:
-    """Escape user-controlled text before embedding it in generated Markdown."""
+def _escape_markdown_text(value: str, *, html_entities: bool = False) -> str:
+    """Escape user-controlled text before embedding it in generated Markdown.
+
+    With html_entities, <, > and & are written as entities.
+    """
     clean_value = re.sub(r"\s+", " ", value).strip()
+    if html_entities:
+        clean_value = html.escape(clean_value, quote=False)
     return _MARKDOWN_SPECIAL_RE.sub(r"\\\1", clean_value)
 
 
@@ -63,11 +69,13 @@ def _is_safe_markdown_link_url(value: str) -> bool:
     return bool(parsed.path)
 
 
-def _convert_details_to_markdown(value: str) -> str:
+def _convert_details_to_markdown(value: str, *, html_entities: bool = False) -> str:
     """Convert HTML details blocks into plain Markdown sections."""
 
+    escape = partial(_escape_markdown_text, html_entities=html_entities)
+
     def _replace(match: re.Match) -> str:
-        title = _escape_markdown_text(_strip_html_tags(match.group(1)) or "References")
+        title = escape(_strip_html_tags(match.group(1)) or "References")
         body = match.group(2)
         items: list[str] = []
 
@@ -76,7 +84,7 @@ def _convert_details_to_markdown(value: str) -> str:
             if link_match:
                 href, label = link_match.groups()
                 clean_label = _strip_html_tags(label)
-                escaped_label = _escape_markdown_text(clean_label)
+                escaped_label = escape(clean_label)
                 clean_href = html.unescape(href).strip()
                 if escaped_label and clean_href and _is_safe_markdown_link_url(clean_href):
                     items.append(f"- [{escaped_label}]({clean_href})")
@@ -84,12 +92,12 @@ def _convert_details_to_markdown(value: str) -> str:
                     items.append(f"- {escaped_label}")
                 continue
 
-            clean_item = _escape_markdown_text(_strip_html_tags(item))
+            clean_item = escape(_strip_html_tags(item))
             if clean_item:
                 items.append(f"- {clean_item}")
 
         if not items:
-            fallback = _escape_markdown_text(_strip_html_tags(body))
+            fallback = escape(_strip_html_tags(body))
             return f"**{title}**\n\n{fallback}" if fallback else f"**{title}**"
 
         return f"**{title}**\n\n" + "\n".join(items)
@@ -97,13 +105,15 @@ def _convert_details_to_markdown(value: str) -> str:
     return _DETAILS_RE.sub(_replace, value)
 
 
-def clean_app_summary_markdown(value: str) -> str:
+def clean_app_summary_markdown(value: str, *, html_entities: bool = False) -> str:
     """Flatten app-generated HTML snippets embedded in summary Markdown.
 
     Unknown raw HTML is intentionally left in place so callers can choose their
     own safety boundary. Email, for example, escapes after this cleanup step.
+    html_entities is for renderers that show the backslash of \\<, such as
+    Python-Markdown.
     """
     value = _ANCHOR_ID_RE.sub("", value)
     # Without the anchors, the item list would link nowhere: keep only the titles.
     value = _ITEM_LIST_LINK_RE.sub(r"\1\2", value)
-    return _convert_details_to_markdown(value)
+    return _convert_details_to_markdown(value, html_entities=html_entities)

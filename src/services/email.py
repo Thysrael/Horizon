@@ -222,8 +222,10 @@ class EmailManager:
         if not self.config.enabled or not subscribers:
             return 0
 
-        cleaned_summary = clean_app_summary_markdown(summary_md)
-        safe_summary = _prepare_email_markdown(cleaned_summary)
+        plain_summary = clean_app_summary_markdown(summary_md)
+        safe_summary = _prepare_email_markdown(
+            clean_app_summary_markdown(summary_md, html_entities=True)
+        )
         html_content = (
             _render_email_markdown(safe_summary)
             if markdown
@@ -282,7 +284,7 @@ class EmailManager:
                     )
                     msg["To"] = subscriber
 
-                    text_part = MIMEText(cleaned_summary, "plain")
+                    text_part = MIMEText(plain_summary, "plain")
                     html_part = MIMEText(html_body, "html")
 
                     msg.attach(text_part)
