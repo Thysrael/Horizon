@@ -145,6 +145,9 @@ class ContentEnricher:
             response = await self._complete(**request)
             parsed = parse_json_response(response)
             try:
+                if parsed is None:
+                    required = ", ".join(name for name, field in model.model_fields.items() if field.is_required())
+                    raise ValueError(f"Expected a complete JSON object with required fields: {required}")
                 result = model.model_validate(parsed)
                 if validator:
                     validator(result)

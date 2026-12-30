@@ -1,0 +1,29 @@
+{
+  "direction": "rtl",
+  "labels": {
+    "header": "نشرة Horizon اليومية",
+    "source": "المصدر",
+    "background": "الخلفية",
+    "discussion": "النقاش",
+    "references": "المراجع",
+    "tags": "الوسوم",
+    "tag_separator": "، ",
+    "block_title": "**{title}:**",
+    "selected_items": "المواد المهمة المختارة: {selected} من أصل {total}.",
+    "overview_selected": "المواد المهمة المختارة: {selected} من أصل {total}.",
+    "overview_details": "تصلك التفاصيل مادةً مادةً، لتقرأ ما يهمك فقط.",
+    "card_digest_label": "النشرة",
+    "card_read_text": "اقرأ النشرة كاملة",
+    "item_position": "المادة {index} من {total}",
+    "published_at": "{dt:%d/%m/%Y %H:%M}",
+    "collapsible_empty": "عدد المواد المحلَّلة: {total}، ولم تبلغ أيٌّ منها حدّ الأهمية.",
+    "collapsible_details": "افتح اللوحات أدناه لقراءة النشرة كاملة داخل Feishu/Lark.",
+    "title_daily": "نشرة Horizon اليومية {date}",
+    "title_overview": "ملخص Horizon {date}",
+    "title_collapsible": "نشرة Horizon القابلة للطي {date}",
+    "wechat_budget_footer": "أرسل ردًّا إلى الروبوت لتجديد حصة الردود في WeChat.",
+    "wechat_test_message": "# اختبار Horizon عبر WeChat\n\nهذه رسالة اختبار.",
+    "empty_analyzed": "عدد المواد المحلَّلة: {total}، ولم تبلغ أيٌّ منها حدّ الأهمية.",
+    "empty_body": "لا توجد تطورات مهمة اليوم. قد يدل ذلك على:\n\n- يوم هادئ في المصادر التي تتابعها\n- حدّ تقييم أعلى من اللازم\n- حاجة مصادرك إلى التوسيع\n\nيمكنك:\n\n1. خفض حدّ الأهمية المضبوط في ملف المعالجة (profile)\n2. إضافة مصادر أكثر تنوعًا\n3. التحقق من أن نموذج الذكاء الاصطناعي يعمل كما ينبغي\n"
+  }
+}

@@ -46,7 +46,8 @@ async def client_for(provider, handler, **overrides):
         else:
             sdk_type = openai.AsyncOpenAI
         sdk = sdk_type(**options)
-        with patch(f"src.ai.client.{sdk_type.__name__}", return_value=sdk):
+        module = anthropic if provider == "anthropic" else openai
+        with patch.object(module, sdk_type.__name__, return_value=sdk):
             yield create_ai_client(config)
 
 
@@ -69,9 +70,9 @@ def success(provider):
     return httpx.Response(200, json=payload)
 
 
-def failure(message, status=400):
+def failure(message, status=400, **fields):
     return httpx.Response(status, json={
-        "type": "error", "error": {"type": "invalid_request_error", "message": message},
+        "type": "error", "error": {"type": "invalid_request_error", "message": message, **fields},
     })
 
 
@@ -169,7 +170,9 @@ def test_compatible_endpoints_can_report_parameter_rejection_as_422(provider):
     def handler(request):
         body = json.loads(request.content)
         bodies.append(body)
-        return failure(TEMPERATURE_ERROR, 422) if "temperature" in body else success(provider)
+        if "temperature" in body:
+            return failure(TEMPERATURE_ERROR, 422, param="temperature", code="unsupported_value")
+        return success(provider)
 
     async def run():
         async with client_for(provider, handler) as client:
@@ -242,68 +245,30 @@ def test_wrong_token_guess_can_fall_back_to_legacy_parameter(provider):
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "azure", "openai"])
-@pytest.mark.parametrize("status,message", [
-    (400, "temperature must be between 0 and 1"),
-    (400, "Unsupported parameter: top_p"),
-    (400, "max_tokens exceeds the context window"),
-    (401, "temperature is unsupported; authentication failed"),
-    (429, "temperature is unsupported; rate limit exceeded"),
-    (500, "temperature is unsupported; service unavailable"),
+@pytest.mark.parametrize("status,message,fields", [
+    (400, "temperature must be between 0 and 1", {}),
+    (400, "temperature does not support 1.5", {"param": "temperature", "code": "unsupported_value"}),
+    (400, "max_tokens exceeds the context window", {}),
+    (401, "temperature is unsupported; authentication failed", {}),
+    (429, "temperature is unsupported; rate limit exceeded", {}),
+    (500, "temperature is unsupported; service unavailable", {}),
+    (400, "Unsupported parameter: max_tokens_per_minute", {}),
+    (400, "Unsupported parameter: top_p. temperature is 0.4", {}),
+    (422, "Unsupported parameter: top_p, temperature is 0.4", {}),
+    (400, "Unsupported parameter: top_p. Current max_tokens is 4096.", {}),
+    (400, "Unsupported parameter: temperature_scale", {}),
+    (400, "Unsupported parameter: temperature", {"param": "top_p"}),
+    (422, "Unsupported parameter: temperature", {"param": "top_p", "code": "unsupported_parameter"}),
+    (400, "Unsupported parameter: max_completion_tokens", {}),
+    (400, "max_tokens is unsupported", {"param": "max_tokens", "code": "unsupported_value"}),
+    (400, "Unsupported parameter: temperature; unsupported parameter: max_tokens", {}),
 ])
-def test_unrelated_errors_are_not_retried_or_remembered(provider, status, message):
+def test_ambiguous_or_unrelated_parameter_errors_do_not_change_requests(provider, status, message, fields):
     bodies = []
 
     def handler(request):
         bodies.append(json.loads(request.content))
-        return failure(message, status) if len(bodies) == 1 else success(provider)
-
-    async def run():
-        async with client_for(provider, handler, model="gpt-5-custom") as client:
-            with pytest.raises((anthropic.APIStatusError, openai.APIStatusError)) as caught:
-                await client.complete("system", "hello")
-            assert caught.value.status_code == status
-            assert len(bodies) == 1
-            assert await client.complete("system", "hello") == "ok"
-
-    asyncio.run(run())
-    assert bodies[0] == bodies[1]
-
-
-@pytest.mark.parametrize("provider", ["azure", "openai"])
-@pytest.mark.parametrize("status", [400, 422])
-def test_unrelated_max_tokens_name_does_not_switch_the_token_parameter(provider, status):
-    bodies = []
-
-    def handler(request):
-        bodies.append(json.loads(request.content))
-        if len(bodies) == 1:
-            return failure("Unsupported parameter: max_tokens_per_minute", status)
-        return success(provider)
-
-    async def run():
-        async with client_for(provider, handler) as client:
-            with pytest.raises(openai.APIStatusError) as caught:
-                await client.complete("system", "hello")
-            assert caught.value.status_code == status
-            assert len(bodies) == 1
-            assert await client.complete("system", "hello") == "ok"
-
-    asyncio.run(run())
-    assert bodies[0] == bodies[1]
-    assert "max_tokens" in bodies[0]
-    assert "max_completion_tokens" not in bodies[0]
-
-
-@pytest.mark.parametrize("provider", ["anthropic", "azure", "openai"])
-@pytest.mark.parametrize("status", [400, 422])
-def test_temperature_mention_in_another_clause_does_not_drop_temperature(provider, status):
-    bodies = []
-
-    def handler(request):
-        bodies.append(json.loads(request.content))
-        if len(bodies) == 1:
-            return failure("unsupported parameter: top_p. temperature is 0.4", status)
-        return success(provider)
+        return failure(message, status, **fields) if len(bodies) == 1 else success(provider)
 
     async def run():
         async with client_for(provider, handler) as client:
@@ -315,7 +280,29 @@ def test_temperature_mention_in_another_clause_does_not_drop_temperature(provide
 
     asyncio.run(run())
     assert bodies[0] == bodies[1]
-    assert bodies[0]["temperature"] == 0.3
+
+
+@pytest.mark.parametrize("param, code", [
+    ("temperature", "unsupported_parameter"),
+    ("max_tokens", "unsupported_parameter"),
+])
+def test_structured_rejection_needs_no_english_message(param, code):
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return failure("参数不受支持", param=param, code=code) if param in bodies[-1] else success("openai")
+
+    async def run():
+        async with client_for("openai", handler) as client:
+            assert await client.complete("system", "hello") == "ok"
+            assert await client.complete("system", "hello") == "ok"
+
+    asyncio.run(run())
+    assert len(bodies) == 3 and bodies[1] == bodies[2]
+    assert param in bodies[0] and param not in bodies[1]
+    if param == "max_tokens":
+        assert bodies[1]["max_completion_tokens"] == bodies[0]["max_tokens"]
 
 
 @pytest.mark.parametrize("provider", ["anthropic", "azure", "openai"])
@@ -324,16 +311,18 @@ def test_temperature_retry_failure_is_propagated(provider):
 
     def handler(request):
         bodies.append(json.loads(request.content))
-        return failure(TEMPERATURE_ERROR)
+        return failure(TEMPERATURE_ERROR) if len(bodies) <= 2 else success(provider)
 
     async def run():
         async with client_for(provider, handler) as client:
             with pytest.raises((anthropic.BadRequestError, openai.BadRequestError)):
                 await client.complete("system", "hello")
+            assert await client.complete("system", "hello") == "ok"
 
     asyncio.run(run())
-    assert len(bodies) == 2
+    assert len(bodies) == 3
     assert "temperature" not in bodies[1]
+    assert bodies[2] == bodies[0]  # Failed retries must not change the next request.
 
 
 @pytest.mark.parametrize("provider", ["azure", "openai"])
@@ -343,6 +332,8 @@ def test_conflicting_token_rejections_do_not_loop(provider):
     def handler(request):
         body = json.loads(request.content)
         bodies.append(body)
+        if len(bodies) == 4:
+            return success(provider)
         if "temperature" in body:
             return failure(TEMPERATURE_ERROR)
         if "max_tokens" in body:
@@ -353,9 +344,11 @@ def test_conflicting_token_rejections_do_not_loop(provider):
         async with client_for(provider, handler) as client:
             with pytest.raises(openai.BadRequestError):
                 await client.complete("system", "hello")
+            assert len(bodies) == 3
+            assert await client.complete("system", "hello") == "ok"
 
     asyncio.run(run())
-    assert len(bodies) == 3
+    assert bodies[3] == bodies[0]
 
 
 @pytest.mark.parametrize("provider", PROVIDERS)

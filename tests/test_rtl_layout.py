@@ -1,12 +1,14 @@
 """Right-to-left layout of published digests."""
 import asyncio
+import json
 from collections import defaultdict
 from pathlib import Path
 
 import pytest
 from rich.console import Console
 
-from src.ai.localization import isolate, isolate_ltr, is_rtl
+from src.ai import localization
+from src.ai.localization import get_labels, isolate, isolate_ltr, is_rtl
 from src.models import Config
 from src.processing import ProfileRegistry
 from src.services.pages import save_pages_post
@@ -18,10 +20,36 @@ PROFILES = Path(__file__).resolve().parents[1] / "profiles"
 
 @pytest.mark.parametrize("language,expected", [
     ("ar", True), ("ar-SA", True), ("ar_EG", True), ("fa", True), ("he", True), ("ur", True),
+    ("ur-Latn", False), ("UR_latn_PK", False), ("ur-PK", True),
     ("en", False), ("zh", False), ("ru", False), ("fr", False), ("arc", False),
 ])
 def test_is_rtl(language, expected) -> None:
     assert is_rtl(language) is expected
+
+
+def test_locale_lookup_prefers_normalized_exact_tags(tmp_path, monkeypatch):
+    for tag, title in [("en", "Daily"), ("ur-Latn", "Rozana"), ("fr-CA", "Canada")]:
+        locale = {"direction": "ltr", "labels": {"header": title}}
+        (tmp_path / f"{tag}.json").write_text(json.dumps(locale), encoding="utf-8")
+    for tag, locale in localization._load_locales(tmp_path).items():
+        monkeypatch.setitem(localization.LABELS, tag, locale["labels"])
+    assert get_labels("UR_latn")["header"] == "Rozana"
+    assert get_labels("FR_ca")["header"] == "Canada"
+    assert get_labels("ar-SA") is localization.LABELS["ar"]
+    assert get_labels("ar-Latn")["header"] == "Daily"
+
+
+@pytest.mark.parametrize("change,error", [
+    ({"direction": "auto"}, "direction"),
+    ({"labels": {}}, "count"),
+    ({"labels": {"count": "{wrong}"}}, "placeholders"),
+])
+def test_invalid_locale(tmp_path, change, error):
+    base = {"direction": "ltr", "labels": {"count": "{total}"}}
+    for tag, locale in [("en", base), ("fr", base | change)]:
+        (tmp_path / f"{tag}.json").write_text(json.dumps(locale), encoding="utf-8")
+    with pytest.raises(ValueError, match=error):
+        localization._load_locales(tmp_path)
 
 
 def _post_body(tmp_path, monkeypatch, language: str) -> str:

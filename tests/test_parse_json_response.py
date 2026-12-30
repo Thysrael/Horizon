@@ -69,3 +69,17 @@ def test_rejects_non_object_json_even_when_fenced():
         assert parse_json_response(value) is None
         for fence in FENCES:
             assert parse_json_response(f"{fence}\n{value}\n```") is None
+
+
+def test_consecutive_inline_reasoning_blocks_never_supply_the_answer():
+    draft = '<think>first</think><think>draft {"score": 2}</think>'
+    assert parse_json_response(draft + '{"score": 9}') == {"score": 9}
+    assert parse_json_response(draft) is None
+    assert parse_json_response('<think>first</think> <think>{"score": 2}') is None
+
+
+def test_truncated_object_does_not_promote_a_complete_nested_object():
+    partial = '{"details": {"score": 3}, "summary": "cut'
+    for response in (partial, "Result: " + partial, "```json\n" + partial, '{"items":[{"score": 3}]'):
+        assert parse_json_response(response) is None
+    assert parse_json_response('Result: {"details": {"score": 3}}') == {"details": {"score": 3}}

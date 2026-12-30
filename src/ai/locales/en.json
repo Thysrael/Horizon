@@ -1,0 +1,29 @@
+{
+  "direction": "ltr",
+  "labels": {
+    "header": "Horizon Daily",
+    "source": "Source",
+    "background": "Background",
+    "discussion": "Discussion",
+    "references": "References",
+    "tags": "Tags",
+    "tag_separator": ", ",
+    "block_title": "**「{title}」**",
+    "selected_items": "From {total} items, {selected} important content pieces were selected",
+    "overview_selected": "Selected {selected} important items from {total} fetched items.",
+    "overview_details": "Details will be sent item by item so you can read only the topics you care about.",
+    "card_digest_label": "Digest",
+    "card_read_text": "Read full digest",
+    "item_position": "Item {index}/{total}",
+    "published_at": "{dt:%b} {dt.day}, {dt:%H:%M}",
+    "collapsible_empty": "Analyzed {total} items, but none met the importance threshold.",
+    "collapsible_details": "Expand the panels below to read the full briefing inside Feishu/Lark.",
+    "title_daily": "Horizon {date} Daily",
+    "title_overview": "Horizon {date} Overview",
+    "title_collapsible": "Horizon {date} Collapsible Daily",
+    "wechat_budget_footer": "Reply to the bot to renew the WeChat reply budget.",
+    "wechat_test_message": "# Horizon WeChat test\n\nThis is a test message.",
+    "empty_analyzed": "Analyzed {total} items, but none met the importance threshold.",
+    "empty_body": "No significant developments today. This might indicate:\n- A quiet day in your tracked sources\n- The AI score threshold is too high\n- Your information sources need expansion\n\nConsider:\n1. Lowering the configured profile threshold\n2. Adding more diverse information sources\n3. Checking if the AI model is working correctly\n"
+  }
+}

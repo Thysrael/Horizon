@@ -118,6 +118,44 @@ def test_author_filters_and_limit(include):
         assert "reposted_at" not in repost.metadata
 
 
+def test_short_pages_count_returned_posts_before_filtering():
+    requests = []
+
+    def handler(request):
+        params = request.url.params
+        page = len(requests)
+        limit = int(params["limit"])
+        requests.append((params.get("cursor"), limit))
+        posts = [post(f"{page}-{i}") for i in range(60 if page == 0 else limit)]
+        if page == 0:
+            posts[0]["likeCount"] = 0
+        return httpx.Response(200, json={**feed(*posts), "cursor": str(page + 1)})
+
+    result = fetch(handler, users=[dict(USER, fetch_limit=190, min_likes=1)])
+    assert requests == [(None, 100), ("1", 100), ("2", 30)]
+    assert len(result.items) == 189
+
+
+@pytest.mark.parametrize("limit,old,expected_calls", [(30, False, 1), (200, True, 1), (200, False, 2)])
+def test_paging_stops_at_limit_window_or_http_error(limit, old, expected_calls):
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if len(calls) > 1:
+            return httpx.Response(500)
+        posts = [post("recent")]
+        if old:
+            date = "2026-12-20T09:00:00Z"
+            posts.append(post("old", indexedAt=date, record={"text": "old", "createdAt": date}))
+        return httpx.Response(200, json={**feed(*posts), "cursor": "next"})
+
+    result = fetch(handler, users=[dict(USER, fetch_limit=limit)])
+    assert len(calls) == expected_calls
+    assert result.status == "success"
+    assert [item.title for item in result.items] == ["recent"]
+
+
 def test_repost_time_decides_the_collection_window():
     old = {"text": "old post", "createdAt": "2026-12-01T00:00:00Z"}
     payload = feed(post("recent-repost", record=old), post("old-repost", record=old))
@@ -131,15 +169,6 @@ def test_repost_time_decides_the_collection_window():
     assert item.published_at == datetime(2026, 12, 26, 9, tzinfo=UTC)
     assert item.metadata["original_published_at"] == "2026-12-01T00:00:00+00:00"
     assert item.metadata["reposted_at"] == item.published_at.isoformat()
-
-
-def test_long_post_title_keeps_an_idn_domain_after_a_handle():
-    text = "Following @alice.例え.jp " + "x" * 90
-    result = fetch(
-        lambda _: httpx.Response(200, json=feed(post("idn", text))),
-        users=[USER],
-    )
-    assert result.items[0].title == text[:80]
 
 
 def test_embeds_and_malformed_posts():

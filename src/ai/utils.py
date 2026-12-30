@@ -24,7 +24,12 @@ def parse_json_response(response: str) -> Optional[dict]:
     Returns the parsed dict, or None if all strategies fail.
     """
     text = re.sub(r"\A.*^[ \t]*</think>", "", response, flags=re.DOTALL | re.MULTILINE)
-    text = re.sub(r"\A\s*<think>.*?(?:</think>|\Z)", "", text, flags=re.DOTALL).strip()
+    text = text.strip()
+    while text.startswith("<think>"):
+        _, closing, text = text.partition("</think>")
+        if not closing:
+            return None
+        text = text.lstrip()
 
     def load_object(candidate: str) -> Optional[dict]:
         parsed = json.loads(candidate)
@@ -58,7 +63,10 @@ def parse_json_response(response: str) -> Optional[dict]:
         try:
             obj, _ = decoder.raw_decode(text, start)
         except ValueError:
-            pass
+            # Skip prose placeholders such as {0-10}, but never retry inside
+            # a broken JSON object: a nested draft could look like the answer.
+            if text[start + 1:].lstrip().startswith('"'):
+                return None
         else:
             if isinstance(obj, dict):
                 return obj

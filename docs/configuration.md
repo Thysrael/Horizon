@@ -130,7 +130,10 @@ region tag such as `ar-SA` gets the right-to-left layout but English labels.
 
 Fixed interface text (headings, labels, dates, message titles) is built in for
 `en`, `zh`, `ru`, `ar`, and `fr`. Other language tags still get AI-generated content in
-that language, but the fixed interface text falls back to English.
+that language, but the fixed interface text falls back to English. Label and
+profile name lookups ignore case and treat `_` and `-` alike. For example,
+`UR_latn` and `ur-Latn` both select Roman Urdu (left to right), distinct from `ur`.
+See [Digest translations](../CONTRIBUTING.md#digest-translations) to add labels.
 
 For eligible ChatGPT subscribers, [Sign in with ChatGPT](chatgpt.md) provides an
 optional `openai-chatgpt` provider using the official ChatGPT plan-usage flow.
@@ -227,6 +230,11 @@ This also applies to internal `temperature=0` overrides and a `temperature` fiel
 in `ai.extra_body`. Models that accept temperature keep the configured value.
 OpenAI-compatible and Azure clients can adapt both the token-limit parameter and
 temperature in the same call, with at most one retry per parameter.
+Horizon checks the provider's error code and parameter name first. When these
+are incomplete, the error message must explicitly reject the parameter sent.
+Ambiguous messages and ordinary out-of-range values leave the request unchanged.
+If a model explicitly allows only the default temperature, Horizon omits the
+parameter. The client remembers an adjustment only after the retry succeeds.
 
 **OpenAI**:
 
@@ -584,6 +592,8 @@ Horizon requests Reddit listings without signing in. Reddit may redirect visitor
 
 Telegram scraping uses the public web preview at `https://t.me/s/<channel>`, so no API key is required. Only public channels are supported.
 
+Horizon links to each Telegram post and stores the first valid external link in `metadata.external_url` if present. Posts sharing a footer link stay separate. An RSS entry pointing to the same external article also remains separate during URL deduplication.
+
 If Telegram returns a landing page, as it does for public groups, Horizon reports a fetch failure for that username. A channel preview with no recent posts still counts as a successful empty result.
 
 ```json
@@ -696,7 +706,7 @@ Bluesky scraping uses the unauthenticated ATProto AppView HTTP API, so no app pa
 - `handle` — Bluesky handle, with or without a leading `@`
 - `keywords` — public post search queries
 - `query` — search text passed to `app.bsky.feed.searchPosts`
-- `fetch_limit` — maximum posts to inspect per user or query per run (default: `30`)
+- `fetch_limit` — maximum posts to inspect per user or query per run (default: `30`). Above 100, Horizon reads further pages. For author feeds it stops at the start of the collection window.
 - `min_likes` — skip posts with fewer likes than this threshold (default: `0`)
 - `exclude_replies` / `exclude_reposts` — user-feed filters (defaults: `true`)
 - `lang` — optional language filter for keyword search
@@ -831,6 +841,10 @@ The runtime `collection` section controls the fetch window and contains only
 ```
 
 - `time_window_hours`: Fetch content from last N hours
+
+The CLI dates each digest by the UTC day when collection starts, even if
+processing finishes after midnight. Runs that start on the same UTC day
+write to the same archive and GitHub Pages files for each language.
 
 The runtime `digest` section controls final section order and optional balanced
 digest limits:
@@ -1053,7 +1067,7 @@ Webhook notification is optional and disabled unless `webhook.enabled` is `true`
 - `request_body`: Optional request body. If empty, Horizon sends a `GET` request. If provided, Horizon sends a `POST` request.
 - `headers`: Optional custom headers, one `Key: Value` pair per line.
 
-When `request_body` is a JSON object or array, Horizon renders placeholders and serializes it as JSON. When it is a string, Horizon renders it directly and detects JSON if the rendered string is valid JSON.
+When `request_body` is a JSON object or array, Horizon renders placeholders and serializes it as JSON. For form templates starting with a field name and `=`, such as `title=#{message_title}&message=#{summary}`, Horizon URL-encodes each substituted value so that `&` and `+` in a headline survive form decoding. Write literal form fields and separators as usual. For other strings, Horizon renders the template directly and detects JSON if the rendered string is valid JSON.
 
 ### Delivery Modes And Layouts
 

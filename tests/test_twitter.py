@@ -794,6 +794,53 @@ def test_poll_error_warning_redacts_apify_token(monkeypatch, caplog):
     assert token not in caplog.text
 
 
+def test_apify_requests_send_token_in_authorization_header_not_url(monkeypatch, caplog):
+    token = "synthetic-secret-token"
+    monkeypatch.setenv("APIFY_TOKEN", token)
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if "/runs" in request.url.path and request.method == "POST":
+            return httpx.Response(200, json=_run_resp())
+        if "/actor-runs/" in request.url.path:
+            return httpx.Response(200, json=_status_resp())
+        if "/datasets/" in request.url.path:
+            return httpx.Response(200, json=[_tweet("1")])
+        raise AssertionError(f"Unexpected: {request.url}")
+
+    with caplog.at_level(logging.INFO, logger="httpx"):
+        result = _fetch(_make_config(), handler)
+
+    assert len(result.items) == 1
+    assert len(seen) == 3
+    for request in seen:
+        assert request.headers.get("Authorization") == f"Bearer {token}"
+        assert "token" not in request.url.params
+        assert token not in str(request.url)
+    assert token not in caplog.text
+
+
+@pytest.mark.parametrize("stage, status", [("start", 401), ("dataset", 500)])
+def test_apify_error_causes_omit_token(stage, status):
+    token = "synthetic-secret-token"
+
+    async def run():
+        transport = httpx.MockTransport(lambda request: httpx.Response(status))
+        async with httpx.AsyncClient(transport=transport) as client:
+            scraper = TwitterScraper(_make_config(), client)
+            if stage == "start":
+                await scraper._start_run_with_payload(token, {"source_mode": "profiles"})
+            else:
+                await scraper._fetch_dataset(token, "ds1")
+
+    with pytest.raises(RuntimeError) as exc_info:
+        asyncio.run(run())
+
+    assert token not in str(exc_info.value)
+    assert token not in str(exc_info.value.__cause__)
+
+
 def test_playwright_does_not_attribute_nested_quoted_tweets_to_timeline_owner(monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock
