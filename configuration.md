@@ -706,7 +706,7 @@ Bluesky scraping uses the unauthenticated ATProto AppView HTTP API, so no app pa
 - `handle` — Bluesky handle, with or without a leading `@`
 - `keywords` — public post search queries
 - `query` — search text passed to `app.bsky.feed.searchPosts`
-- `fetch_limit` — maximum posts to inspect per user or query per run (default: `30`)
+- `fetch_limit` — maximum posts to inspect per user or query per run (default: `30`). Above 100, Horizon reads further pages. For author feeds it stops at the start of the collection window.
 - `min_likes` — skip posts with fewer likes than this threshold (default: `0`)
 - `exclude_replies` / `exclude_reposts` — user-feed filters (defaults: `true`)
 - `lang` — optional language filter for keyword search
