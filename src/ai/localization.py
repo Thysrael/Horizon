@@ -18,7 +18,8 @@ _TRADITIONAL_TO_SIMPLIFIED = OpenCC("t2s")
 _LTR_ISOLATE, _AUTO_ISOLATE, _END_ISOLATE = "\u2066", "\u2068", "\u2069"
 # Isolation marks already in untrusted text would close or unbalance ours.
 _ISOLATE_MARKS = dict.fromkeys(range(0x2066, 0x206A))
-_PARAGRAPH_BREAK = re.compile(r"(\n\s*\n)")
+# Unicode bidi paragraphs end at a single separator, even without a blank line.
+_PARAGRAPH_BREAK = re.compile(r"([\r\n\x1c-\x1e\x85\u2029]+)")
 
 
 def _placeholders(template: str, label: str) -> set[str]:
