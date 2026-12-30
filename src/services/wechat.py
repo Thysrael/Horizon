@@ -214,6 +214,7 @@ class ILinkClient:
 
 _IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _TOC_LINK_RE = re.compile(r"\[([^\]]+)\]\(#[^)]*\)")
+_LINK_DESTINATION_RE = re.compile(r"\]\([^\s)]*\)")
 _H5_H6_RE = re.compile(r"^#{5,6}[ \t]+", re.MULTILINE)
 _CJK_RE = re.compile(r"[⺀-鿿가-힯豈-﫿]")
 _STAR_ITALIC_RE = re.compile(r"(?<![*\w\\])\*(?!\*)([^*\n]+?)(?<!\\)\*(?![*\w])")
@@ -226,10 +227,15 @@ def format_markdown_for_wechat(value: str) -> str:
     value = _IMAGE_RE.sub("", value)
     value = _TOC_LINK_RE.sub(r"\1", value)
     value = _H5_H6_RE.sub("", value)
+    # Hide destinations so URL punctuation cannot pair across links, but emphasis
+    # around a whole link still works. Include empty destinations in the same order.
+    destinations = _LINK_DESTINATION_RE.finditer(value)
+    value = _LINK_DESTINATION_RE.sub("]()", value)
     for pattern in (_STAR_ITALIC_RE, _UNDERSCORE_ITALIC_RE):
         value = pattern.sub(
             lambda m: m.group(1) if _CJK_RE.search(m.group(1)) else m.group(0), value,
         )
+    value = re.sub(r"\]\(\)", lambda _: next(destinations).group(), value)
     return re.sub(r"\n{3,}", "\n\n", value).strip()
 
 

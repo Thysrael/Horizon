@@ -160,6 +160,17 @@ def test_formatting_keeps_links_and_bold_but_flattens_html_and_cjk_italics():
     assert "<details>" not in result and "[Link A](https://example.com/a)" in result
 
 
+def test_cjk_italics_do_not_change_wechat_link_destinations():
+    first = "[A](https://example.org/?_start=1)"
+    second = "[B](https://example.org/?end_=2)"
+    text = f"{first} 한국어 [빈 링크]() {second}"
+    assert format_markdown_for_wechat(text) == text
+
+    link = "[記事](https://example.org/_新聞_/*速報*)"
+    assert format_markdown_for_wechat(f"_前文_ {link} *后文*") == f"前文 {link} 后文"
+    assert format_markdown_for_wechat(f"*{link}*") == link
+
+
 def test_chunking_prefers_paragraphs_then_splits_long_lines():
     paragraphs = ["para " + "x" * 40] * 10
     chunks = split_text_chunks("\n\n".join(paragraphs), 120)
