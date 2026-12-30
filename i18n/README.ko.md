@@ -30,7 +30,7 @@
 
 [📖 데모 보기](https://thysrael.github.io/Horizon/) · [✨ 새 소식](#새-소식) · [📋 설정 가이드](https://thysrael.github.io/Horizon/configuration) · [💬 QQ 그룹](#커뮤니티)
 
-[English](../../README.md) · [简体中文](README.zh.md) · [日本語](README.ja.md) · [Français](README.fr.md) · **한국어** · [Türkçe](README.tr.md)
+[English](../../README.md) · [简体中文](README.zh.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Français](README.fr.md) · **한국어** · [Türkçe](README.tr.md)
 
 </div>
 

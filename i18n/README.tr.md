@@ -29,7 +29,7 @@
 
 [📖 Canlı Demo](https://thysrael.github.io/Horizon/) · [✨ Yenilikler](#yenilikler) · [📋 Yapılandırma Rehberi](https://thysrael.github.io/Horizon/configuration) · [💬 QQ Grupları](#topluluk)
 
-[English](../../README.md) · [简体中文](README.zh.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [한국어](README.ko.md) · **Türkçe**
+[English](../../README.md) · [简体中文](README.zh.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [한국어](README.ko.md) · **Türkçe**
 
 </div>
 
