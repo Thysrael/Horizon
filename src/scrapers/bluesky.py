@@ -29,6 +29,7 @@ from .social import (
     count_or_zero,
     join_field,
     post_title,
+    quoted_post,
     repost_metadata,
 )
 
@@ -178,14 +179,15 @@ class BlueskyScraper(BaseScraper):
         external = self._external_embed(embed) or {}
         card_url = str(external.get("uri") or "").strip()
         text = self._append_missing_links(raw_text, record.get("facets"), card_url)
-        quoted = self._quoted_text(embed)
+        quote_author, quoted = self._quote(embed)
         alt_text = self._alt_text(embed)
         external_title = str(external.get("title") or "").strip()
-        title = post_title(raw_text, fallback=external_title or quoted or "") or post_title(alt_text)
+        title = post_title(raw_text, fallback=external_title or quoted) or post_title(alt_text)
         if not title:
             return None
 
-        content = "\n\n".join(filter(None, (text, card_text(external, card_url), quoted)))
+        parts = (text, card_text(external, card_url), quoted_post(quote_author, quoted))
+        content = "\n\n".join(filter(None, parts))
         content = add_media_description(content, alt_text)
         url = f"{POST_URL_BASE}/profile/{handle}/post/{rkey}"
         metadata = {
@@ -252,22 +254,24 @@ class BlueskyScraper(BaseScraper):
         return join_field(images if isinstance(images, list) else [media], "alt")
 
     @staticmethod
-    def _quoted_text(embed: Any) -> str | None:
+    def _quote(embed: Any) -> tuple[str, str]:
+        """Return the author and text of a quoted post."""
         if not isinstance(embed, dict):
-            return None
+            return "", ""
         record = embed.get("record")
         if not isinstance(record, dict):
-            return None
+            return "", ""
         view = record.get("record") if isinstance(record.get("record"), dict) else record
         value = view.get("value")
         if not isinstance(value, dict):
             value = view.get("record")
-        if isinstance(value, dict):
-            text = BlueskyScraper._append_missing_links(
-                str(value.get("text") or "").strip(), value.get("facets")
-            )
-            return text or None
-        return None
+        if not isinstance(value, dict):
+            return "", ""
+        author = view.get("author") if isinstance(view.get("author"), dict) else {}
+        text = BlueskyScraper._append_missing_links(
+            str(value.get("text") or "").strip(), value.get("facets")
+        )
+        return str(author.get("handle") or "").strip(), text
 
     @staticmethod
     def _append_missing_links(text: str, facets: Any, card_url: str = "") -> str:

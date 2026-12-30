@@ -29,6 +29,7 @@ from .social import (
     count_or_zero,
     join_field,
     post_title,
+    quoted_post,
     repost_metadata,
 )
 
@@ -164,17 +165,21 @@ class MastodonScraper(BaseScraper):
         display_name = str(account.get("display_name") or "").strip() or None
 
         body = html_to_text(str(source.get("content") or "")).strip()
+        quote_author, quoted, quote_url = self._quote(source.get("quote"))
+        if quoted:
+            # Mastodon starts the post with a link to the quoted one for older apps.
+            body = body.removeprefix(f"RE: {quote_url}").strip()
         spoiler = str(source.get("spoiler_text") or "").strip()
         card = source.get("card") if isinstance(source.get("card"), dict) else {}
         card_url = str(card.get("url") or "").strip()
         poll = source.get("poll") if isinstance(source.get("poll"), dict) else {}
         options = join_field(poll.get("options"), "title")
         alt_text = join_field(source.get("media_attachments"), "description")
-        title = post_title(body, fallback=spoiler or str(card.get("title") or "").strip() or options)
+        title = post_title(body, fallback=spoiler or str(card.get("title") or "").strip() or options or quoted)
         title = title or post_title(alt_text)
         if not title:
             return None
-        parts = (f"CW: {spoiler}" if spoiler else "", body, card_text(card, card_url), options)
+        parts = (f"CW: {spoiler}" if spoiler else "", body, card_text(card, card_url), options, quoted_post(quote_author, quoted))
         content = add_media_description("\n\n".join(filter(None, parts)), alt_text)
         metadata = {
             "instance": instance,
@@ -208,6 +213,19 @@ class MastodonScraper(BaseScraper):
         except ValidationError as exc:
             logger.warning("Skipping invalid Mastodon status %s: %s", url, exc)
             return None
+
+    @staticmethod
+    def _quote(quote: Any) -> tuple[str, str, str]:
+        """Return the author, text and URL of a quoted status, if its author accepted the quote."""
+        accepted = isinstance(quote, dict) and quote.get("state") == "accepted"
+        status = quote.get("quoted_status") if accepted else None
+        if not isinstance(status, dict):
+            return "", "", ""
+        account = status.get("account") if isinstance(status.get("account"), dict) else {}
+        spoiler = str(status.get("spoiler_text") or "").strip()
+        body = html_to_text(str(status.get("content") or "")).strip()
+        text = "\n\n".join(filter(None, (f"CW: {spoiler}" if spoiler else "", body)))
+        return str(account.get("acct") or "").strip(), text, str(status.get("url") or "").strip()
 
     async def _get_json(self, url: str, params: dict[str, Any]) -> Any:
         headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}

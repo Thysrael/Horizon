@@ -306,6 +306,29 @@ def test_account_filters_replies_inside_boosts(exclude_replies):
     )
 
 
+def test_quoted_status_is_kept_with_its_author():
+    quoted = status(
+        "10", "There is a poll plugin.", url="https://graz.social/@linos/10",
+        spoiler_text="WordPress", account={"acct": "linos@graz.social"},
+    )
+    # Mastodon adds this first line for apps that cannot show quotes.
+    link = '<p class="quote-inline">RE: <a href="https://graz.social/@linos/10">https://graz.social/@linos/10</a></p>'
+    shown = {"state": "accepted", "quoted_status": quoted}
+    posts = [
+        status("1", link + "<p>Congratulations!</p>", quote=shown),
+        status("2", link, quote=shown),
+        status("3", link + "<p>Gone.</p>", quote={"state": "revoked", "quoted_status": quoted}),
+    ]
+
+    result = fetch(lambda _: httpx.Response(200, json=posts), hashtags=[HASHTAG])
+    comment, only_quote, revoked = result.items
+
+    quote = "Quoted post by @linos@graz.social:\nCW: WordPress\n\nThere is a poll plugin."
+    assert (comment.title, comment.content) == ("Congratulations!", f"Congratulations!\n\n{quote}")
+    assert (only_quote.title, only_quote.content) == ("CW: WordPress", quote)
+    assert revoked.content == "RE: https://graz.social/@linos/10\n\nGone."
+
+
 def test_boost_uses_reblogged_status_when_own_content_is_empty():
     original = status(
         "orig-99", "Boosted post body", created_at="2026-01-01T00:00:00Z",

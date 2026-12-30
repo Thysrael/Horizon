@@ -221,6 +221,18 @@ def test_embeds_and_malformed_posts():
     assert "Headline" in both.content and "Quoted post" in both.content
 
 
+@pytest.mark.parametrize("with_media", [False, True])
+def test_quoted_post_names_its_author(with_media):
+    view = {"author": {"handle": "bob.example.com"}, "value": {"text": "We will ship it."}}
+    embed = {"record": {"record": view}, "media": {}} if with_media else {"record": view}
+    payload = {"posts": [post("reply", "I doubt it.", embed=embed)]}
+
+    item, = fetch(lambda _: httpx.Response(200, json=payload), keywords=[SEARCH]).items
+
+    assert item.title == "I doubt it."
+    assert item.content == "I doubt it.\n\nQuoted post by @bob.example.com:\nWe will ship it."
+
+
 def test_image_descriptions_keep_posts_without_text():
     images = {"images": [{"alt": "Chart: 3x faster"}, {"alt": ""}, {"alt": "Table of results"}]}
     payload = {
@@ -237,7 +249,7 @@ def test_image_descriptions_keep_posts_without_text():
         ("Chart: 3x faster", "Chart: 3x faster\nTable of results"),
         ("Demo of the robot.", "Demo of the robot. " + "x" * 90),
         ("Our results", "Our results\n\nMedia description:\nChart: 3x faster\nTable of results"),
-        ("Quoted post", "Quoted post\n\nMedia description:\nChart: 3x faster\nTable of results"),
+        ("Quoted post", "Quoted post:\nQuoted post\n\nMedia description:\nChart: 3x faster\nTable of results"),
     ]
 
 
@@ -261,7 +273,7 @@ def test_gallery_descriptions_keep_image_only_posts_and_follow_quoted_text():
 
     assert [(item.title, item.content) for item in result.items] == [
         ("Training costs", "Training costs\nInference costs"),
-        ("Model benchmarks", "Model benchmarks\n\nMedia description:\nTraining costs\nInference costs"),
+        ("Model benchmarks", "Quoted post:\nModel benchmarks\n\nMedia description:\nTraining costs\nInference costs"),
     ]
 
 
