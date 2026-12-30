@@ -10,6 +10,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
+from src.ai.localization import get_labels
 from src.models import WeChatConfig
 from src.services import wechat
 from src.services.wechat import (
@@ -236,6 +237,20 @@ def test_send_summary_chunks_and_persists_budget_across_languages(tmp_path, monk
     assert run(sender.send_daily_summary("中文日报", "zh")).sent
     assert fake.polls == 1
     assert WeChatSession.load(sender.session_path).context_sends == 4
+
+
+def test_budget_reminder_fits_without_spending_an_extra_reply(tmp_path, monkeypatch):
+    fake = FakeClient(fail_after=2)
+    sender, _ = notifier(tmp_path, monkeypatch, session(context_sends=8), fake)
+    limit = sender.config.chunk_size
+    footer = "\n\n> " + get_labels("zh")["wechat_budget_footer"]
+    first, last = "甲" * limit, "乙" * (limit - len(footer))
+
+    result = run(sender.send_daily_summary(f"{first}\n\n{last}", "zh"))
+
+    assert result.sent and result.chunks_sent == 2
+    assert [text for _, text, _ in fake.sent] == [first, last + footer]
+    assert WeChatSession.load(sender.session_path).remaining_budget == 0
 
 
 def test_first_context_is_picked_up_before_readiness_check_and_chat_is_not_answered(tmp_path, monkeypatch):
