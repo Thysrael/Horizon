@@ -253,6 +253,33 @@ def test_reddit_listing_uses_old_reddit_first():
     assert items[0].profile == "subreddit-profile"
 
 
+def test_reddit_html_listing_retries_once_after_429(monkeypatch):
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if len(requests) == 1:
+            return httpx.Response(429, headers={"Retry-After": "5"})
+        if request.url.host == "old.reddit.com" and request.url.path.endswith("/hot/"):
+            return httpx.Response(200, text=_old_listing_html())
+        raise AssertionError(f"unexpected url: {request.url}")
+
+    sleep = AsyncMock()
+    monkeypatch.setattr("src.scrapers.reddit.asyncio.sleep", sleep)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            scraper = RedditScraper(_make_config(fetch_comments=0), client)
+            return await scraper.fetch(datetime.now(timezone.utc) - timedelta(hours=1))
+
+    result = asyncio.run(run())
+
+    assert [request.url.host for request in requests] == ["old.reddit.com", "old.reddit.com"]
+    assert result.status == "success"
+    assert [item.title for item in result.items] == ["Old HTML post"]
+    sleep.assert_awaited_once_with(5)
+
+
 def test_reddit_listing_filtered_by_min_score_does_not_fall_back():
     requests = []
 
