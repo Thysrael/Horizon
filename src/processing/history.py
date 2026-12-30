@@ -60,6 +60,8 @@ def _tokenize(text: str) -> list[str]:
     # Strip optional marks before splitting words. Fold width last: it preserves
     # character offsets, so we can still distinguish fullwidth ＩＴ from English it.
     text = unicodedata.normalize("NFC", text).casefold()
+    # İ casefolds to i plus a combining dot, which would split İstanbul into i and stanbul.
+    text = text.replace("i\u0307", "i")
     text = _ARABIC_VOWEL_SIGNS.sub("", text)
     normalized = text if text.isascii() else text.translate(_FULLWIDTH_ASCII)
 
