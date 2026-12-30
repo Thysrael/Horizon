@@ -91,6 +91,18 @@ def test_author_feed_and_keyword_search():
     assert search.profile == "tech-news"
 
 
+@pytest.mark.parametrize("handle", ["handle.invalid", ""])
+def test_post_link_uses_did_when_author_has_no_resolvable_handle(handle):
+    author = {"did": "did:plc:jay", "handle": handle, "displayName": "Jay"}
+    payload = {"posts": [post("abc", author=author)]}
+    result = fetch(lambda _: httpx.Response(200, json=payload), keywords=[SEARCH])
+
+    item, = result.items
+    assert str(item.url) == "https://bsky.app/profile/did:plc:jay/post/abc"
+    assert item.metadata["handle"] == "did:plc:jay"
+    assert item.author == "Jay"
+
+
 @pytest.mark.parametrize("include", [False, True])
 def test_author_filters_and_limit(include):
     payload = feed(
