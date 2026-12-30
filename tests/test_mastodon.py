@@ -316,9 +316,7 @@ def test_boost_uses_reblogged_status_when_own_content_is_empty():
 
 
 @pytest.mark.parametrize("header, delay", [("3", 3), ("Wed, 21 Oct 2015 07:28:00 GMT", 0), ("300", None)])
-def test_rate_limit_respects_budget(monkeypatch, header, delay):
-    sleep = AsyncMock()
-    monkeypatch.setattr("src.scrapers.mastodon.asyncio.sleep", sleep)
+def test_rate_limit_respects_budget(scraper_sleep, header, delay):
     responses = iter([
         httpx.Response(429, headers={"Retry-After": header}),
         lookup(),
@@ -326,11 +324,11 @@ def test_rate_limit_respects_budget(monkeypatch, header, delay):
     ])
     result = fetch(lambda _: next(responses), accounts=[ACCOUNT])
     if delay is None:
-        sleep.assert_not_awaited()
+        scraper_sleep.assert_not_awaited()
         assert result.status == "failure"
         assert "429" in result.failures["@alice@mastodon.social"]
     else:
-        sleep.assert_awaited_once_with(delay)
+        scraper_sleep.assert_awaited_once_with(delay)
         assert [item.title for item in result.items] == ["recovered"]
 
 

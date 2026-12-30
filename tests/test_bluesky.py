@@ -276,9 +276,7 @@ def test_same_uri_keeps_distinct_profiles_and_prefers_config_order():
 
 
 @pytest.mark.parametrize("header, waits", [("3", [3]), ("60", [60]), ("99999", [])])
-def test_rate_limit_retries_once_within_budget(monkeypatch, header, waits):
-    sleep = AsyncMock()
-    monkeypatch.setattr("src.scrapers.bluesky.asyncio.sleep", sleep)
+def test_rate_limit_retries_once_within_budget(scraper_sleep, header, waits):
     responses = iter(
         [
             httpx.Response(429, headers={"Retry-After": header}),
@@ -286,7 +284,7 @@ def test_rate_limit_retries_once_within_budget(monkeypatch, header, waits):
         ]
     )
     result = fetch(lambda _: next(responses), users=[USER])
-    assert [call.args[0] for call in sleep.await_args_list] == waits
+    assert [call.args[0] for call in scraper_sleep.await_args_list] == waits
     assert result.status == ("success" if waits else "failure")
 
 

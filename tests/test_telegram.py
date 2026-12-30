@@ -243,11 +243,7 @@ def test_shared_footer_keeps_both_posts_and_the_rss_article_separate() -> None:
     ]
 
 
-def test_rate_limit_retries_before_switching_domain(monkeypatch):
-    import src.scrapers.telegram as module
-
-    sleep = AsyncMock()
-    monkeypatch.setattr(module.asyncio, "sleep", sleep)
+def test_rate_limit_retries_before_switching_domain(scraper_sleep):
     requests = []
 
     def handler(request):
@@ -261,5 +257,8 @@ def test_rate_limit_retries_before_switching_domain(monkeypatch):
     result = _fetch(handler, "example")
     assert result.status == "empty"
     assert result.successful == 1
-    sleep.assert_awaited_once_with(7)
+    scraper_sleep.assert_awaited_once_with(7)
     assert [request.url.host for request in requests] == ["telegram.me", "telegram.me", "telegram.dog", "t.me"]
+    first, retry = requests[:2]
+    assert (first.url, first.headers) == (retry.url, retry.headers)
+    assert first.extensions["timeout"]["read"] == retry.extensions["timeout"]["read"] == 120

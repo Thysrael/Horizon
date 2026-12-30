@@ -65,7 +65,7 @@ def _listing_payload() -> dict:
 
 
 @pytest.mark.parametrize("delay, status, attempts", [(5, 200, 2), (3600, 429, 1)])
-def test_reddit_429_http_date_respects_wait_budget(monkeypatch, delay, status, attempts):
+def test_reddit_429_http_date_respects_wait_budget(scraper_sleep, delay, status, attempts):
     requests = []
     now = datetime.now(timezone.utc)
     retry_at = now + timedelta(seconds=delay)
@@ -79,18 +79,16 @@ def test_reddit_429_http_date_respects_wait_budget(monkeypatch, delay, status, a
             )
         return httpx.Response(200, json={"ok": True})
 
-    sleep = AsyncMock()
-    monkeypatch.setattr("src.scrapers.reddit.asyncio.sleep", sleep)
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     scraper = RedditScraper(_make_config(fetch_comments=0), client)
 
-    response = asyncio.run(scraper._get_with_retry("https://www.reddit.com/test", {}, REDDIT_HEADERS))
+    response = asyncio.run(scraper._get_with_retry("https://www.reddit.com/test", params={}, headers=REDDIT_HEADERS))
     asyncio.run(client.aclose())
     assert response.status_code == status
     assert len(requests) == attempts
-    assert sleep.await_count == attempts - 1
-    if sleep.await_count:
-        assert sleep.await_args.args[0] in {4, 5}
+    assert scraper_sleep.await_count == attempts - 1
+    if scraper_sleep.await_count:
+        assert scraper_sleep.await_args.args[0] in {4, 5}
 
 
 def _old_listing_html() -> str:
@@ -216,7 +214,7 @@ def test_reddit_listing_uses_old_reddit_first():
     assert items[0].profile == "subreddit-profile"
 
 
-def test_reddit_html_listing_retries_once_after_429(monkeypatch):
+def test_reddit_html_listing_retries_once_after_429(scraper_sleep):
     requests = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -227,15 +225,12 @@ def test_reddit_html_listing_retries_once_after_429(monkeypatch):
             return httpx.Response(200, text=_old_listing_html())
         raise AssertionError(f"unexpected url: {request.url}")
 
-    sleep = AsyncMock()
-    monkeypatch.setattr("src.scrapers.reddit.asyncio.sleep", sleep)
-
     result = _fetch(handler, _make_config(fetch_comments=0))
 
     assert [request.url.host for request in requests] == ["old.reddit.com", "old.reddit.com"]
     assert result.status == "success"
     assert [item.title for item in result.items] == ["Old HTML post"]
-    sleep.assert_awaited_once_with(5)
+    scraper_sleep.assert_awaited_once_with(5)
 
 
 def test_reddit_listing_filtered_by_min_score_does_not_fall_back():
@@ -578,7 +573,7 @@ def test_rss_only_fetches_comments_for_recent_identifiable_posts(entry_id, link,
     asyncio.run(run())
 
 
-def test_rss_fallback_retries_once_after_429(monkeypatch):
+def test_rss_fallback_retries_once_after_429(scraper_sleep):
     rss_requests = []
 
     def handler(request):
@@ -589,15 +584,12 @@ def test_rss_fallback_retries_once_after_429(monkeypatch):
             return httpx.Response(200, text=_RSS_FEED)
         return httpx.Response(403)
 
-    sleep = AsyncMock()
-    monkeypatch.setattr("src.scrapers.reddit.asyncio.sleep", sleep)
-
     result = _fetch(handler, _make_config(fetch_comments=0), datetime(2029, 12, 31, tzinfo=timezone.utc))
 
     assert result.status == "success"
     assert [item.title for item in result.items] == ["RSS post"]
     assert len(rss_requests) == 2
-    sleep.assert_awaited_once_with(7)
+    scraper_sleep.assert_awaited_once_with(7)
 
 
 @pytest.mark.parametrize(

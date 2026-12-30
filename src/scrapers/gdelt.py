@@ -20,7 +20,6 @@ Design notes:
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Any, List, Optional
@@ -28,7 +27,6 @@ from typing import Any, List, Optional
 import httpx
 
 from .base import BaseScraper, FetchResult
-from ..common.retry import retry_delay_within_budget
 from ..models import ContentItem, GDELTConfig, SourceType
 
 logger = logging.getLogger(__name__)
@@ -93,19 +91,7 @@ class GDELTScraper(BaseScraper):
             params["startdatetime"] = since_utc.strftime("%Y%m%d%H%M%S")
             params["enddatetime"] = now_utc.strftime("%Y%m%d%H%M%S")
 
-        response = await self.client.get(
-            self.BASE_URL, params=params, follow_redirects=True
-        )
-        if response.status_code == 429:
-            retry_after = retry_delay_within_budget(response.headers.get("Retry-After"))
-            if retry_after is None:
-                logger.warning("GDELT requested more than 60s of backoff; skipping retry")
-            else:
-                logger.warning("GDELT rate limited, retrying after %gs", retry_after)
-                await asyncio.sleep(retry_after)
-                response = await self.client.get(
-                    self.BASE_URL, params=params, follow_redirects=True
-                )
+        response = await self._get_with_retry(self.BASE_URL, params=params)
         response.raise_for_status()
         try:
             payload = response.json()
