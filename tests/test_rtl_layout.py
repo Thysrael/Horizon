@@ -21,6 +21,7 @@ PROFILES = Path(__file__).resolve().parents[1] / "profiles"
 @pytest.mark.parametrize("language,expected", [
     ("ar", True), ("ar-SA", True), ("ar_EG", True), ("fa", True), ("he", True), ("ur", True),
     ("ur-Latn", False), ("UR_latn_PK", False), ("ur-PK", True),
+    ("PA_arab_PK", True), ("yi-Hebr", True), ("pa-Guru", False),
     ("en", False), ("zh", False), ("ru", False), ("fr", False), ("arc", False),
 ])
 def test_is_rtl(language, expected) -> None:
@@ -56,10 +57,11 @@ def _post_body(tmp_path, monkeypatch, language: str) -> str:
     return post.read_text(encoding="utf-8").partition("\n---\n\n")[2]
 
 
-def test_pages_post_is_wrapped_in_a_right_to_left_markdown_block(tmp_path, monkeypatch) -> None:
-    body = _post_body(tmp_path, monkeypatch, "ar")
+@pytest.mark.parametrize("language", ["ar", "pa-Arab"])
+def test_pages_post_is_wrapped_in_a_right_to_left_markdown_block(tmp_path, monkeypatch, language) -> None:
+    body = _post_body(tmp_path, monkeypatch, language)
 
-    assert body.startswith('<div dir="rtl" lang="ar" markdown="1">\n\n{% raw %}\n## عنوان')
+    assert body.startswith(f'<div dir="rtl" lang="{language}" markdown="1">\n\n{{% raw %}}\n## عنوان')
     assert body.endswith("{% endraw %}\n\n</div>\n")
 
 
