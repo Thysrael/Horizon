@@ -27,17 +27,40 @@ def test_is_rtl(language, expected) -> None:
     assert is_rtl(language) is expected
 
 
-def test_locale_lookup_normalizes_exact_tags_only(tmp_path, monkeypatch):
-    for tag, title in [("en", "Daily"), ("ur-Latn", "Rozana")]:
-        locale = {"direction": "ltr", "labels": {"header": title}}
+@pytest.mark.parametrize("tag,expected", [
+    ("ar-SA", "ar"), ("AR_EG", "ar"), ("fr-CA", "fr"), ("ru-RU", "ru"),
+    ("zh-TW", "en"), ("zh-Hant", "en"), ("ar-Latn", "en"),
+    ("ar-Latn-SA", "en"), ("xx-YY", "en"),
+])
+def test_regional_labels(tag, expected):
+    assert get_labels(tag) is localization.LABELS[expected]
+
+
+def test_exact_labels_ignore_case():
+    for tag, labels in localization.LABELS.items():
+        assert get_labels(tag.upper()) is labels
+
+
+def test_locale_lookup_prefers_exact_tags_and_requires_opt_in(tmp_path, monkeypatch):
+    for tag in ("en", "ur-Latn", "es", "es-MX", "de", "it"):
+        locale = {"direction": "ltr", "labels": {"header": tag}}
+        if tag in ("es", "de"):
+            locale["inherit_regions"] = tag == "es"
         (tmp_path / f"{tag}.json").write_text(json.dumps(locale), encoding="utf-8")
-    for tag, locale in localization._load_locales(tmp_path).items():
-        monkeypatch.setitem(localization.LABELS, tag, locale["labels"])
-    assert get_labels("UR_latn")["header"] == "Rozana"
-    assert get_labels("ar-SA")["header"] == "Daily"
+    locales = localization._load_locales(tmp_path)
+    monkeypatch.setattr(localization, "_LOCALES", locales)
+    monkeypatch.setattr(localization, "LABELS", {tag: loc["labels"] for tag, loc in locales.items()})
+    assert get_labels("UR_latn")["header"] == "ur-Latn"
+    assert get_labels("ES_mx")["header"] == "es-MX"
+    assert get_labels("es-AR")["header"] == "es"
+    assert get_labels("es-419")["header"] == "es"
+    assert get_labels("es-Latn")["header"] == "en"
+    assert get_labels("de-AT")["header"] == "en"
+    assert get_labels("it-CH")["header"] == "en"
 
 
 @pytest.mark.parametrize("change,error", [
+    ({"inherit_regions": "false"}, "inherit_regions"),
     ({"direction": "auto"}, "direction"),
     ({"labels": {}}, "count"),
     ({"labels": {"count": "{wrong}"}}, "placeholders"),

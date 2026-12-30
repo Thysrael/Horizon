@@ -45,6 +45,8 @@ def _load_locales(directory: Path) -> dict[str, dict]:
             raise ValueError(f"{path.name}: direction must be ltr or rtl")
         if not isinstance(locale.get("labels"), dict):
             raise ValueError(f"{path.name}: expected a labels object")
+        if not isinstance(locale.get("inherit_regions", False), bool):
+            raise ValueError(f"{path.name}: inherit_regions must be a boolean")
         locales[tag] = locale
     if "en" not in locales:
         raise ValueError("Missing English fallback locale en.json")
@@ -67,8 +69,15 @@ LABELS = {tag: locale["labels"] for tag, locale in _LOCALES.items()}
 
 
 def get_labels(language: str) -> dict[str, str]:
-    """Use English labels when there is no exact locale match."""
-    return LABELS.get(locale_key(language), LABELS["en"])
+    """Prefer exact locales, then supported regional fallbacks, then English."""
+    tag = locale_key(language)
+    if tag in LABELS:
+        return LABELS[tag]
+
+    base, _, region = tag.partition("-")
+    if re.fullmatch(r"[a-z]{2}|[0-9]{3}", region) and _LOCALES.get(base, {}).get("inherit_regions", False):
+        return LABELS[base]
+    return LABELS["en"]
 
 
 def is_rtl(language: str) -> bool:
