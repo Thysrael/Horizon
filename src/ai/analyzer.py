@@ -132,6 +132,16 @@ class ContentAnalyzer:
             engagement_items.append(f"{meta['reply_count']} replies")
         if meta.get("view_count"):
             engagement_items.append(f"{meta['view_count']} views")
+        # Bluesky and Mastodon store their counts under the platform's own names.
+        for key, label in (
+            ("likes", "likes"),
+            ("reposts", "reposts"),
+            ("favourites", "favourites"),
+            ("reblogs", "boosts"),
+            ("replies", "replies"),
+        ):
+            if meta.get(key):
+                engagement_items.append(f"{meta[key]} {label}")
         if meta.get("upvote_ratio"):
             engagement_items.append(f"upvote ratio: {meta['upvote_ratio']:.0%}")
         if engagement_items:
