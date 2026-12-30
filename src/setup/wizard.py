@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import shlex
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -547,13 +548,18 @@ def main():
     path = storage.save_config(config, backup=True)
 
     # Summary
+    command = ["horizon"]
+    if args.data_dir != parser.get_default("data_dir"):
+        command += ["--data-dir", args.data_dir]
+    if args.config:
+        command += ["--config", args.config]
     console.print(Panel(
         Text.assemble(
             (f"✓ Configuration saved to {path}\n\n", "green"),
             f"  AI:      {ai_config.provider.value} / {ai_config.model}\n",
             f"  Sources: {_count_sources(config)} total\n",
             f"  Profile: {config.processing.default_profile}\n\n",
-            "Run ", ("horizon", "bold cyan"), " to start aggregating!",
+            "Run ", (shlex.join(command), "bold cyan"), " to start aggregating!",
         ),
         title="Setup Complete",
         border_style="green",

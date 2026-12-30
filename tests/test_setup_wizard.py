@@ -429,6 +429,29 @@ def test_wizard_saves_hackernews_setting(monkeypatch, tmp_path, previous, merge,
     assert storage.load_config().sources.hackernews.enabled is expected
 
 
+@pytest.mark.parametrize("paths, command", [
+    ([], "Run horizon to start"),
+    (["--data-dir", "my news"], "Run horizon --data-dir 'my news' to start"),
+    (["--data-dir", "state", "--config", "ai.json"], "Run horizon --data-dir state --config ai.json to start"),
+])
+def test_wizard_shows_the_command_for_the_saved_config(monkeypatch, tmp_path, capsys, paths, command):
+    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["horizon-wizard", *paths])
+    monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
+    monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
+    monkeypatch.setattr(wizard, "configure_ai", lambda: ai)
+    monkeypatch.setattr(wizard, "get_interests", lambda: "test")
+    monkeypatch.setattr(wizard, "load_presets", lambda **kwargs: {"domains": []})
+    monkeypatch.setattr(wizard, "_ai_recommendations_available", lambda config: False)
+    monkeypatch.setattr(wizard, "select_sources", lambda *args: [])
+    monkeypatch.setattr(wizard, "console", Console(stderr=True, width=200))
+
+    wizard.main()
+
+    assert command in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("name, content, message", [
     ("config.json", b"{broken", "Fix or move"),
     ("config.json", b'{"version": "1.0", "ai": {}}', "Fix or move"),
