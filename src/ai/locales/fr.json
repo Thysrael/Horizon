@@ -1,5 +1,6 @@
 {
   "direction": "ltr",
+  "inherit_regions": true,
   "labels": {
     "header": "Briefing quotidien Horizon",
     "source": "Source",

@@ -45,6 +45,8 @@ def _load_locales(directory: Path) -> dict[str, dict]:
             raise ValueError(f"{path.name}: direction must be ltr or rtl")
         if not isinstance(locale.get("labels"), dict):
             raise ValueError(f"{path.name}: expected a labels object")
+        if not isinstance(locale.get("inherit_regions", False), bool):
+            raise ValueError(f"{path.name}: inherit_regions must be a boolean")
         locales[tag] = locale
     if "en" not in locales:
         raise ValueError("Missing English fallback locale en.json")
@@ -72,11 +74,9 @@ def get_labels(language: str) -> dict[str, str]:
     if tag in LABELS:
         return LABELS[tag]
 
-    # Limit inheritance to region-only variants of these translations.
-    # For example, zh-TW should not inherit Simplified Chinese labels.
     base, _, region = tag.partition("-")
-    if base in {"ar", "fr", "ru"} and re.fullmatch(r"[a-z]{2}|[0-9]{3}", region):
-        return LABELS.get(base, LABELS["en"])
+    if re.fullmatch(r"[a-z]{2}|[0-9]{3}", region) and _LOCALES.get(base, {}).get("inherit_regions", False):
+        return LABELS[base]
     return LABELS["en"]
 
 

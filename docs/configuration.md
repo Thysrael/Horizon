@@ -125,13 +125,19 @@ message titles, Feishu/Lark collapsible cards, and WeChat delivery notes.
 
 Set `ai.languages` to `["ar"]` for Modern Standard Arabic digests. GitHub Pages
 posts and email summaries are laid out right to left for Arabic (`ar`) and for
-the other right-to-left tags `fa`, `he` and `ur`. Use the bare tag `ar`: a
-region tag such as `ar-SA` gets the right-to-left layout but English labels.
+the other right-to-left tags `fa`, `he` and `ur`. Regional tags such as
+`ar-SA` also use right-to-left layout and inherit Arabic labels.
 
 Fixed interface text (headings, labels, dates, message titles) is built in for
-`en`, `zh`, `ru`, `ar`, and `fr`. Other language tags still get AI-generated content in
-that language, but the fixed interface text falls back to English. Label and
-profile name lookups ignore case and treat `_` and `-` alike. For example,
+`en`, `zh`, `ru`, `ar`, and `fr`. An exact locale match takes priority. A base
+locale can opt in to sharing its labels with regional variants by setting
+`"inherit_regions": true` alongside `"direction"` in its JSON file. This defaults
+to false. Arabic, French and Russian opt in. Only a two-letter or three-digit
+region qualifies. For example, `fr-CA` inherits French labels, while `ar-Latn`
+and `zh-TW` fall back to English. This affects fixed labels only. AI-generated
+content still follows the requested language.
+
+Label and profile name lookups ignore case and treat `_` and `-` alike. For example,
 `UR_latn` and `ur-Latn` both select Roman Urdu (left to right), distinct from `ur`.
 See [Digest translations](../CONTRIBUTING.md#digest-translations) to add labels.
 
