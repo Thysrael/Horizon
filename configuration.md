@@ -127,6 +127,8 @@ Set `ai.languages` to `["ar"]` for Modern Standard Arabic digests. GitHub Pages
 posts and email summaries are laid out right to left for Arabic (`ar`) and for
 the other right-to-left tags `fa`, `he` and `ur`. Regional tags such as
 `ar-SA` also use right-to-left layout and inherit Arabic labels.
+When there is no exact locale, an explicit `Arab` or `Hebr` script selects
+right-to-left layout (for example, `pa-Arab`), while `Latn` selects left-to-right.
 
 Fixed interface text (headings, labels, dates, message titles) is built in for
 `en`, `zh`, `ru`, `ar`, `fr`, `pa` (Punjabi, Gurmukhi), and `si` (Sinhala).
