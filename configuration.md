@@ -1006,7 +1006,7 @@ Email delivery is optional and disabled unless `email.enabled` is `true`. Horizo
 }
 ```
 
-- `enabled`: Turns email subscription handling and daily email delivery on or off.
+- `enabled`: Set `"email": {"enabled": false}` to disable email without configuring servers.
 - `smtp_server` / `smtp_port`: SMTP server used to send emails.
 - `smtp_username`: Optional SMTP login username. If omitted, Horizon uses `email_address`.
 - `imap_enabled`: Turns IMAP subscribe/unsubscribe checks on or off. Set it to `false` for send-only SMTP providers.
@@ -1027,8 +1027,6 @@ Resend SMTP example:
     "smtp_username": "resend",
     "password_env": "RESEND_API_KEY",
     "imap_enabled": false,
-    "imap_server": "",
-    "imap_port": 993,
     "email_address": "noreply@example.com",
     "sender_name": "Horizon Daily"
   }
