@@ -350,6 +350,63 @@ def test_reddit_listing_old_failure_falls_back_to_json_then_rss():
     assert items[0].profile == "rss-profile"
 
 
+def test_reddit_non_json_listing_body_falls_back_to_rss():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.host == "old.reddit.com":
+            return httpx.Response(500, text="old reddit unavailable")
+        if request.url.path.endswith("/hot.json"):
+            return httpx.Response(200, text="<html>blocked</html>", headers={"Content-Type": "text/html"})
+        if request.url.path.endswith("/hot/.rss"):
+            return httpx.Response(200, text=_RSS_FEED)
+        raise AssertionError(f"unexpected url: {request.url}")
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            scraper = RedditScraper(_make_config(fetch_comments=0), client)
+            return await scraper.fetch(datetime(2029, 12, 31, tzinfo=timezone.utc))
+
+    result = asyncio.run(run())
+
+    assert [request.url.path for request in requests] == [
+        "/r/LocalLLaMA/hot/",
+        "/r/LocalLLaMA/hot.json",
+        "/r/LocalLLaMA/hot/.rss",
+    ]
+    assert result.status == "success"
+    assert [item.title for item in result.items] == ["RSS post"]
+
+
+def test_reddit_non_json_user_body_falls_back_to_old_html():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if request.url.path.endswith("/submitted.json"):
+            return httpx.Response(200, text="<html>blocked</html>", headers={"Content-Type": "text/html"})
+        if request.url.host == "old.reddit.com" and request.url.path == "/user/spez/submitted/":
+            return httpx.Response(200, text=_old_listing_html())
+        raise AssertionError(f"unexpected url: {request.url}")
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    config = RedditConfig(
+        enabled=True,
+        subreddits=[],
+        users=[RedditUserConfig(username="spez", fetch_limit=5)],
+        fetch_comments=0,
+    )
+    scraper = RedditScraper(config, client)
+
+    result = asyncio.run(scraper.fetch(datetime.now(timezone.utc) - timedelta(hours=1)))
+    asyncio.run(client.aclose())
+
+    assert [r.url.path for r in requests] == ["/user/spez/submitted.json", "/user/spez/submitted/"]
+    assert len(result.items) == 1
+    assert result.items[0].title == "Old HTML post"
+
+
 def test_reddit_user_profile_propagates() -> None:
     config = RedditConfig(
         enabled=True,
