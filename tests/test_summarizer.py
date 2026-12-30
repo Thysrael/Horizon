@@ -288,7 +288,7 @@ def test_arabic_summary_isolates_an_english_block():
     assert "**\u2066Context\u2069:** \u2066Not translated?\u2069" in result
 
 
-@pytest.mark.parametrize("language", ["en", "zh", "ru", "fr"])
+@pytest.mark.parametrize("language", ["en", "zh", "ru", "fr", "si"])
 def test_left_to_right_digests_get_no_isolation_marks(language):
     item = _make_item(1)
     _with_background_block(item, language, "Context", "Body.")
@@ -298,7 +298,7 @@ def test_left_to_right_digests_get_no_isolation_marks(language):
     assert "\u2066" not in result and "\u2069" not in result
 
 
-@pytest.mark.parametrize("language", ["en", "zh", "ru", "fr"])
+@pytest.mark.parametrize("language", ["en", "zh", "ru", "fr", "si"])
 def test_block_titles_keep_corner_brackets_outside_arabic(language):
     item = _make_item(1)
     _with_background_block(item, language, "Context", "Body.")
@@ -905,3 +905,50 @@ def test_cleaning_leaves_links_written_in_an_article_alone():
     text = "Write `[text](#item-1)` for a link, or:\n\n```md\n1. [text](#item-2)\n```"
 
     assert clean_app_summary_markdown(text) == text
+
+
+def test_sinhala_has_every_label_without_english_fallback():
+    assert "si" in LABELS
+    assert set(LABELS["si"]) == set(LABELS["en"])
+    for key in ("header", "source", "background", "discussion", "references", "tags",
+                "card_digest_label", "card_read_text", "empty_body"):
+        assert LABELS["si"][key] != LABELS["en"][key], key
+
+
+def test_sinhala_empty_summary_is_localized():
+    result = _run_async(DailySummarizer().generate_summary([], "2026-04-25", 10, language="si"))
+
+    assert result.startswith(f"# {LABELS['si']['header']} - 2026-04-25")
+    assert LABELS["si"]["empty_analyzed"].format(total=10) in result
+    assert "Horizon Daily" not in result
+
+
+def test_sinhala_webhook_overview_and_item_are_localized():
+    summarizer = DailySummarizer()
+    item = _make_item(1)
+
+    overview = summarizer.generate_webhook_overview([item], "2026-04-25", 10, language="si")
+    detail = summarizer.generate_webhook_item(item, language="si", index=1, total=1)
+
+    assert LABELS["si"]["overview_selected"].format(selected=1, total=10) in overview
+    assert LABELS["si"]["overview_details"] in overview
+    assert detail.startswith(LABELS["si"]["item_position"].format(index=1, total=1) + "\n\n")
+
+
+def test_every_builtin_profile_names_itself_in_every_localized_language():
+    profiles = ProfileRegistry.load(Path(__file__).resolve().parents[1] / "profiles", "tech-news")
+    languages = set(LABELS) - {"en"}
+
+    for profile_id, names in profiles.names.items():
+        assert languages <= set(names), (profile_id, languages - set(names))
+
+
+def test_sinhala_summary_uses_the_localized_profile_heading():
+    profiles = ProfileRegistry.load(Path(__file__).resolve().parents[1] / "profiles", "tech-news")
+    summarizer = DailySummarizer(profile_names=profiles.names)
+
+    result = _run_async(summarizer.generate_summary([_make_item(1)], "2026-04-25", 10, language="si"))
+
+    assert "## තාක්ෂණ පුවත්\n" in result
+    assert "Technology News" not in result
+    assert LABELS["si"]["selected_items"].format(total=10, selected=1) in result
