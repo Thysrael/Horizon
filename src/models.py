@@ -424,7 +424,7 @@ class RedditSubredditConfig(BaseModel):
     time_filter: str = (
         "day"  # hour, day, week, month, year, all (only for top/controversial)
     )
-    fetch_limit: int = 25
+    fetch_limit: int = Field(default=25, gt=0)
     min_score: int = 10
     category: Optional[str] = None
     profile: ProfileRoute = None
@@ -436,7 +436,7 @@ class RedditUserConfig(BaseModel):
     username: str  # without u/ prefix
     enabled: bool = True
     sort: str = "new"
-    fetch_limit: int = 10
+    fetch_limit: int = Field(default=10, gt=0)
     category: Optional[str] = None
     profile: ProfileRoute = None
 
@@ -627,7 +627,7 @@ class TwitterConfig(BaseModel):
     mode: Literal["apify", "playwright"] = "apify"
     users: List[str] = Field(default_factory=list)
     keywords: List[str] = Field(default_factory=list)
-    fetch_limit: int = 10
+    fetch_limit: int = Field(default=10, gt=0)
     category: Optional[str] = None
     profile: ProfileRoute = None
     fetch_reply_text: bool = False
@@ -653,7 +653,7 @@ class OpenBBWatchlist(BaseModel):
     symbols: List[str] = Field(default_factory=list)
     enabled: bool = True
     provider: str = "yfinance"
-    fetch_limit: int = 20
+    fetch_limit: int = Field(default=20, gt=0)
     category: Optional[str] = None
     profile: ProfileRoute = None
 
