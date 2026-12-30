@@ -623,7 +623,7 @@ If Telegram returns a landing page, as it does for public groups, Horizon report
 - `enabled` — enable or disable Telegram fetching globally
 - `channels` — list of public Telegram channels to monitor
 - `channel` — Telegram channel username only, without `@` or the full `https://t.me/` URL
-- `fetch_limit` — maximum number of recent messages to inspect per channel per run (default: `20`)
+- `fetch_limit` — maximum number of recent messages to inspect per channel per run (default: `20`). Telegram shows about 20 messages per page; Horizon requests older pages until it reaches this limit or the start of the collection window.
 - `category` — optional tag for balanced digest grouping (e.g., `"ai-news"`, `"finance"`)
 
 ### Twitter
