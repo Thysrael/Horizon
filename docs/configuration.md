@@ -405,7 +405,7 @@ By default, AI scoring and enrichment run one item at a time. If your API endpoi
 }
 ```
 
-- `analysis_concurrency`: Number of items scored in parallel. Default is `1`.
+- `analysis_concurrency`: Number of items scored in parallel. Default is `1`. It also limits how many profiles are checked for duplicate topics in parallel.
 - `enrichment_concurrency`: Number of high-scoring items enriched in parallel. Default is `1`.
 - Both values are clamped to a minimum of `1`.
 - Preserve the existing retry behavior per item.

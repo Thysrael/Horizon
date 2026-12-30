@@ -1,5 +1,6 @@
 """Select scored items for a digest, before enrichment and publication."""
 
+import asyncio
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -10,7 +11,7 @@ from rich.console import Console
 from ..ai.analyzer import ContentAnalyzer
 from ..ai.errors import AIProviderUnavailableError
 from ..ai.prompting.deduplication import TOPIC_DEDUP_SYSTEM, TOPIC_DEDUP_USER
-from ..ai.utils import parse_json_response
+from ..ai.utils import gather_ai_tasks, parse_json_response
 from ..models import Config, ContentItem
 from ..scrapers.twitter import expand_twitter_discussions
 from . import deduplication, filtering
@@ -128,13 +129,18 @@ class DigestSelector:
         for item in items:
             groups[item.processing.classification.profile].append(item)
 
-        # Merges retain the original objects; item.id can be shared across profiles.
-        kept: set[int] = set()
-        for profile, group in groups.items():
+        semaphore = asyncio.Semaphore(max(self.config.ai.analysis_concurrency, 1))
+
+        async def deduplicate(profile: str, group: list[ContentItem]) -> list[ContentItem]:
             settings = self.config.processing.profile_settings.get(profile)
-            if settings is None or settings.topic_dedup:
-                group = await self.merge_topic_duplicates(group, log=log)
-            kept.update(map(id, group))
+            if settings is not None and not settings.topic_dedup:
+                return group
+            async with semaphore:
+                return await self.merge_topic_duplicates(group, log=log)
+
+        results = await gather_ai_tasks([deduplicate(*entry) for entry in groups.items()])
+        # Merges retain the original objects; item.id can be shared across profiles.
+        kept = {id(item) for group in results for item in group}
         return [item for item in items if id(item) in kept]
 
     async def merge_topic_duplicates(
