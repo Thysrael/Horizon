@@ -28,5 +28,5 @@ def test_timestamps_normalize_to_utc():
     expected = datetime(2025, 1, 1, 4, tzinfo=UTC)
     assert parse_timestamp(datetime(2025, 1, 1, 4)) == expected
     assert parse_timestamp("2025-01-01T12:00:00+08:00") == expected
-    for invalid in ("not-a-date", 42, None):
+    for invalid in ("not-a-date", 42, None, "0001-01-01T00:00:00+01:00"):
         assert parse_timestamp(invalid) is None
