@@ -1,0 +1,29 @@
+{
+  "direction": "ltr",
+  "labels": {
+    "header": "Horizon 每日速递",
+    "source": "来源",
+    "background": "背景",
+    "discussion": "社区讨论",
+    "references": "参考链接",
+    "tags": "标签",
+    "tag_separator": ", ",
+    "block_title": "**「{title}」**",
+    "selected_items": "从 {total} 条内容中筛选出 {selected} 条重要资讯。",
+    "overview_selected": "从 {total} 条内容中筛选出 {selected} 条重要资讯。",
+    "overview_details": "下面会按内容逐条发送详情，你可以只看感兴趣的标题。",
+    "card_digest_label": "完整日报",
+    "card_read_text": "阅读全文",
+    "item_position": "第 {index}/{total} 条",
+    "published_at": "{dt.month}月{dt.day}日 {dt:%H:%M}",
+    "collapsible_empty": "已分析 {total} 条内容，暂无达到重要性阈值的资讯。",
+    "collapsible_details": "点击下方新闻面板即可在飞书内展开阅读全文。",
+    "title_daily": "Horizon {date} 日报",
+    "title_overview": "Horizon {date} 总览",
+    "title_collapsible": "Horizon {date} 折叠日报",
+    "wechat_budget_footer": "回复任意消息，以补充微信推送额度。",
+    "wechat_test_message": "# Horizon 微信推送测试\n\n这是一条测试消息。",
+    "empty_analyzed": "已分析 {total} 条内容，但没有达到重要性阈值的条目。",
+    "empty_body": "今日暂无重要动态，可能原因：\n- 今天关注的信息源较平静\n- AI 评分阈值设置过高\n- 信息源种类有待扩充\n\n建议：\n1. 降低当前 Profile 的过滤阈值\n2. 添加更多多样化的信息源\n3. 检查 AI 模型是否正常工作\n"
+  }
+}
