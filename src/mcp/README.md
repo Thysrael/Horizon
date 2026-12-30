@@ -72,6 +72,11 @@ Both `hz_fetch_items` and `hz_run_pipeline` use
 default in the config). An explicit positive `hours` overrides the setting,
 just like the CLI's `--hours`.
 
+A non-empty `languages` list passed to `hz_run_pipeline` overrides
+`ai.languages` for both enrichment and summary generation in that run. Omit it
+or pass an empty list to use the configured languages. The override does not
+modify the configuration file.
+
 When `language` is omitted or null, `hz_generate_summary` and `hz_send_webhook`
 use the first entry in `ai.languages` (`en` if empty). `hz_get_run_summary`
 reads the most recently generated language for that run (`zh` for legacy runs

@@ -132,20 +132,23 @@ def _rank(entries: list[HistoryEntry], query: str) -> list[HistoryEntry]:
         return []
     lengths = [sum(entry.terms.values()) for entry in entries]
     average_length = sum(lengths) / len(entries) or 1
-    idf = {}
+    scores = [0.0] * len(entries)
     for term in terms:
-        frequency = sum(term in entry.terms for entry in entries)
-        idf[term] = math.log(1 + (len(entries) - frequency + 0.5) / (frequency + 0.5))
+        # Reuse the matches counted for IDF. Entries without this term add zero.
+        matches = [
+            (index, count)
+            for index, entry in enumerate(entries)
+            if (count := entry.terms.get(term))
+        ]
+        if not matches:
+            continue
+        frequency = len(matches)
+        idf = math.log(1 + (len(entries) - frequency + 0.5) / (frequency + 0.5))
+        for index, count in matches:
+            normalization = 1.5 * (0.25 + 0.75 * lengths[index] / average_length)
+            scores[index] += idf * count * 2.5 / (count + normalization)
 
-    scored = []
-    for entry, length in zip(entries, lengths):
-        score = 0.0
-        normalization = 1.5 * (0.25 + 0.75 * length / average_length)
-        for term in terms:
-            frequency = entry.terms[term]
-            score += idf[term] * frequency * 2.5 / (frequency + normalization)
-        if score > 0:
-            scored.append((score, entry))
+    scored = [(score, entry) for score, entry in zip(scores, entries) if score > 0]
     scored.sort(key=lambda pair: (pair[0], pair[1].digest_date), reverse=True)
     return [entry for _, entry in scored]
 

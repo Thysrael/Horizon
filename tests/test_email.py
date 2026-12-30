@@ -394,6 +394,7 @@ def test_check_subscriptions_handles_unsubscribe_before_fetch_marks_seen(
     manager.check_subscriptions(storage)
 
     assert mail.fetch.call_count == len(subjects)
+    mail.close.assert_not_called()
     storage.remove_subscriber.assert_called_once_with("leaving@example.com")
     if include_subscription:
         storage.add_subscriber.assert_called_once_with("joining@example.com")
@@ -538,39 +539,25 @@ def test_check_subscriptions_searches_non_ascii_keywords_as_utf8(
     assert searched == [subscribe_keyword, unsubscribe_keyword]
 
 
-def test_check_subscriptions_logs_out_when_search_fails(monkeypatch):
-    class FailingSearchIMAP:
-        instances = []
-
-        def __init__(self, server, port):
-            self.closed = False
-            self.logged_out = False
-            self.__class__.instances.append(self)
-
-        def login(self, username, password):
-            pass
-
-        def select(self, mailbox):
-            return "OK", [b"1"]
-
-        def search(self, charset, criteria):
-            raise RuntimeError("search failed")
-
-        def close(self):
-            self.closed = True
-
-        def logout(self):
-            self.logged_out = True
-
-    monkeypatch.setattr("src.services.email.imaplib.IMAP4_SSL", FailingSearchIMAP)
+@pytest.mark.parametrize("search_fails", [False, True], ids=["no-matches", "search-error"])
+def test_check_subscriptions_logs_out_without_expunging(
+    monkeypatch: pytest.MonkeyPatch, search_fails: bool
+) -> None:
     monkeypatch.setenv("EMAIL_PASSWORD", "secret")
+    mail = Mock(spec=imaplib.IMAP4_SSL)
+    mail.select.return_value = ("OK", [b"1"])
+    if search_fails:
+        mail.search.side_effect = imaplib.IMAP4.error("search failed")
+    else:
+        mail.search.return_value = ("OK", [b""])
+    monkeypatch.setattr("src.services.email.imaplib.IMAP4_SSL", Mock(return_value=mail))
 
-    manager = EmailManager(_email_config(imap_enabled=True))
-    manager.check_subscriptions(storage_manager=object())
+    EmailManager(_email_config()).check_subscriptions(Mock(spec=StorageManager))
 
-    # The search exception must not leave the authenticated connection open.
-    assert FailingSearchIMAP.instances[0].closed is True
-    assert FailingSearchIMAP.instances[0].logged_out is True
+    mail.search.assert_called()
+    mail.close.assert_not_called()
+    mail.expunge.assert_not_called()
+    mail.logout.assert_called_once_with()
 
 
 @pytest.mark.parametrize("sender_name", ["Horizon Daily", "地平线日报", "Horizon, Inc."])

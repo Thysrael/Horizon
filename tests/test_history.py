@@ -190,6 +190,27 @@ def test_bm25_prioritizes_specific_project_and_title(tmp_path):
     assert results[0]["url"] == "https://example.com/relevant"
 
 
+def test_bm25_combines_partial_matches_and_breaks_ties_by_date(tmp_path):
+    (tmp_path / "horizon-2026-03-31.md").write_text(
+        story("Atlas release", "Preview", "https://example.com/old")
+        + story("Atlas inference", "Preview", "https://example.com/both"),
+        encoding="utf-8",
+    )
+    (tmp_path / "horizon-2026-04-01.md").write_text(
+        story("Atlas release", "Preview", "https://example.com/new")
+        + story("Other release", "Preview", "https://example.com/other"),
+        encoding="utf-8",
+    )
+
+    results = search(HistorySearchTool(tmp_path), "Atlas inference missing")
+
+    assert [result["url"] for result in results] == [
+        "https://example.com/both",
+        "https://example.com/new",
+        "https://example.com/old",
+    ]
+
+
 def test_version_numbers_do_not_match_unrelated_versions(tmp_path):
     (tmp_path / "horizon-2026-04-01.md").write_text(
         story("GPT-5.6 pricing", "GPT-5.6 prices changed.", "https://example.com/gpt")

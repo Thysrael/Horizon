@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .localization import (  # noqa: F401  (LABELS re-exported)
-    LABELS, block_lead, get_labels, isolate, isolate_ltr, normalize_language,
+    LABELS, block_lead, get_labels, isolate, isolate_ltr, locale_key, normalize_language,
 )
 from .markdown_utils import MARKDOWN_BACKSLASH_RE
 from ..common.links import encode_digest_url, http_link
@@ -113,7 +113,10 @@ class DailySummarizer:
         profile_names: Optional[Dict[str, Dict[str, str]]] = None,
         profile_order: Optional[List[str]] = None,
     ):
-        self.profile_names = profile_names or {}
+        self.profile_names = {
+            profile: {locale_key(tag): name for tag, name in names.items()}
+            for profile, names in (profile_names or {}).items()
+        }
         self.profile_order = profile_order or []
 
     @staticmethod
@@ -125,7 +128,7 @@ class DailySummarizer:
     def profile_name(self, profile_id: str, language: str) -> str:
         names = self.profile_names.get(profile_id, {})
         return names.get(
-            language,
+            locale_key(language),
             names.get(
                 "default",
                 profile_id.replace("-", " ").replace("_", " ").title(),
