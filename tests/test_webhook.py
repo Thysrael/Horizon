@@ -568,13 +568,28 @@ class TestWebhookNotifier:
         assert request.headers["Content-Type"] == "application/json"
         assert json.loads(request.content)["content"] == expected
 
-    @pytest.mark.parametrize("template, variables", [
-        ("date=#{date}&result=#{result}", {"date": "2026-04-24", "result": "success"}),
-        # Literal substitution into a string template can produce invalid JSON.
-        ('{"content":"#{summary}"}', {"summary": 'AI called "GPT-5" is great'}),
-    ], ids=["form", "invalid-json-after-substitution"])
-    def test_post_form_content_type(self, send_request, template, variables):
-        request = send_request(variables, request_body=template)
+    def test_post_json_string_escapes_placeholder_values(self, send_request):
+        summary = '# Today\n\nAI called "GPT-5" is great, see C:\\new and R\\&D'
+        request = send_request(
+            {"important_items": 2, "summary": summary + "---omitted text"},
+            request_body='{"count": #{important_items}, "text": "#{summary?limit=60&split=---}", "url": "#{item_url}"}',
+        )
+        assert request.headers["Content-Type"] == "application/json"
+        assert json.loads(request.content) == {"count": 2, "text": summary, "url": "#{item_url}"}
+
+    @pytest.mark.parametrize("template, summary, content_type", [
+        ("#{summary}", '{"text": "line\\nbreak"}', "application/json"),
+        ('{"data": #{summary}}', '{"text": "line\\nbreak"}', "application/json"),
+        ("[Horizon] #{summary}", 'Line 1\nAI called "GPT-5"', "application/x-www-form-urlencoded"),
+    ], ids=["json-value", "json-value-in-template", "text-in-brackets"])
+    def test_post_string_sends_other_values_unescaped(self, send_request, template, summary, content_type):
+        request = send_request({"summary": summary}, request_body=template)
+        assert request.headers["Content-Type"] == content_type
+        assert request.content.decode() == template.replace("#{summary}", summary)
+
+    def test_post_form_content_type(self, send_request):
+        variables = {"date": "2026-04-24", "result": "success"}
+        request = send_request(variables, request_body="date=#{date}&result=#{result}")
         assert request.method == "POST"
         assert request.headers["Content-Type"] == "application/x-www-form-urlencoded"
 

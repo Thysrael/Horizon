@@ -1074,7 +1074,7 @@ Webhook notification is optional and disabled unless `webhook.enabled` is `true`
 - `request_body`: Optional request body. If empty, Horizon sends a `GET` request. If provided, Horizon sends a `POST` request.
 - `headers`: Optional custom headers, one `Key: Value` pair per line.
 
-When `request_body` is a JSON object or array, Horizon renders placeholders and serializes it as JSON. For form templates starting with a field name and `=`, such as `title=#{message_title}&message=#{summary}`, Horizon URL-encodes each substituted value so that `&` and `+` in a headline survive form decoding. Write literal form fields and separators as usual. For other strings, Horizon renders the template directly and detects JSON if the rendered string is valid JSON.
+When `request_body` is a JSON object or array, Horizon renders placeholders and serializes it as JSON. For form templates starting with a field name and `=`, such as `title=#{message_title}&message=#{summary}`, Horizon URL-encodes each substituted value so that `&` and `+` in a headline survive form decoding. Write literal form fields and separators as usual. For JSON written as a string, such as `"{\"text\": \"#{summary}\"}"`, Horizon escapes quotes, backslashes and line breaks in the substituted values. For other strings, Horizon renders the template directly and detects JSON if the rendered string is valid JSON.
 
 ### Delivery Modes And Layouts
 
