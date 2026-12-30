@@ -11,6 +11,8 @@ def html_to_text(value: str) -> str:
         return value
 
     soup = BeautifulSoup(value, "lxml")
+    for tag in soup.find_all(("script", "style")):
+        tag.decompose()
     for block in soup.find_all(_BLOCKS):
         previous = block.previous_sibling
         # Ignore formatting whitespace between blocks, never inside preformatted text.
