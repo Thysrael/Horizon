@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from src.models import GitHubSourceConfig
+from src.processing.deduplication import merge_cross_source_duplicates
 from src.scrapers.github import GitHubScraper
 
 
@@ -46,6 +47,29 @@ def test_push_event_without_commits_does_not_claim_zero_commits():
     [item] = result.items
     assert item.title == "torvalds pushed to torvalds/linux (master)"
     assert item.content == ""
+
+
+def test_distinct_push_heads_survive_url_deduplication():
+    first, second = "a" * 40, "b" * 40
+    result = _fetch_events([
+        {**_push_event({"ref": "refs/heads/main", "head": first}), "id": "1"},
+        {**_push_event({"ref": "refs/heads/main", "head": second}), "id": "2"},
+        {**_push_event({"ref": "refs/heads/stable", "head": second}), "id": "3"},
+    ])
+
+    assert len(result.items) == 3
+    merged = merge_cross_source_duplicates(result.items)
+    assert [str(item.url) for item in merged] == [
+        f"https://github.com/torvalds/linux/commit/{first}",
+        f"https://github.com/torvalds/linux/commit/{second}",
+    ]
+
+
+@pytest.mark.parametrize("head", [None, "", "0" * 40])
+def test_push_without_a_commit_keeps_the_repository_url(head):
+    result = _fetch_events([_push_event({"head": head})])
+    [item] = result.items
+    assert str(item.url) == "https://github.com/torvalds/linux"
 
 
 def test_push_event_with_commits_keeps_count_and_messages():

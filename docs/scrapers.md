@@ -76,7 +76,7 @@ Uses the [GitHub REST API](https://api.github.com):
 
 Two source types are supported:
 
-- **`user_events`** — tracks push, create, release, public, and watch events for a user within the configured collection window (up to the 300 recent events available from GitHub's Events API)
+- **`user_events`** — tracks push, create, release, public, and watch events for a user within the configured collection window (up to the 300 recent events available from GitHub's Events API). Pushes link to the head commit when available, so pushes to different commits in the same repository survive URL deduplication.
 - **`repo_releases`** — tracks new releases for a specific repository
 
 **Config** (`sources.github`, list of entries):
