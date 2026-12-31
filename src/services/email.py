@@ -27,6 +27,9 @@ from ..models import EmailConfig
 
 logger = logging.getLogger(__name__)
 
+# smtplib and imaplib wait forever by default. Applies to connecting and to each reply.
+MAIL_TIMEOUT_SEC = 60.0
+
 _LIST_ITEM = r"[ \t]*(?:\d+[.)]|[-*+])[ \t]"
 _LIST_AFTER_TEXT_RE = re.compile(rf"(?m)^((?!{_LIST_ITEM}).*\S.*)\n(?={_LIST_ITEM})")
 
@@ -133,7 +136,9 @@ class EmailManager:
 
         mail = None
         try:
-            mail = imaplib.IMAP4_SSL(self.config.imap_server, self.config.imap_port)
+            mail = imaplib.IMAP4_SSL(
+                self.config.imap_server, self.config.imap_port, timeout=MAIL_TIMEOUT_SEC
+            )
             mail.login(self.config.email_address, self.pwd)
             mail.select("INBOX")
 
@@ -202,10 +207,10 @@ class EmailManager:
         context = ssl.create_default_context()
         if self.config.smtp_port == 465:
             return smtplib.SMTP_SSL(
-                self.config.smtp_server, self.config.smtp_port, context=context
+                self.config.smtp_server, self.config.smtp_port, context=context, timeout=MAIL_TIMEOUT_SEC
             )
 
-        server = smtplib.SMTP(self.config.smtp_server, self.config.smtp_port)
+        server = smtplib.SMTP(self.config.smtp_server, self.config.smtp_port, timeout=MAIL_TIMEOUT_SEC)
         try:
             server.ehlo()
             server.starttls(context=context)
