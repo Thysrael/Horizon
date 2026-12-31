@@ -5,7 +5,9 @@ from bs4 import BeautifulSoup, NavigableString
 _BLOCKS = ("p", "div", "li", "pre", "blockquote", "tr", "h1", "h2", "h3", "h4", "h5", "h6")
 
 
-def html_to_text(value: str, *, expand_shortened_links: bool = False) -> str:
+def html_to_text(
+    value: str, *, expand_shortened_links: bool = False, separate_feed_details: bool = False
+) -> str:
     """Preserve inline text, paragraph boundaries and indentation in code blocks."""
     if "<" not in value and "&" not in value:
         return value
@@ -22,6 +24,12 @@ def html_to_text(value: str, *, expand_shortened_links: bool = False) -> str:
                 and link["href"].startswith(label[:-3])
             ):
                 link.string = link["href"]
+    if separate_feed_details:
+        # Atom summaries can put several consecutive values under one term.
+        # Only separate touching elements, preserving existing whitespace.
+        for detail in soup.find_all(("dt", "dd")):
+            if getattr(detail.previous_sibling, "name", None) in ("dt", "dd"):
+                detail.insert_before("\n")
     for block in soup.find_all(_BLOCKS):
         previous = block.previous_sibling
         # Ignore formatting whitespace between blocks, never inside preformatted text.
@@ -48,7 +56,7 @@ def feed_text(value: object, media_type: object) -> str:
         return ""
     media_type = str(media_type).partition(";")[0].strip().lower()
     if media_type in {"text/html", "html", "xhtml", "application/xhtml+xml"}:
-        return html_to_text(value)
+        return html_to_text(value, separate_feed_details=True)
     return value
 
 
