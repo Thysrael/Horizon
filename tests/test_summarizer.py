@@ -195,6 +195,15 @@ def test_russian_summary_uses_localized_labels_and_artifact(localized_summarizer
     assert "**Теги**: `#AI`, `#News`" in result
 
 
+def test_korean_summary_uses_localized_labels_and_date(localized_summarizer):
+    result = _localized_digest(localized_summarizer, "ko", "새 버전 출시", "변경 사항입니다.")
+    assert result.startswith("# Horizon 일일 브리핑 - 2026-04-25")
+    assert "## 기술 뉴스\n" in result
+    assert "4월 25일 08:00 · [토론](https://example.com/discussion)" in result
+    assert "<summary>참고 자료</summary>" in result
+    assert "**태그**: `#AI`, `#News`" in result
+
+
 def test_french_summary_uses_localized_labels_and_artifact(localized_summarizer):
     result = _localized_digest(localized_summarizer, "fr", "Nouvelle version", "Description de la nouvelle.")
     assert result.startswith("# Briefing quotidien Horizon - 2026-04-25")
