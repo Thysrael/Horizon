@@ -65,21 +65,21 @@ def parse_json_response(response: str) -> Optional[dict]:
         try:
             obj, cursor = decoder.raw_decode(text, start)
         except ValueError:
+            # Only skip simple, closed prose placeholders like [0-10] or
+            # {title}. A quote or nested opener makes the boundary ambiguous.
+            closing = "]" if text[start] == "[" else "}"
             cursor = start + 1
-            if text[start] == "[":
-                # Allow bracketed prose, but don't scan inside a truncated
-                # array for an object that looks like a complete answer.
-                if re.match(r'\s*(?:[\[{"-]|\d|true|false|null)', text[cursor:]):
-                    if re.match(r"[^\[\]{}]*\]", text[cursor:]) is None:
-                        return None
-                continue
-            # Skip prose placeholders such as {0-10}, but never retry inside
-            # a broken JSON object: a nested draft could look like the answer.
-            if text[start + 1:].lstrip().startswith('"'):
+            while cursor < len(text) and text[cursor] != closing:
+                if text[cursor] in '"[{':
+                    return None
+                cursor += 1
+            if cursor == len(text):
                 return None
-        else:
-            if isinstance(obj, dict):
-                return obj
-            # A complete array was consumed. Resume after its closing bracket.
+            cursor += 1
+            continue
+
+        if isinstance(obj, dict):
+            return obj
+        # raw_decode advanced past the entire array, including nested values.
 
     return None

@@ -98,3 +98,13 @@ def test_array_elements_are_never_used_as_the_answer():
 def test_bracketed_prose_before_an_object_is_allowed():
     for prefix in ("[analysis]", "See [1]", "Scores [0-10]"):
         assert parse_json_response(prefix + ' {"score": 9}') == {"score": 9}
+
+
+def test_complete_example_array_is_skipped_before_standalone_answer():
+    response = 'Example: [{"score": 1, "note": "]"}, [{"score": 2}]] Answer: {"score": 9}'
+    assert parse_json_response(response) == {"score": 9}
+
+
+def test_ambiguous_openings_do_not_expose_nested_answers():
+    for prefix in ('["]", ', '[draft ', '{draft ', '[draft [1] ', '{"note": "}", '):
+        assert parse_json_response(prefix + '{"score": 1}') is None
