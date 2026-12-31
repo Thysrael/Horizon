@@ -773,7 +773,7 @@ Horizon uses the public Mastodon REST API without a login or app token. Some ins
 - `local` — when `true`, hashtag results are limited to the selected instance
 - `fetch_limit` — statuses requested per account or hashtag (default: `40`, API cap `40`)
 - `min_favourites` — skip statuses with fewer favourites than this threshold (default: `0`)
-- `exclude_replies` — skip replies (defaults: `true`; also sent to the account statuses API)
+- `exclude_replies` — skip replies, including boosted replies (defaults: `true`; also sent to the account statuses API)
 - `exclude_reblogs` — skip boosts on account feeds (default: `true`; also sent to the account statuses API)
 - `language` — optional case-insensitive match against `status.language`
 - `category` — optional tag for balanced digest grouping; set per account or hashtag
