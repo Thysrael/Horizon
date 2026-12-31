@@ -227,6 +227,30 @@ def test_image_descriptions_keep_posts_without_text():
     ]
 
 
+def test_gallery_descriptions_keep_image_only_posts_and_follow_quoted_text():
+    gallery = {
+        "$type": "app.bsky.embed.gallery#view",
+        "items": [{"alt": "Training costs"}, {"alt": ""}, {"alt": "Inference costs"}],
+    }
+    quote = {
+        "$type": "app.bsky.embed.recordWithMedia#view",
+        "record": {"record": {"value": {"text": "Model benchmarks"}}},
+        "media": gallery,
+    }
+    payload = feed(
+        post("gallery", "", embed=gallery),
+        post("quote", "", embed=quote),
+        post("blank", "", embed={**gallery, "items": [{"alt": " "}]}),
+    )
+
+    result = fetch(lambda _: httpx.Response(200, json=payload), users=[USER])
+
+    assert [(item.title, item.content) for item in result.items] == [
+        ("Training costs", "Training costs\nInference costs"),
+        ("Model benchmarks", "Model benchmarks\n\nMedia description:\nTraining costs\nInference costs"),
+    ]
+
+
 def test_facet_links_append_after_original_text():
     # Labels and shortened stubs stay as written; the complete URI is
     # appended only when it is not already in the text or the link card.
