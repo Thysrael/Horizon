@@ -1019,6 +1019,8 @@ Email delivery is optional and disabled unless `email.enabled` is `true`. Horizo
 - `sender_name`: Display name shown in sent emails.
 - `subscribe_keyword` / `unsubscribe_keyword`: Keywords Horizon looks for in incoming email subjects.
 
+If a mail server stops responding for 60 seconds, Horizon logs the error and continues the run without it.
+
 Resend SMTP example:
 
 ```json

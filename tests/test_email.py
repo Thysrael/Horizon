@@ -1,8 +1,11 @@
 import base64
 import imaplib
+import smtplib
+import socket
 from email import message_from_bytes
 from email.mime.multipart import MIMEMultipart
 from email.policy import default
+from functools import partial
 from unittest.mock import Mock, call
 
 import pytest
@@ -177,6 +180,37 @@ def test_open_smtp_closes_connection_when_starttls_fails(monkeypatch):
         EmailManager(_email_config(smtp_port=587))._open_smtp()
 
     assert FakeSMTP.instances[0].closed is True
+
+
+@pytest.fixture
+def silent_mail_port(monkeypatch):
+    """A server that accepts connections but never answers, like a stalled mail server."""
+    monkeypatch.setenv("EMAIL_PASSWORD", "secret")
+    monkeypatch.setattr("src.services.email.MAIL_TIMEOUT_SEC", 0.2)
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        yield server.getsockname()[1]
+
+
+@pytest.mark.parametrize("implicit_tls", [True, False])
+def test_daily_summary_gives_up_on_a_silent_smtp_server(monkeypatch, caplog, silent_mail_port, implicit_tls):
+    if implicit_tls:
+        # Port 465 selects SMTP_SSL; send that connection to the local server.
+        connect = partial(smtplib.SMTP_SSL, "127.0.0.1", silent_mail_port)
+        monkeypatch.setattr("src.services.email.smtplib.SMTP_SSL", lambda server, port, **kwargs: connect(**kwargs))
+    manager = EmailManager(
+        _email_config(smtp_server="127.0.0.1", smtp_port=465 if implicit_tls else silent_mail_port)
+    )
+
+    assert manager.send_daily_summary("# Hello", "Daily", ["user@example.com"]) == 0
+    assert "timed out" in caplog.text
+
+
+def test_check_subscriptions_gives_up_on_a_silent_imap_server(caplog, silent_mail_port):
+    manager = EmailManager(_email_config(imap_server="127.0.0.1", imap_port=silent_mail_port))
+
+    manager.check_subscriptions(storage_manager=object())
+
+    assert "timed out" in caplog.text
 
 
 @pytest.mark.parametrize("language,rtl", [
