@@ -43,10 +43,16 @@ _LATIN = "0-9a-z\u00e0-\u00f6\u00f8-\u02af\u1e00-\u1eff"
 _HAN = "\u3005-\u3007\u3400-\u9fff"
 _KANA = "\u3041-\u30fa\u30fc-\u30ff"  # without the middle dot
 _HANGUL = "\uac00-\ud7a3"
+# In Devanagari and Bengali, vowel signs and viramas are part of the word.
+# Python's \w excludes them. Keep punctuation such as the danda as a separator.
+_INDIC_MARKS = "".join(
+    chr(code) for code in range(0x0900, 0x0A00) if unicodedata.category(chr(code)).startswith("M")
+)
+_OTHER_WORD_CHAR = rf"[^\W_{_LATIN}{_HAN}{_KANA}{_HANGUL}]"
 _WORDS = re.compile(
     rf"([{_HAN}]+|[{_KANA}]+|[{_HANGUL}]+)"
     rf"|[{_LATIN}]+(?:\.[{_LATIN}]+)*[+#]*"
-    rf"|[^\W_{_LATIN}{_HAN}{_KANA}{_HANGUL}]+"
+    rf"|{_OTHER_WORD_CHAR}(?:{_OTHER_WORD_CHAR}|[{_INDIC_MARKS}])*"
 )
 
 
