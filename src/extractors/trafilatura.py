@@ -87,8 +87,14 @@ class TrafilaturaExtractor(BaseExtractor):
             return None
 
         def decode_and_extract():
+            page = _decode_page(response)
+            if "<figure" in page and "<pre" in page:
+                # trafilatura removes every <figure> as an image, even around a code block.
+                page = trafilatura.load_html(page)
+                for figure in page.xpath("//figure[.//pre]"):
+                    figure.tag = "div"
             return trafilatura.extract(
-                _decode_page(response),
+                page,
                 favor_precision=self._config.favor_precision,
                 favor_recall=self._config.favor_recall,
             )
