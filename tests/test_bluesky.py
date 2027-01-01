@@ -252,7 +252,17 @@ def test_facet_links_append_after_original_text():
     assert already.content == f"See {uri}"
 
 
-@pytest.mark.parametrize("suffix, append", [("3", True), ("?view=all", True), (".", False)])
+@pytest.mark.parametrize("suffix, append", [
+    ("3", True),
+    ("?view=all", True),
+    (".", False),
+    ("）后文", False),
+    ("」です", False),
+    ("；另外", False),
+    ("的说明", False),
+    ("을 참고", False),
+    ("**", False),
+])
 def test_facet_link_must_match_a_complete_url(suffix, append):
     uri = "https://example.com/issues/12"
     text = f"Compare #12 with {uri}{suffix}"

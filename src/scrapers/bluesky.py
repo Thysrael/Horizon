@@ -288,8 +288,10 @@ class BlueskyScraper(BaseScraper):
                 uri = http_link(feature.get("uri"))
                 if not uri or any(char.isspace() for char in uri):
                     continue
-                # A longer URL can start with this URI. Allow trailing prose punctuation.
-                if uri in seen or re.search(re.escape(uri) + r"""(?=[.,!?;:'")\]}]*(?:\s|$)|[。！？、，])""", text):
+                # Only treat the URI as a prefix when URL characters continue after punctuation.
+                if uri in seen or re.search(
+                    re.escape(uri) + r"""(?![.,!?;:'")\]}]*[A-Za-z0-9_~%/#@$&+=-])""", text
+                ):
                     continue
                 seen.add(uri)
                 missing.append(uri)
