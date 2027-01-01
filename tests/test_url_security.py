@@ -4,6 +4,7 @@ import asyncio
 import gzip
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpcore
 import httpx
 import pytest
 
@@ -36,6 +37,8 @@ def _run(coro):
         "http://[::]/",
         "http://[ff02::1]/",
         "http://[2001:db8::1]/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://[::ffff:169.254.169.254]/",
     ],
 )
 def test_rejects_non_public_ip_destinations(url):
@@ -405,3 +408,228 @@ def test_redirect_limit_is_enforced(max_bytes):
 
     _run(run())
     assert len(seen_urls) == 3
+
+
+def test_safe_request_pins_validated_ip_and_blocks_dns_rebinding():
+    connected_hosts: list[tuple[str, int]] = []
+    server_hits: list[str] = []
+
+    async def handle_internal(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        request_line = await reader.readline()
+        server_hits.append(request_line.decode("ascii", errors="replace").strip())
+        while (await reader.readline()) not in (b"\r\n", b""):
+            pass
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nsecret")
+        await writer.drain()
+        writer.close()
+
+    async def run():
+        server = await asyncio.start_server(handle_internal, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+
+        # Simulate TTL=0 DNS rebinding: first lookup returns a public IP,
+        # second lookup rebinds to loopback 127.0.0.1.
+        lookups = [
+            [(2, 1, 6, "", ("93.184.216.34", port))],
+            [(2, 1, 6, "", ("127.0.0.1", port))],
+        ]
+        lookup_calls = 0
+
+        def rebinding_getaddrinfo(host, p, *args, **kwargs):
+            nonlocal lookup_calls
+            if host == "rebind.example":
+                idx = min(lookup_calls, len(lookups) - 1)
+                lookup_calls += 1
+                return lookups[idx]
+            raise AssertionError(f"Unexpected DNS lookup for {host!r}")
+
+        async with server:
+            transport = httpx.AsyncHTTPTransport()
+            real_backend = transport._pool._network_backend
+
+            class SpyBackend:
+                async def connect_tcp(self, host, port, **kw):
+                    connected_hosts.append((host, port))
+                    if host == "93.184.216.34":
+                        raise httpcore.ConnectError("pinned public ip reached")
+                    # Unpinned hostname would trigger a second DNS lookup (rebinding).
+                    target = rebinding_getaddrinfo(host, port)[0][4][0]
+                    return await real_backend.connect_tcp(host=target, port=port, **kw)
+
+                async def connect_unix_socket(self, path, **kw):
+                    return await real_backend.connect_unix_socket(path=path, **kw)
+
+                async def sleep(self, seconds):
+                    await real_backend.sleep(seconds)
+
+            transport._pool._network_backend = SpyBackend()
+
+            with patch("src.common.url_security.socket.getaddrinfo", side_effect=rebinding_getaddrinfo):
+                async with httpx.AsyncClient(transport=transport) as client:
+                    with pytest.raises(httpx.ConnectError, match="pinned public ip"):
+                        await safe_request(client, "GET", f"http://rebind.example:{port}/secret")
+
+        assert lookup_calls == 1
+        assert connected_hosts == [("93.184.216.34", port)]
+        assert server_hits == []
+
+    _run(run())
+
+
+def test_safe_request_preserves_host_header_and_repins_redirects_without_second_dns():
+    seen_requests: list[tuple[str, str]] = []
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        req_line = (await reader.readline()).decode("ascii", errors="replace").strip()
+        host_hdr = ""
+        while True:
+            line = await reader.readline()
+            if line in (b"\r\n", b""):
+                break
+            if line.lower().startswith(b"host:"):
+                host_hdr = line.decode("ascii", errors="replace").split(":", 1)[1].strip()
+        path = req_line.split(" ")[1] if " " in req_line else ""
+        seen_requests.append((host_hdr, path))
+        if path == "/start":
+            loc = f"http://second.example:{port}/final"
+            body = f"HTTP/1.1 302 Found\r\nLocation: {loc}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            writer.write(body.encode("ascii"))
+        else:
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+        await writer.drain()
+        writer.close()
+
+    port = 0
+
+    async def run():
+        nonlocal port
+        server = await asyncio.start_server(handle, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+
+        async with server:
+            with (
+                patch(_RESOLVER, new=AsyncMock(return_value={"127.0.0.1"})),
+                patch("src.common.url_security._is_public_ip", return_value=True),
+            ):
+                async with httpx.AsyncClient() as client:
+                    resp = await safe_request(client, "GET", f"http://first.example:{port}/start")
+                    assert resp.status_code == 200
+                    assert resp.text == "ok"
+
+    _run(run())
+    assert seen_requests == [
+        (f"first.example:{port}", "/start"),
+        (f"second.example:{port}", "/final"),
+    ]
+
+
+def test_safe_request_evicts_unvalidated_keepalive_connection_on_shared_client():
+    server_paths: list[str] = []
+    connected_hosts: list[str] = []
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        try:
+            while True:
+                req_line = await reader.readline()
+                if not req_line:
+                    break
+                while (await reader.readline()) not in (b"\r\n", b""):
+                    pass
+                path = req_line.decode("ascii", errors="replace").split(" ")[1]
+                server_paths.append(path)
+                writer.write(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nok"
+                )
+                await writer.drain()
+        finally:
+            writer.close()
+
+    async def run():
+        server = await asyncio.start_server(handle, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+
+        async with server:
+            transport = httpx.AsyncHTTPTransport()
+            real_backend = transport._pool._network_backend
+
+            class RebindPoolBackend:
+                async def connect_tcp(self, host, port, **kw):
+                    connected_hosts.append(host)
+                    if host == "rebind.example":
+                        # Initial non-safe_request connection lands on internal loopback.
+                        return await real_backend.connect_tcp(host="127.0.0.1", port=port, **kw)
+                    if host == "93.184.216.34":
+                        raise httpcore.ConnectError("dialed pinned public IP")
+                    return await real_backend.connect_tcp(host=host, port=port, **kw)
+
+                async def connect_unix_socket(self, path, **kw):
+                    return await real_backend.connect_unix_socket(path=path, **kw)
+
+                async def sleep(self, seconds):
+                    await real_backend.sleep(seconds)
+
+            transport._pool._network_backend = RebindPoolBackend()
+
+            async with httpx.AsyncClient(transport=transport) as client:
+                # 1. Ordinary client.get leaves an idle keep-alive socket to 127.0.0.1.
+                prime = await client.get(f"http://rebind.example:{port}/feed.xml")
+                assert prime.status_code == 200
+
+                # 2. safe_request must not reuse that idle 127.0.0.1 socket.
+                with patch(_RESOLVER, new=AsyncMock(return_value={"93.184.216.34"})):
+                    with pytest.raises(httpx.ConnectError, match="dialed pinned public IP"):
+                        await safe_request(client, "GET", f"http://rebind.example:{port}/article")
+
+                # 3. Ordinary non-safe_request calls on the shared client still work.
+                after = await client.get(f"http://127.0.0.1:{port}/regular")
+                assert after.status_code == 200
+
+    _run(run())
+    assert server_paths == ["/feed.xml", "/regular"]
+    assert "93.184.216.34" in connected_hosts
+
+
+def test_safe_request_falls_back_across_multiple_validated_ips():
+    attempted: list[str] = []
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        await reader.readline()
+        while (await reader.readline()) not in (b"\r\n", b""):
+            pass
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+        await writer.drain()
+        writer.close()
+
+    async def run():
+        server = await asyncio.start_server(handle, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+
+        async with server:
+            transport = httpx.AsyncHTTPTransport()
+            real_backend = transport._pool._network_backend
+
+            class FallbackBackend:
+                async def connect_tcp(self, host, port, **kw):
+                    attempted.append(host)
+                    if host == "93.184.216.34":
+                        raise httpcore.ConnectError("first ip unreachable")
+                    if host == "93.184.216.35":
+                        return await real_backend.connect_tcp(host="127.0.0.1", port=port, **kw)
+                    raise AssertionError(f"Unexpected host {host!r}")
+
+                async def connect_unix_socket(self, path, **kw):
+                    return await real_backend.connect_unix_socket(path=path, **kw)
+
+                async def sleep(self, seconds):
+                    await real_backend.sleep(seconds)
+
+            transport._pool._network_backend = FallbackBackend()
+
+            with patch(_RESOLVER, new=AsyncMock(return_value={"93.184.216.34", "93.184.216.35"})):
+                async with httpx.AsyncClient(transport=transport) as client:
+                    resp = await safe_request(client, "GET", f"http://multi.example:{port}/ok")
+                    assert resp.status_code == 200
+                    assert resp.text == "ok"
+
+    _run(run())
+    assert attempted == ["93.184.216.34", "93.184.216.35"]
