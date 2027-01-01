@@ -20,17 +20,24 @@ _ARXIV_PDF = re.compile(
 
 _TRACKING_QUERY_PARAMETERS = {
     "_ga",
+    "at_campaign",
+    "at_medium",
     "dclid",
     "fbclid",
     "gclid",
     "igshid",
     "li_fat_id",
+    "maca",
     "mc_cid",
     "mc_eid",
     "msclkid",
+    "smid",
+    "traffic_source",
     "ttclid",
     "twclid",
+    "unlocked_article_code",
     "vero_id",
+    "wt_mc",
 }
 
 

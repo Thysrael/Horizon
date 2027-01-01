@@ -129,6 +129,19 @@ def test_removes_only_common_tracking_parameters() -> None:
     assert result[1].id == "meaningful"
 
 
+@pytest.mark.parametrize("link, tracking", [
+    ("https://www.bbc.co.uk/news/articles/cr622xg3x9z9o", "at_medium=RSS&at_campaign=rss"),
+    ("https://www.dw.com/en/a-80324155", "maca=en-rss-en-all-1573-xml-mrss"),
+    ("https://www.heise.de/-11100000", "wt_mc=rss.red.ho.ho.atom.beitrag.beitrag"),
+    ("https://www.aljazeera.com/news/story", "traffic_source=rss"),
+    ("https://www.nytimes.com/2026/12/30/technology/story.html", "unlocked_article_code=1.YVE.urxw&smid=nytcore-ios-share"),
+])
+def test_merges_feed_links_that_carry_publisher_tracking(link, tracking) -> None:
+    merged, = merge([item("feed", f"{link}?{tracking}"), item("hn", link, source_type=SourceType.HACKERNEWS)])
+
+    assert merged.metadata["merged_sources"] == ["rss", "hackernews"]
+
+
 @pytest.mark.parametrize("score", [0, None])
 def test_merge_preserves_richest_content_and_combines_metadata(score) -> None:
     url = "https://example.com/story"
