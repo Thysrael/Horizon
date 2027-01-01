@@ -28,9 +28,10 @@ def _matches_input_term(term: str, tokens: set, input_lower: str) -> bool:
     normalized = term.lower()
     if normalized in tokens:
         return True
-    if normalized.isascii() and normalized.isalpha() and len(normalized) <= 2:
+    if normalized.isascii() and normalized.isalpha() and len(normalized) <= 4:
+        suffix = r"(?:s|[0-9]+)?" if len(normalized) >= 3 else ""
         return re.search(
-            rf"(?<![a-z0-9]){re.escape(normalized)}(?![a-z0-9])",
+            rf"(?<![a-z0-9]){re.escape(normalized)}{suffix}(?![a-z0-9])",
             input_lower,
         ) is not None
     return normalized in input_lower

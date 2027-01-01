@@ -66,6 +66,10 @@ uv run horizon-wizard
 | `-c`, `--config PATH` | `<data-dir>/config.json` | Path to config file |
 | `-l`, `--log-level LEVEL` | `WARNING` | Logging level (DEBUG/INFO/WARNING/ERROR/CRITICAL) |
 
+The wizard checks word boundaries for preset terms of up to four English letters.
+For example, `REST` matches “REST APIs” but skips “interested”.
+Three- and four-letter terms also match a plural `s` or a version number, as in `LLMs` and `GPT4`.
+
 ## Terminal Icons
 
 The `display.icon_style` setting controls icons printed to the terminal:
