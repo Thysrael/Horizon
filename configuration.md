@@ -31,6 +31,27 @@ mkdir -p /etc/horizon
 cp data/config.example.json /etc/horizon/config.json
 ```
 
+## Run one profile
+
+Use the profile ID from `profile.json`, not its translated heading:
+
+```bash
+uv run horizon -p tech-news
+uv run horizon --profile tech-news --include-unrouted --hours 48
+```
+
+Horizon skips unrelated sources **before fetching**. A source pinned to
+`tech-news` is included, as is one with `["tech-news", "tech-blog"]` as its
+candidate list. Candidate lists still use normal AI routing: an item routed
+to `tech-blog` is dropped before scoring. Sources with no profile or with
+`"profile": "auto"` are skipped unless you pass `--include-unrouted`, which
+can add collection and classification costs.
+
+This mode writes `horizon-<date>-<profile>-<language>.md` under
+`<data-dir>/summaries/`, alongside the full briefing. It skips GitHub Pages,
+subscription checks and notifications (including failure notifications).
+Run without `--profile` for the usual full briefing and configured delivery.
+
 ## Interactive Wizard
 
 `horizon-wizard` asks about your interests and generates `data/config.json` from matched presets and, optionally, AI recommendations:
