@@ -276,8 +276,8 @@ class HorizonOrchestrator:
         )
         if result.failed_count:
             self.console.print(
-                f"   Skipped {result.failed_count} items after enrichment "
-                f"failed: {', '.join(result.failed_ids)}",
+                f"   Enrichment failed in one or more languages for {result.failed_count} items: "
+                f"{', '.join(result.failed_ids)}",
                 style="yellow", markup=False,
             )
         self.console.print("")
