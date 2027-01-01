@@ -108,6 +108,7 @@ A profile is a reusable set of editorial rules: **what belongs, what's worth kee
 | Engineering deep dives | `tech-blog` | Problem background, solution, and transferable takeaways |
 | Financial news | `finance-news` | Market/company summary and background, with direct impact when useful |
 | AI creator material | `ai-creator` | Summary, with timely hooks and content angles when useful |
+| Early-career opportunities | `early-career-opportunities` | Opportunity, stated eligibility, and application details |
 | Flight simulation | `flightsim-news` | Releases and background, with what it means for simmers and community discussion |
 | Science and research | `science-news` | Findings and background, with the strength and limits of the evidence and community discussion when useful |
 
