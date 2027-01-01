@@ -733,11 +733,11 @@ class ChainedAIClient(AIClient):
                     logger.warning(
                         "Provider %s failed (%s), falling back to %s...",
                         self.configs[i].provider.value,
-                        _fallback_error_detail(exc),
+                        safe_error_detail(exc),
                         self.configs[i + 1].provider.value,
                     )
         raise RuntimeError(
-            f"All providers failed. Last error: {_fallback_error_detail(last_error)}"
+            f"All providers failed. Last error: {safe_error_detail(last_error)}"
         )
 
     @staticmethod
@@ -773,7 +773,7 @@ class ChainedAIClient(AIClient):
         return False
 
 
-def _fallback_error_detail(exc: Optional[Exception]) -> str:
+def safe_error_detail(exc: Optional[Exception]) -> str:
     """Keep provider diagnostics without copying raw exception text."""
     if exc is None:
         return "unknown error"

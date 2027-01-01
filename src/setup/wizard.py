@@ -478,8 +478,10 @@ def main():
         offline = os.environ.get("HORIZON_OFFLINE", "").lower() in ("1", "true", "yes")
         if offline:
             console.print("[dim]Using local presets (offline mode)[/dim]")
-        else:
+        elif presets.get("origin") == "api":
             console.print("[dim]Loaded preset sources from API[/dim]")
+        else:
+            console.print("[yellow]Could not load presets from the API. Using local presets.[/yellow]")
     except FileNotFoundError:
         console.print("[yellow]Could not fetch presets (offline and no local file).[/yellow]")
         console.print("[yellow]Skipping preset matching.[/yellow]")
@@ -504,13 +506,19 @@ def main():
             console=console,
         ):
             console.print("[dim]Asking AI for recommendations...[/dim]")
+            from ..ai.client import safe_error_detail
             from .ai_recommend import get_ai_recommendations_sync
 
-            ai_sources = get_ai_recommendations_sync(ai_config, interests, preset_sources)
-            if ai_sources:
-                console.print(f"[green]AI recommended {len(ai_sources)} additional sources[/green]")
+            try:
+                ai_sources = get_ai_recommendations_sync(ai_config, interests, preset_sources)
+            except Exception as exc:
+                # Recommendations are optional, so setup continues without them.
+                console.print(f"[yellow]AI recommendations failed: {safe_error_detail(exc)}[/yellow]")
             else:
-                console.print("[yellow]AI returned no additional recommendations.[/yellow]")
+                if ai_sources:
+                    console.print(f"[green]AI recommended {len(ai_sources)} additional sources[/green]")
+                else:
+                    console.print("[yellow]AI returned no additional recommendations.[/yellow]")
     else:
         console.print(
             f"\nSkipping AI recommendations ({ai_config.api_key_env} not set)", style="dim", markup=False
