@@ -10,10 +10,11 @@ import pytest
 from pydantic import ValidationError
 from rich.console import Console
 
-from src.models import CollectionConfig, Config, ContentFilterConfig, ContentItem, SourceType
+from src.models import CollectionConfig, Config, ContentFilterConfig, ContentItem, SourceType, TwitterConfig
 from src.orchestrator import HorizonOrchestrator
 from src.processing.content_filters import Exclusions
 from src.scrapers.collector import FetchReport, SourceFetchOutcome
+from src.scrapers.twitter import TwitterScraper
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -75,14 +76,37 @@ def test_filters_preserve_order_and_count_each_exclusion_once():
     ("mastodon", {"acct": "alice", "instance": "mastodon.social"}, "@alice@mastodon.social", True),
     ("mastodon", {"acct": "alice@fosstodon.org", "instance": "mastodon.social"}, "alice@fosstodon.org", True),
     ("mastodon", {"acct": "alice@fosstodon.org", "instance": "mastodon.social"}, "@alice@mastodon.social", False),
+    ("twitter", {"screen_name": "alice_dev"}, "@Alice_Dev", True),
+    ("twitter", {"screen_name": "@alice_dev"}, "alice_dev", True),
+    ("twitter", {"screen_name": "alice_dev"}, "Alice Doe", True),
+    ("twitter", {"screen_name": "alice_dev"}, "@bob", False),
+    ("twitter", {"screen_name": 123}, "@alice_dev", False),
     # Merging copies missing metadata from the other posts about the same link.
-    ("rss", {"handle": "alice.example.com", "acct": "alice"}, "@alice", False),
+    ("rss", {"handle": "alice.example.com", "acct": "alice", "screen_name": "alice"}, "@alice", False),
 ])
 def test_author_matches_the_display_name_or_the_handle(source, metadata, muted, matches):
     item = make_item(author="Alice Doe", metadata=metadata)
     item.source_type = SourceType(source)
     rules = Exclusions(ContentFilterConfig(exclude_authors=[muted]))
     assert rules.reason(item) == ("author" if matches else None)
+
+
+def test_twitter_apify_tweet_matches_exclude_authors_by_screen_name():
+    scraper = TwitterScraper(TwitterConfig(enabled=True, users=["karpathy"]), http_client=None)
+    item = scraper._parse_item(
+        {
+            "id_str": "123456",
+            "created_at": "Thu Jan 01 12:00:00 +0000 2026",
+            "full_text": "New post on LLMs",
+            "user": {"screen_name": "karpathy", "name": "Andrej Karpathy"},
+        },
+        since=NOW,
+    )
+    assert item is not None
+    assert item.author == "Andrej Karpathy"
+    assert Exclusions(ContentFilterConfig(exclude_authors=["@karpathy"])).reason(item) == "author"
+    assert Exclusions(ContentFilterConfig(exclude_authors=["Andrej Karpathy"])).reason(item) == "author"
+    assert Exclusions(ContentFilterConfig(exclude_authors=["@someone_else"])).reason(item) is None
 
 
 @pytest.mark.parametrize(
