@@ -44,3 +44,18 @@ def test_alias_source_tag_resolves_to_canonical_and_siblings():
 
     assert match_sources("javascript", presets)
     assert match_sources("ECMAScript", presets)
+
+
+def test_short_preset_terms_match_words_and_plurals():
+    for term, phrase in [
+        ("rest", "I am interested in AI"),
+        ("cli", "climate"),
+        ("git", "digital"),
+    ]:
+        presets = _presets(term, term)
+        assert match_domains(phrase, presets) == []
+        assert match_sources(phrase, presets) == []
+
+    assert match_sources("REST APIs", _presets("api", "api"))
+    assert match_sources("GPT4", _presets("gpt", "gpt"))
+    assert match_sources("关注LLM应用", _presets("llm", "llm"))
