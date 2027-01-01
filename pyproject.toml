@@ -9,8 +9,9 @@ dependencies = [
     "aiohttp>=3.10.0",
     "httpx>=0.27.0",
     "feedparser>=6.0.11",
-    "anthropic>=0.39.0",
-    "openai>=1.68.0",
+    # Horizon passes httpx timeouts and transports; newer SDK majors require httpx2.
+    "anthropic>=0.39.0,<1",
+    "openai>=1.68.0,<3",
     "PyJWT[crypto]>=2.10.1",
     "filelock>=3.16.0",
     "google-genai>=0.3.0",
