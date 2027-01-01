@@ -2,6 +2,8 @@
 
 from urllib.parse import quote, urlsplit
 
+from pydantic import HttpUrl
+
 
 def filter_domain(value: object) -> str | None:
     """Extract a comparison host from a URL or a bare domain, never for requests."""
@@ -10,9 +12,17 @@ def filter_domain(value: object) -> str | None:
     try:
         parsed = urlsplit(text if "://" in text else f"//{text.lstrip('/')}")
         parsed.port  # Reject malformed ports in configured domains.
+        host = parsed.hostname or ""
+        if not host.isascii():
+            if "\\" in host:  # HttpUrl would silently treat this as a path separator.
+                return None
+            # Use the original spelling for IDNA, since parsed.hostname already
+            # lowercased it (e.g. Greek final sigma) differently from HttpUrl.
+            host = parsed.netloc.rsplit("@", 1)[-1].partition(":")[0]
+            host = HttpUrl.build(scheme="https", host=host).host or ""
     except ValueError:
         return None
-    return (parsed.hostname or "").strip(".").removeprefix("www.").strip(".") or None
+    return host.strip(".").removeprefix("www.").strip(".") or None
 
 
 def http_link(value: object) -> str | None:

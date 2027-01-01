@@ -120,6 +120,37 @@ def test_domain_normalization(configured):
     assert Exclusions(filters).reason(make_item(url="https://offers.spam.com/x")) == "domain"
 
 
+@pytest.mark.parametrize("configured", ["www.bücher.example", "xn--bcher-kva.example"])
+def test_international_domain_matches_article_and_social_links(configured):
+    rules = Exclusions(ContentFilterConfig(exclude_domains=[configured]))
+    # ContentItem.url is a Pydantic HttpUrl, but social card URLs stay as strings.
+    url = "https://news.bücher.example/story"
+    assert rules.reason(make_item(url=url)) == "domain"
+    for key in ("card_url", "external_url"):
+        assert rules.reason(make_item(metadata={key: url})) == "domain"
+        assert rules.reason(make_item(metadata={key: "https://bücher.example.net/"})) is None
+
+
+def test_domain_case_mapping_matches_article_urls():
+    rules = Exclusions(ContentFilterConfig(exclude_domains=["www.ΟΣ.123test.gr:443"]))
+    assert rules.reason(make_item(url="https://ΟΣ.123test.gr/")) == "domain"
+    assert rules.reason(make_item(url="https://ος.123test.gr/")) is None
+
+
+def test_domain_matching_keeps_sharp_s_distinct_from_double_s():
+    rules = Exclusions(ContentFilterConfig(exclude_domains=["faß.example"]))
+    assert rules.reason(make_item(url="https://faß.example/")) == "domain"
+    assert rules.reason(make_item(url="https://fass.example/")) is None
+
+
+@pytest.mark.parametrize("domain", [r"bücher.example\path", "a\u200d.example"])
+def test_invalid_international_domain_is_rejected_in_config_and_ignored_in_cards(domain):
+    with pytest.raises(ValidationError, match="invalid domain"):
+        ContentFilterConfig(exclude_domains=[domain])
+    rules = Exclusions(ContentFilterConfig(exclude_domains=["xn--bcher-kva.example"]))
+    assert rules.reason(make_item(metadata={"card_url": f"https://{domain}/"})) is None
+
+
 @pytest.mark.parametrize(
     ("metadata_key", "metadata_url"),
     [

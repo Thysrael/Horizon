@@ -900,7 +900,9 @@ Omitted or empty filters leave existing behavior unchanged.
 - `filters.exclude_domains`: Drop items whose URL host — or a string
   `metadata.external_url` / `metadata.card_url` — is this domain or a subdomain.
   Configured values are normalized (scheme, path, port, leading `www.` / `.`,
-  lowercase). `spam.com` matches `sub.spam.com` but not `notspam.com`
+  lowercase). `spam.com` matches `sub.spam.com` but not `notspam.com`.
+  Internationalized domains match in either Unicode or Punycode form, such as
+  `bücher.example` and `xn--bcher-kva.example`.
 - `filters.exclude_authors`: Drop items whose author matches exactly after
   case-folding and stripping a leading `@`. For Bluesky and Mastodon, use the
   display name or the handle, such as `@alice.example.com` or
