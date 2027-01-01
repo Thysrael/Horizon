@@ -4,8 +4,9 @@ from datetime import datetime, timezone
 from enum import Enum
 import re
 from typing import Annotated, Literal, Optional, List, Dict, Any, NamedTuple, Union
-from urllib.parse import urlsplit
-from pydantic import BaseModel, ConfigDict, HttpUrl, Field, ValidationInfo, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, HttpUrl, Field, StringConstraints, field_validator, model_validator
+
+from .common.links import filter_domain
 
 
 class SourceType(str, Enum):
@@ -895,6 +896,33 @@ class CategoryGroupConfig(BaseModel):
     categories: List[str] = Field(min_length=1)
 
 
+_FILTER_DOMAIN_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+_FilterTerm = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class ContentFilterConfig(BaseModel):
+    """Deterministic exclusions applied before scoring."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    exclude_keywords: list[_FilterTerm] = Field(default_factory=list)
+    exclude_domains: list[_FilterTerm] = Field(default_factory=list)
+    exclude_authors: list[_FilterTerm] = Field(default_factory=list)
+
+    @field_validator("exclude_domains")
+    @classmethod
+    def normalize_domains(cls, values: list[str]) -> list[str]:
+        domains = []
+        for value in values:
+            host = filter_domain(value)
+            if not host or len(host) > 253 or not all(
+                _FILTER_DOMAIN_LABEL.fullmatch(part) for part in host.split(".")
+            ):
+                raise ValueError(f"invalid domain: {value!r}")
+            domains.append(host)
+        return domains
+
+
 class ProfileSettingsConfig(BaseModel):
     """User preferences applied to a processing profile at runtime."""
 
@@ -922,65 +950,6 @@ class DisplayConfig(BaseModel):
     icon_style: Literal["emoji", "nerd", "ascii"] = "emoji"
 
 
-_FILTER_DOMAIN_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
-
-
-def _normalize_filter_text_entries(values: List[str], field_name: str) -> List[str]:
-    """Strip whitespace and reject blank mute/allowlist entries."""
-    normalized: List[str] = []
-    for value in values:
-        stripped = value.strip()
-        if not stripped:
-            raise ValueError(f"{field_name} entries must be non-empty strings")
-        normalized.append(stripped)
-    return normalized
-
-
-def _normalize_filter_domain(value: str) -> str:
-    """Strip URL parts and leading www/dots from a configured mute domain."""
-    text = value.strip()
-    if not text:
-        raise ValueError("exclude_domains entries must be non-empty strings")
-    try:
-        parsed = urlsplit(text if "://" in text else f"//{text.lstrip('/')}")
-        host = parsed.hostname
-        _ = parsed.port  # Reject netlocs whose port is outside 0-65535.
-    except ValueError as exc:
-        raise ValueError(f"invalid domain: {value!r}") from exc
-    if not host:
-        raise ValueError(f"invalid domain: {value!r}")
-    host = host.lower().strip(".")
-    if host.startswith("www."):
-        host = host[4:].strip(".")
-    if not host or len(host) > 253:
-        raise ValueError(f"invalid domain: {value!r}")
-    labels = host.split(".")
-    if any(not _FILTER_DOMAIN_LABEL.fullmatch(label) for label in labels):
-        raise ValueError(f"invalid domain: {value!r}")
-    return host
-
-
-class CollectionFilterConfig(BaseModel):
-    """Exclude individual sources before merging and allowlist merged stories before AI analysis."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    exclude_keywords: List[str] = Field(default_factory=list)
-    exclude_domains: List[str] = Field(default_factory=list)
-    exclude_authors: List[str] = Field(default_factory=list)
-    include_keywords: List[str] = Field(default_factory=list)
-
-    @field_validator("exclude_keywords", "include_keywords", "exclude_authors")
-    @classmethod
-    def normalize_text_filters(cls, values: List[str], info: ValidationInfo) -> List[str]:
-        return _normalize_filter_text_entries(values, info.field_name or "filters")
-
-    @field_validator("exclude_domains")
-    @classmethod
-    def normalize_exclude_domains(cls, values: List[str]) -> List[str]:
-        return [_normalize_filter_domain(value) for value in values]
-
-
 class CollectionConfig(BaseModel):
     """Controls which source items are fetched and muted before scoring."""
 
@@ -989,7 +958,7 @@ class CollectionConfig(BaseModel):
     # Positivity is collection_hours(), applied once before a run. This field
     # stores the configured number and does not check it again.
     time_window_hours: int = 24
-    filters: CollectionFilterConfig = Field(default_factory=CollectionFilterConfig)
+    filters: ContentFilterConfig = Field(default_factory=ContentFilterConfig)
 
     @field_validator("time_window_hours", mode="before")
     @classmethod

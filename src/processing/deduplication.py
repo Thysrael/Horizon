@@ -85,11 +85,6 @@ def merge_content(primary: ContentItem, dup: ContentItem) -> None:
 
 def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]:
     """Group by URL and requested profile route, leaving the inputs untouched."""
-    return [story for story, _ in merge_cross_source_groups(items)]
-
-
-def merge_cross_source_groups(items: list[ContentItem]) -> list[tuple[ContentItem, list[ContentItem]]]:
-    """Return merged stories alongside the original sources contributing to each."""
     url_groups: dict[tuple[object, ...], list[ContentItem]] = defaultdict(list)
     for position, item in enumerate(items):
         if item.metadata.get(URL_IS_FALLBACK_KEY):
@@ -102,7 +97,7 @@ def merge_cross_source_groups(items: list[ContentItem]) -> list[tuple[ContentIte
     for group in url_groups.values():
         copies = [item.model_copy(deep=True) for item in group]
         if len(copies) == 1:
-            merged.append((copies[0], group))
+            merged.append(copies[0])
             continue
 
         primary = max(
@@ -126,7 +121,7 @@ def merge_cross_source_groups(items: list[ContentItem]) -> list[tuple[ContentIte
         primary.metadata["merged_sources"] = list(
             dict.fromkeys(item.source_type.value for item in copies)
         )
-        merged.append((primary, group))
+        merged.append(primary)
 
     return merged
 

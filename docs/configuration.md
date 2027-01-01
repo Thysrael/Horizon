@@ -878,8 +878,7 @@ leaves existing configs unchanged:
     "filters": {
       "exclude_keywords": [],
       "exclude_domains": [],
-      "exclude_authors": [],
-      "include_keywords": []
+      "exclude_authors": []
     }
   }
 }
@@ -894,15 +893,12 @@ leaves existing configs unchanged:
   lowercase). `spam.com` matches `sub.spam.com` but not `notspam.com`
 - `filters.exclude_authors`: Drop items whose author matches exactly after
   case-folding and stripping a leading `@`
-- `filters.include_keywords`: When non-empty, keep only items that match at
-  least one keyword in a contributing source’s title or body
 
 Exclude rules run on each source item before cross-source merging. Other sources
-sharing its URL can still contribute to the story. The include rule runs after
-merging and before AI analysis. Omit `filters` or leave every list empty to keep
-all items.
+sharing its URL can still contribute to the story. Omit `filters` or leave
+every list empty to keep all items.
 
-Both keyword lists ignore case. An ASCII keyword or phrase matches literally
+Keywords ignore case. An ASCII keyword or phrase matches literally
 when neither adjacent character is an ASCII letter, digit, or underscore.
 For example, `ai` matches `AI-powered` and `新AI技術` but skips `said` and
 `email`. The same rule covers punctuation in keywords such as `c++` and
