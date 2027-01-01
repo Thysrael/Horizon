@@ -11,7 +11,6 @@ from pathlib import Path
 import re
 from typing import Any
 import unicodedata
-from urllib.parse import urldefrag
 
 from ..ai.localization import LABELS
 from ..common.links import encode_digest_url
@@ -89,7 +88,7 @@ def _url_key(url: str) -> object:
     try:
         return deduplication_url_key(encoded)
     except ValueError:  # An archived link can be malformed.
-        return urldefrag(encoded)[0].rstrip("/")
+        return encoded.partition("#")[0].rstrip("/")
 
 
 @dataclass(frozen=True)

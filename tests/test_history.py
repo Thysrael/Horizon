@@ -298,6 +298,20 @@ def test_treats_tracking_and_slash_variants_as_the_same_story(tmp_path):
     assert "https://example.com:bad/atlas" not in {entry["url"] for entry in malformed}
 
 
+def test_malformed_link_with_fragment_does_not_break_history_search(tmp_path):
+    broken = "https://[::1/atlas#intro"
+    valid = "https://example.com/atlas"
+    (tmp_path / "horizon-2026-04-01.md").write_text(
+        story("Atlas preview", "First release", broken) + story("Atlas update", "New release", valid),
+        encoding="utf-8",
+    )
+    tool = HistorySearchTool(tmp_path)
+
+    assert {entry["url"] for entry in search(tool, "Atlas")} == {broken, valid}
+    [result] = search(tool, "Atlas", exclude_url="https://[::1/atlas/#details")
+    assert result["url"] == valid
+
+
 def test_history_excludes_an_arxiv_paper_linked_in_another_format(tmp_path):
     (tmp_path / "horizon-2026-04-01.md").write_text(
         story("Atlas paper", "Atlas results.", "https://arxiv.org/pdf/2409.06203.pdf"),
