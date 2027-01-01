@@ -45,7 +45,10 @@ def post_title(text: str, fallback: str = "", *, cjk_only: bool = False) -> str:
     line = (text.strip() or fallback.strip()).partition("\n")[0].strip()
     if len(line) <= 80:
         return line
-    pattern = r"[。！？]" if cjk_only else r"[.!?](?![\w.!?])|[。！？]"
+    # A period does not end the title in an ellipsis, in dotted initials such as
+    # "U.S.", or after a first fragment as short as "Dr.".
+    end = r"(?:[!?]|(?<=.{5})(?<!\.)(?<!\.\w)\.)(?![\w.!?])"
+    pattern = r"[。！？]" if cjk_only else rf"{end}|[。！？]"
     match = re.search(pattern, line)
     return line[:match.end()] if match and match.end() <= 80 else line[:80]
 

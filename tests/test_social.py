@@ -13,6 +13,10 @@ from src.scrapers.social import post_title
     ("Café au lait. Suite ", "Café au lait."),
     ("It works!🔥 ", "It works!"),
     ("What?! Really ", "What?!"),
+    ("... and more. Then ", "... and more."),
+    ("Prof. Lee is back. New ", "Prof. Lee is back."),
+    ("This is plan B. Next ", "This is plan B."),
+    ("The U.S. Senate votes. It ", "The U.S. Senate votes."),
     ("模型发布了。", "模型发布了。"),
     ("", "x" * 80),
 ])
