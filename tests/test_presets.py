@@ -51,6 +51,9 @@ def test_short_preset_terms_match_words_and_plurals():
         ("rest", "I am interested in AI"),
         ("cli", "climate"),
         ("git", "digital"),
+        ("rust", "trustworthy"),
+        ("python", "MontyPython"),
+        (".net", ".network"),
     ]:
         presets = _presets(term, term)
         assert match_domains(phrase, presets) == []
@@ -59,3 +62,4 @@ def test_short_preset_terms_match_words_and_plurals():
     assert match_sources("REST APIs", _presets("api", "api"))
     assert match_sources("GPT4", _presets("gpt", "gpt"))
     assert match_sources("关注LLM应用", _presets("llm", "llm"))
+    assert match_sources("Modern C++", _presets("c++", "c++"))

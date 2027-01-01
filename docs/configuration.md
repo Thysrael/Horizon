@@ -66,9 +66,10 @@ uv run horizon-wizard
 | `-c`, `--config PATH` | `<data-dir>/config.json` | Path to config file |
 | `-l`, `--log-level LEVEL` | `WARNING` | Logging level (DEBUG/INFO/WARNING/ERROR/CRITICAL) |
 
-The wizard checks word boundaries for preset terms of up to four English letters.
+The wizard checks word boundaries for ASCII preset terms, including `C++` and `.NET`.
 For example, `REST` matches “REST APIs” but skips “interested”.
-Three- and four-letter terms also match a plural `s` or a version number, as in `LLMs` and `GPT4`.
+Only the wizard lets three- and four-letter terms match a plural `s` or a version
+number, as in `LLMs` and `GPT4`. Exclusion filters do not expand these suffixes.
 
 ## Terminal Icons
 

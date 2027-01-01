@@ -1,31 +1,10 @@
 """Exclude source items before AI scoring without mutating collected data."""
 
-import re
 from collections import Counter
 
+from ..common.keywords import keyword_pattern
 from ..common.links import filter_domain
 from ..models import ContentFilterConfig, ContentItem
-
-
-class _KeywordMatcher:
-    """Match ASCII keywords at ASCII word edges and other keywords as folded substrings."""
-
-    def __init__(self, keywords: list[str]) -> None:
-        self.words = [
-            re.compile(r"(?<!\w)" + re.escape(word) + r"(?!\w)", re.ASCII | re.IGNORECASE)
-            for word in keywords if word.isascii()
-        ]
-        self.substrings = [word.casefold() for word in keywords if not word.isascii()]
-
-    def matches(self, item: ContentItem) -> bool:
-        for text in (item.title, item.content or ""):
-            if any(pattern.search(text) for pattern in self.words):
-                return True
-            if self.substrings:
-                folded = text.casefold()
-                if any(word in folded for word in self.substrings):
-                    return True
-        return False
 
 
 class Exclusions:
@@ -34,7 +13,7 @@ class Exclusions:
     def __init__(self, config: ContentFilterConfig):
         self.domains = set(config.exclude_domains)
         self.authors = {name.lstrip("@").casefold() for name in config.exclude_authors}
-        self.keywords = _KeywordMatcher(config.exclude_keywords) if config.exclude_keywords else None
+        self.keywords = [keyword_pattern(term) for term in config.exclude_keywords]
 
     def reason(self, item: ContentItem) -> str | None:
         if self.domains:
@@ -44,8 +23,11 @@ class Exclusions:
                     return "domain"
         if item.author and item.author.strip().lstrip("@").casefold() in self.authors:
             return "author"
-        if self.keywords and self.keywords.matches(item):
-            return "keyword"
+        if self.keywords:
+            for text in (item.title, item.content or ""):
+                folded = text.casefold()
+                if any(pattern.search(folded) for pattern in self.keywords):
+                    return "keyword"
         return None
 
     def apply(self, items: list[ContentItem]) -> tuple[list[ContentItem], Counter[str]]:
