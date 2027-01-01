@@ -246,6 +246,8 @@ class BlueskyScraper(BaseScraper):
         if not isinstance(embed, dict):
             return ""
         media = embed.get("media") if isinstance(embed.get("media"), dict) else embed
+        if media.get("$type") in ("app.bsky.embed.gallery", "app.bsky.embed.gallery#view"):
+            return join_field(media.get("items"), "alt")
         images = media.get("images")
         return join_field(images if isinstance(images, list) else [media], "alt")
 
