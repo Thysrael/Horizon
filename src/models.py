@@ -799,7 +799,7 @@ def _normalize_filter_domain(value: str) -> str:
 
 
 class CollectionFilterConfig(BaseModel):
-    """Deterministic mute/allowlist applied to collected items before AI analysis."""
+    """Exclude individual sources before merging and allowlist merged stories before AI analysis."""
 
     model_config = ConfigDict(extra="forbid")
 

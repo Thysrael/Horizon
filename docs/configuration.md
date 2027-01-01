@@ -779,7 +779,7 @@ leaves existing configs unchanged:
 
 - `time_window_hours`: Fetch content from last N hours
 - `filters.exclude_keywords`: Drop items whose title or body contains any of
-  these substrings (case-insensitive)
+  these keywords
 - `filters.exclude_domains`: Drop items whose URL host — or a string
   `metadata.external_url` / `metadata.card_url` — is this domain or a subdomain.
   Configured values are normalized (scheme, path, port, leading `www.` / `.`,
@@ -787,12 +787,18 @@ leaves existing configs unchanged:
 - `filters.exclude_authors`: Drop items whose author matches exactly after
   case-folding and stripping a leading `@`
 - `filters.include_keywords`: When non-empty, keep only items that match at
-  least one substring in the title or body. Exclude rules always take
-  precedence over this allowlist
+  least one keyword in a contributing source’s title or body
 
-Filters run after cross-source duplicate merging and before AI analysis, so
-muted items never consume scoring tokens. Omit `filters` or leave every list
-empty to keep previous behavior.
+Exclude rules run on each source item before cross-source merging. Other sources
+sharing its URL can still contribute to the story. The include rule runs after
+merging and before AI analysis. Omit `filters` or leave every list empty to keep
+all items.
+
+Both keyword lists ignore case. An ASCII keyword or phrase matches literally
+when neither adjacent character is an ASCII letter, digit, or underscore.
+For example, `ai` matches `AI-powered` and `新AI技術` but skips `said` and
+`email`. The same rule covers punctuation in keywords such as `c++` and
+`.net`. Keywords containing any non-ASCII character match as substrings.
 
 The runtime `digest` section controls final section order and optional balanced
 digest limits:

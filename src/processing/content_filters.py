@@ -1,5 +1,6 @@
 """Deterministic mute/allowlist filters applied before AI analysis."""
 
+import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -19,25 +20,48 @@ class ContentFilterResult:
     dropped_by_reason: dict[str, int]
 
 
+class _KeywordMatcher:
+    """Match ASCII keywords at ASCII word edges and other keywords as folded substrings."""
+
+    def __init__(self, keywords: list[str]) -> None:
+        self.words = [
+            re.compile(r"(?<!\w)" + re.escape(word) + r"(?!\w)", re.ASCII | re.IGNORECASE)
+            for word in keywords if word.isascii()
+        ]
+        self.substrings = [word.casefold() for word in keywords if not word.isascii()]
+
+    def matches(self, item: ContentItem) -> bool:
+        for text in (item.title, item.content or ""):
+            if any(pattern.search(text) for pattern in self.words):
+                return True
+            if self.substrings:
+                folded = text.casefold()
+                if any(word in folded for word in self.substrings):
+                    return True
+        return False
+
+
 def apply_content_filters(
     items: list[ContentItem],
     filters: CollectionFilterConfig,
 ) -> ContentFilterResult:
-    """Drop noisy items by domain, author, or keyword before scoring.
+    """Apply both stages to items that need no cross-source merging."""
+    excluded = apply_exclusions(items, filters)
+    if not filters.include_keywords:
+        return excluded
+    included = apply_inclusions([(item, [item]) for item in excluded.items], filters)
+    return ContentFilterResult(
+        included.items,
+        excluded.dropped_count + included.dropped_count,
+        excluded.dropped_by_reason | included.dropped_by_reason,
+    )
 
-    Exclude rules always win over ``include_keywords``. Input order is preserved.
-    An empty filter config is a no-op.
-    """
-    if not (
-        filters.exclude_keywords
-        or filters.exclude_domains
-        or filters.exclude_authors
-        or filters.include_keywords
-    ):
-        return ContentFilterResult(items=items, dropped_count=0, dropped_by_reason={})
 
-    exclude_keywords = [keyword.casefold() for keyword in filters.exclude_keywords]
-    include_keywords = [keyword.casefold() for keyword in filters.include_keywords]
+def apply_exclusions(items: list[ContentItem], filters: CollectionFilterConfig) -> ContentFilterResult:
+    """Remove muted source items before cross-source merging."""
+    if not (filters.exclude_domains or filters.exclude_authors or filters.exclude_keywords):
+        return ContentFilterResult(items, 0, {})
+    exclude_keywords = _KeywordMatcher(filters.exclude_keywords)
     exclude_domains = list(filters.exclude_domains)
     exclude_authors = {
         author.strip().lstrip("@").casefold()
@@ -53,7 +77,6 @@ def apply_content_filters(
             exclude_domains=exclude_domains,
             exclude_authors=exclude_authors,
             exclude_keywords=exclude_keywords,
-            include_keywords=include_keywords,
         )
         if reason is None:
             kept.append(item)
@@ -77,17 +100,14 @@ def _drop_reason(
     *,
     exclude_domains: list[str],
     exclude_authors: set[str],
-    exclude_keywords: list[str],
-    include_keywords: list[str],
+    exclude_keywords: _KeywordMatcher,
 ) -> str | None:
     if exclude_domains and _item_matches_domain(item, exclude_domains):
         return "domain"
     if exclude_authors and _item_matches_author(item, exclude_authors):
         return "author"
-    if exclude_keywords and _item_matches_keywords(item, exclude_keywords):
+    if exclude_keywords.matches(item):
         return "keyword"
-    if include_keywords and not _item_matches_keywords(item, include_keywords):
-        return "not_included"
     return None
 
 
@@ -139,7 +159,13 @@ def _item_matches_author(item: ContentItem, blocked_authors: set[str]) -> bool:
     return bool(author) and author in blocked_authors
 
 
-def _item_matches_keywords(item: ContentItem, keywords: list[str]) -> bool:
-    title = item.title.casefold()
-    body = (item.content or "").casefold()
-    return any(keyword in title or keyword in body for keyword in keywords)
+def apply_inclusions(
+    groups: list[tuple[ContentItem, list[ContentItem]]], filters: CollectionFilterConfig
+) -> ContentFilterResult:
+    """Keep merged stories when any contributing title or body matches the allowlist."""
+    if not filters.include_keywords:
+        return ContentFilterResult([story for story, _ in groups], 0, {})
+    matcher = _KeywordMatcher(filters.include_keywords)
+    kept = [story for story, sources in groups if any(matcher.matches(item) for item in sources)]
+    dropped = len(groups) - len(kept)
+    return ContentFilterResult(kept, dropped, {"not_included": dropped} if dropped else {})

@@ -81,6 +81,30 @@ def test_exclude_keywords_title_content_case_and_non_match() -> None:
     assert result.dropped_by_reason == {"keyword": 2}
 
 
+@pytest.mark.parametrize(("keyword", "text", "matches"), [
+    ("ai", "said", False),
+    ("ai", "email", False),
+    ("ai", "AI", True),
+    ("ai", "AI-powered", True),
+    ("ai", "学AI技術", True),
+    ("ai", "あAIい", True),
+    ("ai", "AI_tools", False),
+    ("c++", "using C++.", True),
+    ("c++", "abc++", False),
+    (".net", "(.NET)", True),
+    (".net", ".network", False),
+    ("machine learning", "機械Machine Learning!", True),
+    ("machine learning", "machine learnings", False),
+    ("straße", "HauptSTRASSEn", True),
+])
+def test_keyword_matching(keyword: str, text: str, matches: bool) -> None:
+    item = make_item(content=text)
+    excluded = apply_content_filters([item], make_filters(exclude_keywords=[keyword]))
+    included = apply_content_filters([item], make_filters(include_keywords=[keyword]))
+    assert excluded.items == ([] if matches else [item])
+    assert included.items == ([item] if matches else [])
+
+
 def test_exclude_keywords_does_not_match_across_title_content_boundary() -> None:
     item = make_item("split", title="sp", content="am news")
     result = apply_content_filters([item], make_filters(exclude_keywords=["spam"]))
@@ -270,6 +294,7 @@ def test_collect_for_digest_filters_items_before_ai_analysis_and_logs_summary() 
             "time_window_hours": 24,
             "filters": {
                 "exclude_keywords": ["spam"],
+                "include_keywords": ["release"],
                 "exclude_domains": ["blocked.com"],
                 "exclude_authors": ["muted"],
             },
@@ -280,12 +305,19 @@ def test_collect_for_digest_filters_items_before_ai_analysis_and_logs_summary() 
     keep = make_item("keep", title="Useful news", url="https://example.com/keep")
     keyword_drop = make_item("kw", title="This is SPAM today", url="https://example.com/spam")
     domain_drop = make_item("dom", title="Fine title", url="https://blocked.com/ad")
-    author_drop = make_item("auth", title="Also fine", url="https://example.com/auth", author="@Muted")
+    author_drop = make_item("auth", title="Also fine", url=str(keep.url), content="Muted source text", author="@Muted")
+    secondary = make_item("hn", title="Release notes", url=str(keep.url), content="Notes")
+    secondary.source_type = SourceType.HACKERNEWS
+    unrelated = make_item("unrelated", url="https://example.com/unrelated")
+    muted_release = make_item(
+        "muted-release", url=str(unrelated.url), title="Release announcement", author="@Muted",
+    )
+    muted_release.source_type = SourceType.HACKERNEWS
     report = FetchReport([
         SourceFetchOutcome(
             "RSS Feeds",
             "success",
-            [keep, keyword_drop, domain_drop, author_drop],
+            [keep, keyword_drop, domain_drop, author_drop, secondary, unrelated, muted_release],
         )
     ])
     orchestrator.collector.fetch = AsyncMock(return_value=report)
@@ -298,11 +330,15 @@ def test_collect_for_digest_filters_items_before_ai_analysis_and_logs_summary() 
 
     assert collected_report is report
     assert [item.id for item in filtered] == ["keep"]
+    assert "Muted source text" not in filtered[0].content
+    assert "Notes" in filtered[0].content
     output = console.file.getvalue()
+    assert "Merged 1 cross-source duplicates" in output
+    assert "not_included: 1" in output
     assert "before AI analysis" in output
-    assert "Filtered 3 items" in output
+    assert "Filtered 5 items" in output
     assert "domain: 1" in output
-    assert "author: 1" in output
+    assert "author: 2" in output
     assert "keyword: 1" in output
 
     asyncio.run(orchestrator.run())
