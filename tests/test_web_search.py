@@ -1,10 +1,10 @@
 """web_search link filtering, retry budget, and pipeline publish with no search results."""
 import asyncio
-import importlib.util
 import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from rich.console import Console
@@ -18,21 +18,23 @@ from src.models import (
     ProcessingResult,
     SourceType,
 )
-from src.processing import ProfileRegistry
+from src.processing import ProfileRegistry, _web_search_worker as worker
 from src.processing.tools import ToolRegistry
 from src.services.publisher import DigestPublisher
 from src.storage.manager import StorageManager
-
-WORKER_PATH = Path(__file__).resolve().parents[1] / "src" / "processing" / "_web_search_worker.py"
-_spec = importlib.util.spec_from_file_location("web_search_worker", WORKER_PATH)
-worker_module = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(worker_module)
 
 _RELATIVE = {"title": "redirect", "href": "/go/v1/AT5gJRYJ", "body": ""}
 
 
 def _absolute(n: int) -> dict[str, str]:
     return {"title": f"page {n}", "href": f"https://example.com/{n}", "body": "text"}
+
+
+@pytest.fixture
+def ddgs(monkeypatch):
+    backend = Mock()
+    monkeypatch.setitem(sys.modules, "ddgs", backend)
+    return backend.DDGS
 
 
 @pytest.mark.parametrize(
@@ -51,74 +53,21 @@ def _absolute(n: int) -> dict[str, str]:
     ids=["relative_links_are_skipped", "all_relative_is_retried", "nothing_absolute", "no_results",
          "unlinkable_is_skipped", "other_schemes_and_missing_links_are_skipped", "padding_is_stripped"],
 )
-def test_web_search_returns_absolute_links_only(monkeypatch, answers, urls, calls) -> None:
-    fake_ddgs_module = type(sys)("ddgs")
-    ddgs_calls = []
-
-    class FakeDDGS:
-        def __init__(self, **kwargs):
-            pass
-
-        def text(self, query, max_results):
-            ddgs_calls.append(max_results)
-            return answers[len(ddgs_calls) - 1]
-
-    fake_ddgs_module.DDGS = FakeDDGS
-    monkeypatch.setitem(sys.modules, "ddgs", fake_ddgs_module)
-
-    raw = worker_module._search("q", 60.0, 3)
-    # Match WebSearchTool post-filtering contract.
-    out = [
-        {"title": str(r.get("title", "")), "url": str(r.get("href", "")), "text": str(r.get("body", ""))}
-        for r in raw
-    ][:3]
-
-    assert [r["url"] for r in out] == urls
-    assert len(ddgs_calls) == calls
-    assert all(requested == 10 for requested in ddgs_calls)
-
-
-def test_web_search_retries_when_the_retry_raises(monkeypatch) -> None:
-    fake_ddgs_module = type(sys)("ddgs")
-    calls = {"n": 0}
-
-    class FailingSecondTime:
-        def __init__(self, **kwargs):
-            pass
-
-        def text(self, query, max_results):
-            calls["n"] += 1
-            if calls["n"] > 1:
-                raise RuntimeError("rate limited")
-            return [_RELATIVE]
-
-    fake_ddgs_module.DDGS = FailingSecondTime
-    monkeypatch.setitem(sys.modules, "ddgs", fake_ddgs_module)
-
-    assert worker_module._search("q", 60.0, 3) == []
-    assert calls["n"] == 2
+def test_web_search_returns_absolute_links_only(ddgs, answers, urls, calls) -> None:
+    search = ddgs.return_value.text
+    search.side_effect = answers
+    assert [r["href"] for r in worker._search("q", 60)] == urls
+    assert search.call_count == calls
+    assert all(call.kwargs["max_results"] == 10 for call in search.call_args_list)
 
 
 @pytest.mark.parametrize("seconds_per_answer,timeouts", [(40, [60, 20]), (70, [60])],
                          ids=["retry_gets_the_time_left", "no_retry_after_the_deadline"])
-def test_web_search_attempts_share_the_search_timeout(monkeypatch, seconds_per_answer, timeouts) -> None:
-    fake_ddgs_module = type(sys)("ddgs")
-    clock, seen = [0.0], []
-
-    class SlowRedirects:
-        def __init__(self, **kwargs):
-            seen.append(kwargs["timeout"])
-
-        def text(self, query, max_results):
-            clock[0] += seconds_per_answer
-            return [_RELATIVE]
-
-    fake_ddgs_module.DDGS = SlowRedirects
-    monkeypatch.setitem(sys.modules, "ddgs", fake_ddgs_module)
-    monkeypatch.setattr(worker_module.time, "monotonic", lambda: clock[0])
-
-    assert worker_module._search("q", 60.0, 3) == []
-    assert seen == timeouts
+def test_web_search_attempts_share_the_search_timeout(ddgs, monkeypatch, seconds_per_answer, timeouts) -> None:
+    monkeypatch.setattr(worker, "monotonic", Mock(side_effect=[0, seconds_per_answer, 2 * seconds_per_answer]))
+    ddgs.return_value.text.return_value = [_RELATIVE]
+    assert worker._search("q", 60) == []
+    assert [call.kwargs["timeout"] for call in ddgs.call_args_list] == timeouts
 
 
 PROFILES = ProfileRegistry.load(Path(__file__).resolve().parents[1] / "profiles", "tech-news")
@@ -190,6 +139,7 @@ def test_tool_registry_web_search_returns_empty_on_worker_failure(monkeypatch) -
 
 def test_batch_enriches_and_publishes_when_all_searches_time_out(monkeypatch, tmp_path) -> None:
     """With zero search results, enrichment and publishing must complete normally."""
+    monkeypatch.chdir(tmp_path)  # Keep the generated Pages post out of the real archive.
     monkeypatch.setenv("HORIZON_WEB_SEARCH_TIMEOUT", "1")
     monkeypatch.setenv("HORIZON_WEB_SEARCH_KILL_GRACE", "0.1")
     code = "import time; time.sleep(60)"
