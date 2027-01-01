@@ -91,6 +91,20 @@ def test_author_feed_and_keyword_search():
     assert search.profile == "tech-news"
 
 
+def test_category_is_kept_per_user_and_query():
+    def handler(request):
+        if "actor" in request.url.params:
+            return httpx.Response(200, json=feed(post("abc")))
+        return httpx.Response(200, json={"posts": [post("hit")]})
+
+    result = fetch(
+        handler,
+        users=[dict(USER, category="social")],
+        keywords=[dict(SEARCH, category="oss")],
+    )
+    assert [item.metadata.get("category") for item in result.items] == ["social", "oss"]
+
+
 @pytest.mark.parametrize("handle", ["handle.invalid", ""])
 def test_post_link_uses_did_when_author_has_no_resolvable_handle(handle):
     author = {"did": "did:plc:jay", "handle": handle, "displayName": "Jay"}

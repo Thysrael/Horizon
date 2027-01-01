@@ -720,6 +720,7 @@ Bluesky scraping uses the unauthenticated ATProto AppView HTTP API, so no app pa
 - `exclude_replies` / `exclude_reposts` — user-feed filters (defaults: `true`)
 - `lang` — optional language filter for keyword search
 - `sort` — keyword search order: `"latest"` (default) or `"top"`
+- `category` — optional tag for balanced digest grouping; set per user or query
 - `profile` — optional processing profile on the source, a user, or a query
 
 Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early. A failing handle or query is reported without aborting the rest of the Bluesky fetch.
@@ -913,6 +914,8 @@ All source types support a `category` field: `sources.rss[].category`,
 `sources.github[].category`, `sources.hackernews.category`,
 `sources.reddit.subreddits[].category`, `sources.reddit.users[].category`,
 `sources.telegram.channels[].category`, `sources.twitter.category`,
+`sources.bluesky.users[].category`, `sources.bluesky.keywords[].category`,
+`sources.mastodon.accounts[].category`, `sources.mastodon.hashtags[].category`,
 `sources.openbb.watchlists[].category`,
 `sources.gdelt.category`, and `sources.google_news.category`.
 Sources without a category set enter the default group.

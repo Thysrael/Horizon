@@ -195,6 +195,7 @@ class BlueskyScraper(BaseScraper):
             "reposts": count_or_zero(post.get("repostCount")),
             "replies": count_or_zero(post.get("replyCount")),
             "external_url": card_url or None,
+            "category": cfg.category,
         }
         if is_repost:
             metadata.update(repost_metadata(parse_timestamp(created_at), reposted_at))
