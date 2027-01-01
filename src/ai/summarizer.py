@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .localization import (  # noqa: F401  (LABELS re-exported)
-    LABELS, block_lead, get_labels, isolate, isolate_ltr, normalize_language,
+    LABELS, block_lead, get_labels, inherited_locale, isolate, isolate_ltr, normalize_language,
 )
 from .markdown_utils import MARKDOWN_BACKSLASH_RE
 from ..common.links import encode_digest_url, http_link
@@ -140,13 +140,10 @@ class DailySummarizer:
 
     def profile_name(self, profile_id: str, language: str) -> str:
         names = self.profile_names.get(profile_id, {})
-        return names.get(
-            locale_key(language),
-            names.get(
-                "default",
-                profile_id.replace("-", " ").replace("_", " ").title(),
-            ),
-        )
+        for key in (locale_key(language), inherited_locale(language), "default"):
+            if key in names:
+                return names[key]
+        return profile_id.replace("-", " ").replace("_", " ").title()
 
     def build_view(
         self,

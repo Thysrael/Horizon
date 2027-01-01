@@ -139,7 +139,8 @@ locale can opt in to sharing its labels with regional variants by setting
 `"inherit_regions": true` alongside `"direction"` in its JSON file. This defaults
 to false. Arabic, French and Russian opt in. Only a two-letter or three-digit
 region qualifies. For example, `fr-CA` inherits French labels, while `ar-Latn`
-and `zh-TW` fall back to English. This affects fixed labels only. AI-generated
+and `zh-TW` fall back to English. This affects fixed labels and the profile names
+used as section headings. AI-generated
 content still follows the requested language.
 
 Label and profile name lookups ignore case and treat `_` and `-` alike. For example,
