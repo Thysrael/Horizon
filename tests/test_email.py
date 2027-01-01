@@ -291,6 +291,22 @@ def test_send_daily_summary_does_not_double_escape_summary_text(render_email):
     assert "<code>#AI R&amp;D</code>" in html_body
 
 
+def test_send_daily_summary_keeps_link_parameters_in_plain_text(render_email):
+    from src.ai.summarizer import _safe_url
+
+    # &copy must not turn into a copyright sign either.
+    url = "https://en.wikipedia.org/w/index.php?title=Horizon&diff=2&oldid=1&copy=3"
+    text_body, html_body = render_email(
+        f"## [Changes]({_safe_url(url)})\n\nUse &amp;amp; here.\n\n"
+        f'<details><summary>References</summary><ul><li><a href="{_safe_url(url)}">Diff</a></li></ul></details>'
+    )
+
+    assert f"## [Changes]({url})" in text_body
+    assert f"- [Diff]({url})" in text_body
+    assert "Use &amp;amp; here." in text_body
+    assert [link["href"] for link in BeautifulSoup(html_body, "html.parser").find_all("a")] == [url, url]
+
+
 def test_send_daily_summary_cleans_app_generated_markdown_html(render_email):
     summary = """# Daily
 
