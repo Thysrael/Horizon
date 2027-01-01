@@ -309,13 +309,15 @@ across languages; cache hits and billing depend on the provider.
 
 ### Web search timeouts
 
-`web_search` bounds each search with `HORIZON_WEB_SEARCH_TIMEOUT` (default `60`
-seconds), passing the timeout to `DDGS` and wrapping the call in
-`asyncio.wait_for` so a stalled lookup returns no results and lets enrichment
-continue. Because `asyncio.wait_for` cannot terminate a blocked worker thread,
-`asyncio.run()` may still wait for that thread at shutdown; enforcing a hard
-process limit relies on the shell's `timeout` command (configured via
-`HORIZON_RUN_TIMEOUT_SEC` in `scripts/daily-run.sh`, default `3600` seconds).
+`web_search` runs each search in a child process (`src/processing/_web_search_worker.py`)
+bounded by `HORIZON_WEB_SEARCH_TIMEOUT` (default `60` seconds) plus a short kill-and-reap
+grace (`HORIZON_WEB_SEARCH_KILL_GRACE`, default `5` seconds). A stalled or timed-out
+lookup is killed and returns no results so enrichment can continue with the source
+material. Running `DDGS` in child processes also isolates `primp` client and logger
+threads from the parent process, so a `primp` deadlock or timeout cannot leave worker
+threads running inside the main process after `asyncio.wait_for` returns. The shell
+`timeout` command (`HORIZON_RUN_TIMEOUT_SEC` in `scripts/daily-run.sh`, default `3600`
+seconds) remains as an outer guard for whole-run hangs unrelated to `web_search`.
 
 ### Historical news search
 
