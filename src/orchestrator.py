@@ -19,6 +19,7 @@ from .ai.analyzer import ContentAnalyzer
 from .ai.enricher import ContentEnricher, EnrichmentBatchResult
 from .ai.tokens import reset_usage
 from .processing import ProfileRegistry, deduplication, filtering
+from .processing.content_filters import apply_exclusions, apply_inclusions
 from .processing.filtering import BalancedDigestResult
 from .processing.selection import DigestSelector, FilteringPipelineResult
 from .processing.tools import ToolRegistry
@@ -163,17 +164,31 @@ class HorizonOrchestrator:
         return (await self.collector.fetch(since)).items
 
     async def collect_for_digest(self, since: datetime) -> tuple[FetchReport, list[ContentItem]]:
-        """Keep source diagnostics and pre-merge counts alongside the items to score."""
+        """Exclude muted sources, merge duplicates, then apply the story allowlist."""
         report = await self.collector.fetch(since)
         total = report.total_fetched
         self.console.print(f"{self.icons['fetched']} Fetched {total} items from all sources\n")
-        merged = self.merge_cross_source_duplicates(report.items)
-        if len(merged) < total:
+        filters = self.config.collection.filters
+        excluded = apply_exclusions(report.items, filters)
+        merged = deduplication.merge_cross_source_groups(excluded.items)
+        duplicate_count = len(excluded.items) - len(merged)
+        if duplicate_count:
             self.console.print(
-                f"{self.icons['merge']} Merged {total - len(merged)} cross-source duplicates "
+                f"{self.icons['merge']} Merged {duplicate_count} cross-source duplicates "
                 f"→ {len(merged)} unique items\n"
             )
-        return report, merged
+        result = apply_inclusions(merged, filters)
+        dropped = excluded.dropped_count + result.dropped_count
+        if dropped:
+            reasons = excluded.dropped_by_reason | result.dropped_by_reason
+            breakdown = ", ".join(
+                f"{reason}: {count}" for reason, count in reasons.items()
+            )
+            self.console.print(
+                f"{self.icons['cleanup']} Filtered {dropped} items "
+                f"before AI analysis ({breakdown})\n"
+            )
+        return report, result.items
 
     def merge_cross_source_duplicates(self, items: List[ContentItem]) -> List[ContentItem]:
         """Merge same-URL items using the same content policy as topic dedup."""

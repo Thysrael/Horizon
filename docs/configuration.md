@@ -867,18 +867,46 @@ configuration. Each profile can use a different `threshold`; set it to `null` or
 omit that profile's settings to disable score filtering. See [Processing
 Profiles](profiles.md#filtering) and [Scoring](scoring.md).
 
-The runtime `collection` section controls the fetch window and contains only
-`time_window_hours`:
+The runtime `collection` section controls the fetch window and optional
+pre-scoring content filters. Empty `filters` (the default) is a no-op and
+leaves existing configs unchanged:
 
 ```json
 {
   "collection": {
-    "time_window_hours": 24
+    "time_window_hours": 24,
+    "filters": {
+      "exclude_keywords": [],
+      "exclude_domains": [],
+      "exclude_authors": [],
+      "include_keywords": []
+    }
   }
 }
 ```
 
 - `time_window_hours`: Fetch content from last N hours
+- `filters.exclude_keywords`: Drop items whose title or body contains any of
+  these keywords
+- `filters.exclude_domains`: Drop items whose URL host — or a string
+  `metadata.external_url` / `metadata.card_url` — is this domain or a subdomain.
+  Configured values are normalized (scheme, path, port, leading `www.` / `.`,
+  lowercase). `spam.com` matches `sub.spam.com` but not `notspam.com`
+- `filters.exclude_authors`: Drop items whose author matches exactly after
+  case-folding and stripping a leading `@`
+- `filters.include_keywords`: When non-empty, keep only items that match at
+  least one keyword in a contributing source’s title or body
+
+Exclude rules run on each source item before cross-source merging. Other sources
+sharing its URL can still contribute to the story. The include rule runs after
+merging and before AI analysis. Omit `filters` or leave every list empty to keep
+all items.
+
+Both keyword lists ignore case. An ASCII keyword or phrase matches literally
+when neither adjacent character is an ASCII letter, digit, or underscore.
+For example, `ai` matches `AI-powered` and `新AI技術` but skips `said` and
+`email`. The same rule covers punctuation in keywords such as `c++` and
+`.net`. Keywords containing any non-ASCII character match as substrings.
 
 The CLI dates each digest by the UTC day when collection starts, even if
 processing finishes after midnight. Runs that start on the same UTC day
