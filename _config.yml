@@ -6,6 +6,11 @@ url: "https://thysrael.github.io" # the base hostname & protocol for your site, 
 
 # Build settings
 markdown: kramdown
+kramdown:
+  # Keep the "--" of command-line options such as --help. kramdown would show a dash.
+  typographic_symbols:
+    ndash: "--"
+    mdash: "---"
 future: true # Allow future posts to be published
 plugins:
   - jekyll-feed
