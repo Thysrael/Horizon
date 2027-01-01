@@ -338,8 +338,9 @@ Users and keyword queries are fetched independently, so one failing handle or qu
 - `min_likes` — minimum like count
 - `exclude_replies` / `exclude_reposts` — author-feed filters (defaults: `true`)
 - `lang` / `sort` — keyword-search language and `"latest"` / `"top"` ordering
+- `category` — optional tag for balanced digest grouping; set per user or query
 
-**Extracted data**: canonical `https://bsky.app/profile/{handle}/post/{rkey}` URL, a concise title from the first line or sentence (or an external embed title, quoted post, or image description), post text plus external embed title/description/URI, quoted post text, and image and video descriptions in `content` (labeled "Media description" when the post has other text), and metadata for `handle`, `display_name`, `likes`, `reposts`, `replies`, `external_url`, and `query` when the item came from keyword search.
+**Extracted data**: canonical `https://bsky.app/profile/{handle}/post/{rkey}` URL, a concise title from the first line or sentence (or an external embed title, quoted post, or image description), post text plus external embed title/description/URI, quoted post text, and image and video descriptions in `content` (labeled "Media description" when the post has other text), and metadata for `handle`, `display_name`, `likes`, `reposts`, `replies`, `external_url`, `query` when the item came from keyword search, and `category`.
 
 ## Mastodon
 
@@ -393,7 +394,7 @@ Accounts and hashtags are fetched independently, so one failing target does not 
 - `local` — hashtag-only; limit results to the selected instance
 - `fetch_limit` — statuses requested per account or hashtag (default: `40`, API cap `40`)
 - `min_favourites` — minimum favourite count
-- `exclude_replies` / `exclude_reblogs` — skip replies and, on account feeds, boosts (defaults: `true`)
+- `exclude_replies` / `exclude_reblogs` — skip replies (including boosted replies) and, on account feeds, boosts (defaults: `true`)
 - `language` — optional case-insensitive `status.language` filter
 
 **Extracted data**: canonical status URL, a concise title from the first line or sentence (or a content warning, link card, poll option, or media description), plain-text content plus card, poll, and media description text, and metadata for `instance`, `acct`, `display_name`, `favourites`, `reblogs`, `replies`, `language`, `card_url`, `hashtag` when the item came from a hashtag fetch, and `category`. `instance` identifies the server queried; `acct` retains the home domain of remote authors, e.g. `bob@fosstodon.org`.

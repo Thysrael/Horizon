@@ -720,6 +720,7 @@ Bluesky scraping uses the unauthenticated ATProto AppView HTTP API, so no app pa
 - `exclude_replies` / `exclude_reposts` — user-feed filters (defaults: `true`)
 - `lang` — optional language filter for keyword search
 - `sort` — keyword search order: `"latest"` (default) or `"top"`
+- `category` — optional tag for balanced digest grouping; set per user or query
 - `profile` — optional processing profile on the source, a user, or a query
 
 Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early. A failing handle or query is reported without aborting the rest of the Bluesky fetch.
@@ -773,7 +774,7 @@ Horizon uses the public Mastodon REST API without a login or app token. Some ins
 - `local` — when `true`, hashtag results are limited to the selected instance
 - `fetch_limit` — statuses requested per account or hashtag (default: `40`, API cap `40`)
 - `min_favourites` — skip statuses with fewer favourites than this threshold (default: `0`)
-- `exclude_replies` — skip replies (defaults: `true`; also sent to the account statuses API)
+- `exclude_replies` — skip replies, including boosted replies (defaults: `true`; also sent to the account statuses API)
 - `exclude_reblogs` — skip boosts on account feeds (default: `true`; also sent to the account statuses API)
 - `language` — optional case-insensitive match against `status.language`
 - `category` — optional tag for balanced digest grouping; set per account or hashtag
@@ -913,6 +914,8 @@ All source types support a `category` field: `sources.rss[].category`,
 `sources.github[].category`, `sources.hackernews.category`,
 `sources.reddit.subreddits[].category`, `sources.reddit.users[].category`,
 `sources.telegram.channels[].category`, `sources.twitter.category`,
+`sources.bluesky.users[].category`, `sources.bluesky.keywords[].category`,
+`sources.mastodon.accounts[].category`, `sources.mastodon.hashtags[].category`,
 `sources.openbb.watchlists[].category`,
 `sources.gdelt.category`, and `sources.google_news.category`.
 Sources without a category set enter the default group.
