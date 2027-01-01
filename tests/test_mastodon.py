@@ -287,6 +287,25 @@ def test_same_status_keeps_distinct_profiles_and_prefers_config_order():
     ]
 
 
+@pytest.mark.parametrize("exclude_replies", [True, False])
+def test_account_filters_replies_inside_boosts(exclude_replies):
+    payload = [
+        status("boost-1", "", reblog=status("reply", in_reply_to_id="99")),
+        status("boost-2", "", reblog=status("original")),
+    ]
+
+    def handler(request):
+        if request.url.path.endswith("/accounts/lookup"):
+            return lookup()
+        return httpx.Response(200, json=payload)
+
+    account = dict(ACCOUNT, exclude_reblogs=False, exclude_replies=exclude_replies)
+    result = fetch(handler, accounts=[account])
+    assert [item.title for item in result.items] == (
+        ["original"] if exclude_replies else ["reply", "original"]
+    )
+
+
 def test_boost_uses_reblogged_status_when_own_content_is_empty():
     original = status(
         "orig-99", "Boosted post body", created_at="2026-01-01T00:00:00Z",

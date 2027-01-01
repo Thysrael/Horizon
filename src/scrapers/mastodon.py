@@ -136,14 +136,14 @@ class MastodonScraper(BaseScraper):
         reblog = entry.get("reblog")
         if isinstance(cfg, MastodonAccountConfig) and cfg.exclude_reblogs and reblog:
             return None
-        if cfg.exclude_replies and entry.get("in_reply_to_id"):
+        source = reblog if isinstance(reblog, dict) else entry
+        if cfg.exclude_replies and (entry.get("in_reply_to_id") or source.get("in_reply_to_id")):
             return None
 
         published_at = parse_timestamp(entry.get("created_at"))
         if published_at is None or published_at < since:
             return None
 
-        source = reblog if isinstance(reblog, dict) else entry
         favourites = count_or_zero(source.get("favourites_count"))
         if favourites < cfg.min_favourites:
             return None

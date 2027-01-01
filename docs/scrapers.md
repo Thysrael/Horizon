@@ -393,7 +393,7 @@ Accounts and hashtags are fetched independently, so one failing target does not 
 - `local` — hashtag-only; limit results to the selected instance
 - `fetch_limit` — statuses requested per account or hashtag (default: `40`, API cap `40`)
 - `min_favourites` — minimum favourite count
-- `exclude_replies` / `exclude_reblogs` — skip replies and, on account feeds, boosts (defaults: `true`)
+- `exclude_replies` / `exclude_reblogs` — skip replies (including boosted replies) and, on account feeds, boosts (defaults: `true`)
 - `language` — optional case-insensitive `status.language` filter
 
 **Extracted data**: canonical status URL, a concise title from the first line or sentence (or a content warning, link card, poll option, or media description), plain-text content plus card, poll, and media description text, and metadata for `instance`, `acct`, `display_name`, `favourites`, `reblogs`, `replies`, `language`, `card_url`, `hashtag` when the item came from a hashtag fetch, and `category`. `instance` identifies the server queried; `acct` retains the home domain of remote authors, e.g. `bob@fosstodon.org`.
