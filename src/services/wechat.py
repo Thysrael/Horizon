@@ -21,7 +21,7 @@ from ..ai.markdown_utils import clean_app_summary_markdown
 from ..cli.icons import get_icons
 from ..common.files import atomic_write_text
 from ..common.url_security import UnsafeURLError, safe_request
-from ..models import WeChatConfig
+from ..models import WeChatConfig, language_allowed
 from ..storage.manager import StorageManager
 
 logger = logging.getLogger(__name__)
@@ -268,9 +268,14 @@ def plan_chunks(text: str, limit: int, lang: str, remaining: int = CONTEXT_MESSA
     if chunks and remaining - len(chunks) <= 2:
         footer = "\n\n> " + get_labels(lang)["wechat_budget_footer"]
         if len(footer) < limit:
-            chunks = split_text_chunks(text, limit - len(footer))
             # Remind the reader before the estimated budget runs out, even on a partial delivery.
-            chunks[min(len(chunks), max(remaining, 1)) - 1] += footer
+            last_reply = max(remaining, 1)
+            index = min(len(chunks), last_reply) - 1
+            # Reserving space in every chunk can push the end of a digest past the budget.
+            if len(chunks[index]) + len(footer) > limit:
+                chunks = split_text_chunks(text, limit - len(footer))
+                index = min(len(chunks), last_reply) - 1
+            chunks[index] += footer
     return chunks
 
 
@@ -391,7 +396,7 @@ class WeChatNotifier:
         return WeChatDeliveryResult(status, detail, sent)
 
     async def send_daily_summary(self, summary: str, lang: str) -> WeChatDeliveryResult:
-        if self.config.languages and lang not in self.config.languages:
+        if not language_allowed(lang, self.config.languages):
             return WeChatDeliveryResult(WeChatDeliveryStatus.SKIPPED, "language filtered", language_filtered=True)
         self.console.print(f"{self.icons['wechat']} Sending {lang.upper()} WeChat notification...", markup=False)
         result = await self.send_text(summary, lang)

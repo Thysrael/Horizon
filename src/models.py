@@ -4,7 +4,9 @@ from datetime import datetime, timezone
 from enum import Enum
 import re
 from typing import Annotated, Literal, Optional, List, Dict, Any, NamedTuple, Union
-from pydantic import BaseModel, ConfigDict, HttpUrl, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, HttpUrl, Field, StringConstraints, field_validator, model_validator
+
+from .common.links import filter_domain
 
 
 class SourceType(str, Enum):
@@ -271,6 +273,19 @@ class AIModelConfig(BaseModel):
         return self
 
 
+def locale_key(language: str) -> str:
+    """Normalize lookup keys without changing configured output filenames."""
+    return language.replace("_", "-").casefold()
+
+
+def language_allowed(language: str, languages: Optional[List[str]]) -> bool:
+    """Match whole output tags without changing the configured spelling."""
+    if not languages:
+        return True
+    key = locale_key(language)
+    return any(locale_key(tag) == key for tag in languages)
+
+
 class AISettings(BaseModel):
     temperature: float = 0.3
     max_tokens: int = 4096
@@ -287,7 +302,7 @@ class AISettings(BaseModel):
         invalid = [language for language in languages if not language_tag.fullmatch(language)]
         if invalid:
             raise ValueError(f"invalid language code: {invalid[0]!r}")
-        language_keys = [language.replace("_", "-").casefold() for language in languages]
+        language_keys = [locale_key(language) for language in languages]
         if len(language_keys) != len(set(language_keys)):
             raise ValueError("output languages must be unique")
         return languages
@@ -424,7 +439,7 @@ class RedditSubredditConfig(BaseModel):
     time_filter: str = (
         "day"  # hour, day, week, month, year, all (only for top/controversial)
     )
-    fetch_limit: int = 25
+    fetch_limit: int = Field(default=25, gt=0)
     min_score: int = 10
     category: Optional[str] = None
     profile: ProfileRoute = None
@@ -436,7 +451,7 @@ class RedditUserConfig(BaseModel):
     username: str  # without u/ prefix
     enabled: bool = True
     sort: str = "new"
-    fetch_limit: int = 10
+    fetch_limit: int = Field(default=10, gt=0)
     category: Optional[str] = None
     profile: ProfileRoute = None
 
@@ -476,6 +491,7 @@ class BlueskyUserConfig(BaseModel):
     min_likes: int = 0
     exclude_replies: bool = True
     exclude_reposts: bool = True
+    category: Optional[str] = None
     profile: ProfileRoute = None
 
     @field_validator("handle")
@@ -493,6 +509,7 @@ class BlueskyKeywordConfig(BaseModel):
     min_likes: int = 0
     lang: Optional[str] = None
     sort: Literal["latest", "top"] = "latest"
+    category: Optional[str] = None
     profile: ProfileRoute = None
 
 
@@ -627,7 +644,7 @@ class TwitterConfig(BaseModel):
     mode: Literal["apify", "playwright"] = "apify"
     users: List[str] = Field(default_factory=list)
     keywords: List[str] = Field(default_factory=list)
-    fetch_limit: int = 10
+    fetch_limit: int = Field(default=10, gt=0)
     category: Optional[str] = None
     profile: ProfileRoute = None
     fetch_reply_text: bool = False
@@ -653,7 +670,7 @@ class OpenBBWatchlist(BaseModel):
     symbols: List[str] = Field(default_factory=list)
     enabled: bool = True
     provider: str = "yfinance"
-    fetch_limit: int = 20
+    fetch_limit: int = Field(default=20, gt=0)
     category: Optional[str] = None
     profile: ProfileRoute = None
 
@@ -752,6 +769,35 @@ class SourcesConfig(BaseModel):
     gdelt: Optional[GDELTConfig] = None
     google_news: Optional[GoogleNewsConfig] = None
 
+    def for_profile(self, profile: str, *, include_unrouted: bool = False) -> "SourcesConfig":
+        """Restrict collection targets, keeping candidate lists intact for classification."""
+        def matches(route: ProfileRoute) -> bool:
+            key = profile_route_key(route)
+            if isinstance(key, tuple):
+                return profile in key
+            return key == profile or (include_unrouted and key == "auto")
+
+        selected = self.model_copy(deep=True)
+        for definition in SOURCE_REGISTRY.values():
+            source = getattr(selected, definition.config_field)
+            if definition.config_is_list:
+                source[:] = [target for target in source if matches(target.profile)]
+            elif source is None or not source.enabled:
+                continue
+            elif not definition.item_fields or isinstance(source, TwitterConfig):
+                # Twitter users and keywords are strings, routed by the whole section.
+                source.enabled = matches(source.profile)
+            else:
+                # Bluesky allows individual targets to override the section's route.
+                default = getattr(source, "profile", None)
+                for field in definition.item_fields:
+                    targets = getattr(source, field)
+                    targets[:] = [
+                        target for target in targets
+                        if matches(target.profile if target.profile is not None else default)
+                    ]
+        return selected
+
     def enabled_target_counts(self) -> dict[str, int]:
         """Count configured targets, not empty source sections or fetched stories."""
         counts = {}
@@ -815,18 +861,31 @@ class WeChatConfig(BaseModel):
 class EmailConfig(BaseModel):
     """Email configuration for updates/subscriptions."""
 
-    imap_server: str
+    imap_server: str = ""
     imap_port: int = 993
     imap_enabled: bool = True
-    smtp_server: str
+    smtp_server: str = ""
     smtp_port: int = 465
     smtp_username: Optional[str] = None
-    email_address: str
+    email_address: str = ""
     password_env: str = "EMAIL_PASSWORD"
     sender_name: str = "Horizon Daily"
     subscribe_keyword: str = "SUBSCRIBE"
     unsubscribe_keyword: str = "UNSUBSCRIBE"
     enabled: bool = False
+
+    @model_validator(mode="after")
+    def validate_enabled_settings(self) -> "EmailConfig":
+        if not self.enabled:
+            return self
+
+        required = ["smtp_server", "email_address"]
+        if self.imap_enabled:
+            required.append("imap_server")
+        missing = [field for field in required if not getattr(self, field).strip()]
+        if missing:
+            raise ValueError(f"Required when email is enabled: {', '.join(missing)}")
+        return self
 
 
 class CategoryGroupConfig(BaseModel):
@@ -837,6 +896,33 @@ class CategoryGroupConfig(BaseModel):
     categories: List[str] = Field(min_length=1)
 
 
+_FILTER_DOMAIN_LABEL = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+_FilterTerm = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class ContentFilterConfig(BaseModel):
+    """Deterministic exclusions applied before scoring."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    exclude_keywords: list[_FilterTerm] = Field(default_factory=list)
+    exclude_domains: list[_FilterTerm] = Field(default_factory=list)
+    exclude_authors: list[_FilterTerm] = Field(default_factory=list)
+
+    @field_validator("exclude_domains")
+    @classmethod
+    def normalize_domains(cls, values: list[str]) -> list[str]:
+        domains = []
+        for value in values:
+            host = filter_domain(value)
+            if not host or len(host) > 253 or not all(
+                _FILTER_DOMAIN_LABEL.fullmatch(part) for part in host.split(".")
+            ):
+                raise ValueError(f"invalid domain: {value!r}")
+            domains.append(host)
+        return domains
+
+
 class ProfileSettingsConfig(BaseModel):
     """User preferences applied to a processing profile at runtime."""
 
@@ -844,6 +930,7 @@ class ProfileSettingsConfig(BaseModel):
 
     threshold: Optional[float] = Field(default=None, ge=0, le=10)
     topic_dedup: bool = True
+    filters: ContentFilterConfig | None = None
 
 
 class ProcessingConfig(BaseModel):
@@ -865,13 +952,14 @@ class DisplayConfig(BaseModel):
 
 
 class CollectionConfig(BaseModel):
-    """Controls which source items are fetched."""
+    """Controls which source items are fetched and muted before scoring."""
 
     model_config = ConfigDict(extra="forbid")
 
     # Positivity is collection_hours(), applied once before a run. This field
     # stores the configured number and does not check it again.
     time_window_hours: int = 24
+    filters: ContentFilterConfig = Field(default_factory=ContentFilterConfig)
 
     @field_validator("time_window_hours", mode="before")
     @classmethod

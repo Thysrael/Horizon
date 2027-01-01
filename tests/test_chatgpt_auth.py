@@ -369,7 +369,7 @@ def test_mcp_preflight_checks_oauth_without_requesting_an_api_key(oauth, tmp_pat
     from src.mcp.service import HorizonPipelineService
     auth, server = oauth
     monkeypatch.setenv("HORIZON_CHATGPT_AUTH_DIR", str(auth.directory))
-    monkeypatch.setattr("src.mcp.service.load_environment", lambda _: None)
+    monkeypatch.setattr("src.mcp.service.load_environment", lambda _: {})
     config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps({"ai": {"provider": "openai-chatgpt", "model": "plan-a"}, "sources": {}}))
     service = HorizonPipelineService(runs_root=tmp_path / "runs")
@@ -408,7 +408,7 @@ def test_mcp_stages_keep_the_runs_account_when_active_account_changes(oauth, tmp
     auth, server = oauth
     sign_in(auth, server)
     monkeypatch.setattr("src.ai.chatgpt_auth.ChatGPTAuth", lambda: auth)
-    monkeypatch.setattr("src.mcp.service.load_environment", lambda _: None)
+    monkeypatch.setattr("src.mcp.service.load_environment", lambda _: {})
     config = {"ai": {"provider": "openai-chatgpt", "model": "plan-a"}, "sources": {}}
     config_path = tmp_path / "config.json"
     config_path.write_text(json.dumps(config))

@@ -182,3 +182,28 @@ def test_same_repo_on_two_charts_merges_into_one_item():
     assert item.title == "Thysrael/Horizon"
     assert item.metadata["stars_period"] == 1026
     assert item.metadata["merged_sources"] == ["github"]
+
+
+def test_tracked_stars_merge_by_login_and_profile_without_combining_other_lists():
+    scraper = GitHubScraper([], None)
+
+    def event(user, kind="WatchEvent", profile="tech-news"):
+        return scraper._parse_event(
+            {"id": user, "type": kind, "created_at": "2026-12-01T10:00:00Z",
+             "repo": {"name": "example/tool"}, "payload": {"ref": "refs/heads/main"}},
+            GitHubSourceConfig(type="user_events", username=user, profile=profile),
+        )
+
+    push = event("carol", "PushEvent")
+    push.metadata["labels"] = ["primary"]
+    alice = event("Alice")
+    alice.metadata["labels"] = ["secondary"]
+    merged, other = merge_cross_source_duplicates([
+        push, alice, event("alice"), event("bob"), event("dan", profile="research"),
+    ])
+    assert merged.author == "carol"
+    assert merged.metadata["github_starred_by"] == ["Alice", "bob"]
+    assert merged.metadata["labels"] == ["primary"]
+    assert other.metadata["github_starred_by"] == ["dan"]
+    assert alice.metadata["github_starred_by"] == ["Alice"]
+    assert "github_starred_by" not in push.metadata

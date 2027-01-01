@@ -191,6 +191,31 @@ def test_account_filters_and_limit(include):
     )
 
 
+def test_card_only_post_shortens_title_but_preserves_content():
+    headline = "Release notes. " + "x" * 90
+    payload = [status("card", "", card={"title": headline, "url": "https://example.com"})]
+    result = fetch(lambda _: httpx.Response(200, json=payload), hashtags=[HASHTAG])
+    item, = result.items
+    assert item.title == "Release notes."
+    assert headline in item.content
+
+
+def test_media_descriptions_keep_posts_without_text():
+    media = [{"description": "Chart: 3x faster"}, {"description": None}, {"description": "Table of results"}]
+    payload = [
+        status("images", "", media_attachments=media),
+        status("text", "Our results", media_attachments=media),
+        status("long", "", media_attachments=[{"description": "x" * 90}]),
+        status("no-description", "", media_attachments=[{"description": None}]),
+    ]
+    result = fetch(lambda _: httpx.Response(200, json=payload), hashtags=[HASHTAG])
+    assert [(item.title, item.content) for item in result.items] == [
+        ("Chart: 3x faster", "Chart: 3x faster\nTable of results"),
+        ("Our results", "Our results\n\nMedia description:\nChart: 3x faster\nTable of results"),
+        ("x" * 80, "x" * 90),
+    ]
+
+
 def test_html_cards_polls_spoiler_and_malformed_statuses():
     payload = [
         None,
@@ -262,6 +287,50 @@ def test_same_status_keeps_distinct_profiles_and_prefers_config_order():
     ]
 
 
+@pytest.mark.parametrize("exclude_replies", [True, False])
+def test_account_filters_replies_inside_boosts(exclude_replies):
+    payload = [
+        status("boost-1", "", reblog=status("reply", in_reply_to_id="99")),
+        status("boost-2", "", reblog=status("original")),
+    ]
+
+    def handler(request):
+        if request.url.path.endswith("/accounts/lookup"):
+            return lookup()
+        return httpx.Response(200, json=payload)
+
+    account = dict(ACCOUNT, exclude_reblogs=False, exclude_replies=exclude_replies)
+    result = fetch(handler, accounts=[account])
+    assert [item.title for item in result.items] == (
+        ["original"] if exclude_replies else ["reply", "original"]
+    )
+
+
+def test_quoted_status_is_kept_with_its_author():
+    quoted = status(
+        "10", "There is a poll plugin.", url="https://graz.social/@linos/10",
+        spoiler_text="WordPress", account={"acct": "linos@graz.social"},
+    )
+    # Mastodon adds this first line for apps that cannot show quotes.
+    link = '<p class="quote-inline">RE: <a href="https://graz.social/@linos/10">https://graz.social/@linos/10</a></p>'
+    shown = {"state": "accepted", "quoted_status": quoted}
+    posts = [
+        status("1", link + "<p>Congratulations!</p>", quote=shown),
+        status("2", link, quote=shown),
+        status("3", link + "<p>Gone.</p>", quote={"state": "revoked", "quoted_status": quoted}),
+        status("4", link.replace("/10", "/101"), quote=shown),
+    ]
+
+    result = fetch(lambda _: httpx.Response(200, json=posts), hashtags=[HASHTAG])
+    comment, only_quote, revoked, other_link = result.items
+
+    quote = "Quoted post by @linos@graz.social:\nCW: WordPress\n\nThere is a poll plugin."
+    assert (comment.title, comment.content) == ("Congratulations!", f"Congratulations!\n\n{quote}")
+    assert (only_quote.title, only_quote.content) == ("CW: WordPress", quote)
+    assert revoked.content == "RE: https://graz.social/@linos/10\n\nGone."
+    assert other_link.content.startswith("RE: https://graz.social/@linos/101\n")
+
+
 def test_boost_uses_reblogged_status_when_own_content_is_empty():
     original = status(
         "orig-99", "Boosted post body", created_at="2026-01-01T00:00:00Z",
@@ -300,9 +369,7 @@ def test_boost_uses_reblogged_status_when_own_content_is_empty():
 
 
 @pytest.mark.parametrize("header, delay", [("3", 3), ("Wed, 21 Oct 2015 07:28:00 GMT", 0), ("300", None)])
-def test_rate_limit_respects_budget(monkeypatch, header, delay):
-    sleep = AsyncMock()
-    monkeypatch.setattr("src.scrapers.mastodon.asyncio.sleep", sleep)
+def test_rate_limit_respects_budget(scraper_sleep, header, delay):
     responses = iter([
         httpx.Response(429, headers={"Retry-After": header}),
         lookup(),
@@ -310,11 +377,11 @@ def test_rate_limit_respects_budget(monkeypatch, header, delay):
     ])
     result = fetch(lambda _: next(responses), accounts=[ACCOUNT])
     if delay is None:
-        sleep.assert_not_awaited()
+        scraper_sleep.assert_not_awaited()
         assert result.status == "failure"
         assert "429" in result.failures["@alice@mastodon.social"]
     else:
-        sleep.assert_awaited_once_with(delay)
+        scraper_sleep.assert_awaited_once_with(delay)
         assert [item.title for item in result.items] == ["recovered"]
 
 

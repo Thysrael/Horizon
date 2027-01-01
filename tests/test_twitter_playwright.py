@@ -12,7 +12,7 @@ import pytest
 from src.models import TwitterConfig
 from src.scrapers import twitter_playwright
 from src.scrapers.base import FetchResult
-from src.scrapers.twitter_playwright import _load_valid_cookie_sets
+from src.scrapers.twitter_playwright import _get_proxy, _load_valid_cookie_sets
 
 SINCE = datetime(2026, 11, 1, tzinfo=timezone.utc)
 
@@ -34,6 +34,28 @@ def test_invalid_cookie_file_does_not_block_later_valid_file(tmp_path):
     ]
     assert set(result.failures) == {"cookie_file_1"}
     assert "placeholder" not in str(result.failures)
+
+
+@pytest.mark.parametrize("key", ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"])
+def test_get_proxy_reads_uppercase_env_vars(monkeypatch, key):
+    for name in (
+        "PROXY", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(key, "http://proxy:3128")
+
+    assert _get_proxy() == "http://proxy:3128"
+
+
+def test_get_proxy_prefers_explicit_proxy(monkeypatch):
+    for name in (
+        "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("HTTPS_PROXY", "http://upper:3128")
+    monkeypatch.setenv("PROXY", "http://explicit:3128")
+
+    assert _get_proxy() == "http://explicit:3128"
 
 
 class _FakePage:

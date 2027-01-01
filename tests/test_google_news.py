@@ -190,6 +190,12 @@ def test_precise_since_filter_runs_before_max_results_cap() -> None:
     assert [item.title for item in result.items] == ["Current"]
 
 
-def test_date_without_timezone_is_explicitly_utc() -> None:
-    result = GoogleNewsScraper._parse_date({"published": "27 Jun 2026 12:00:00"})
-    assert result == datetime(2026, 6, 27, 12, tzinfo=timezone.utc)
+@pytest.mark.parametrize("dates", [
+    {"published": "27 Jun 2026 12:00:00"},
+    {"published": "invalid", "updated": "27 Jun 2026 17:30:00 +0530"},
+    {"created_parsed": (2026, 6, 27, 12, 0, 0, 5, 178, 0)},
+])
+def test_entry_dates_are_normalized_to_utc(dates):
+    scraper = GoogleNewsScraper(GoogleNewsConfig(enabled=True, query="ai"), AsyncMock())
+    item = scraper._entry_to_item({"title": "Update", "link": "https://example.com/news", **dates})
+    assert item.published_at.isoformat() == "2026-06-27T12:00:00+00:00"

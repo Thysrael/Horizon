@@ -20,10 +20,9 @@ from src.setup import wizard
 async def _mock_http(handler):
     # Only inject transport. Horizon must supply the actual URL and SDK options.
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        with patch.multiple(
-            "src.ai.client",
-            AsyncAnthropic=partial(AsyncAnthropic, http_client=client),
-            AsyncOpenAI=partial(AsyncOpenAI, http_client=client),
+        with (
+            patch("anthropic.AsyncAnthropic", partial(AsyncAnthropic, http_client=client)),
+            patch("openai.AsyncOpenAI", partial(AsyncOpenAI, http_client=client)),
         ):
             yield
 

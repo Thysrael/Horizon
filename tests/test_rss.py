@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from src.models import RSSSourceConfig
+from src.scrapers.feed import parse_feed_date
 from src.scrapers.rss import RSSScraper
 
 _FEED = """<?xml version="1.0" encoding="UTF-8" ?>
@@ -53,6 +54,30 @@ def test_rss_ids_are_deterministic() -> None:
     assert first == second
     assert first == "rss:example.com_feed.xml:5e2d5d1e58e94d76"
     assert first_item.profile == "rss-profile"
+
+
+@pytest.mark.parametrize("guid", ["", "   "], ids=["empty", "whitespace"])
+def test_blank_guids_use_article_links_for_ids(guid) -> None:
+    def item(link):
+        return f"""<item><title>Daily update</title><link>{link}</link>
+            <guid isPermaLink="false">{guid}</guid>
+            <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate></item>"""
+
+    links = ["https://example.com/a", "https://example.com/b"]
+    entries = "".join(item(link) for link in links)
+    feed = f'<rss version="2.0"><channel><title>Test</title>{entries}</channel></rss>'
+    source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
+
+    async def fetch(body):
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, text=body))
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await RSSScraper([source], client).fetch(_SINCE)
+
+    result = asyncio.run(fetch(feed))
+    without_guid = asyncio.run(fetch(feed.replace(f'<guid isPermaLink="false">{guid}</guid>', "")))
+    assert [str(i.url) for i in result.items] == links
+    assert len({i.id for i in result.items}) == 2
+    assert [i.id for i in result.items] == [i.id for i in without_guid.items]
 
 
 def test_timezone_less_pubdate_is_treated_as_utc() -> None:
@@ -216,14 +241,13 @@ def test_date_processing_error_is_isolated(monkeypatch) -> None:
     client = _make_feed_client(_THREE_ENTRIES)
     source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
     scraper = RSSScraper([source], client)
-    parse_date = scraper._parse_date
 
     def parse(entry):
         if entry.title == "Item 2":
             raise TypeError("Unexpected date object")
-        return parse_date(entry)
+        return parse_feed_date(entry)
 
-    monkeypatch.setattr(scraper, "_parse_date", parse)
+    monkeypatch.setattr("src.scrapers.rss.parse_feed_date", parse)
     result = asyncio.run(scraper.fetch(_SINCE))
 
     assert [item.title for item in result.items] == ["Item 1", "Item 3"]
@@ -483,6 +507,22 @@ def test_atom_inline_png_content_does_not_hide_summary() -> None:
     assert result.items[0].content == "Readable summary."
 
 
+def test_atom_summary_separates_adjacent_earthquake_details():
+    # Reduced from the USGS daily Atom feed, event aka2026zxfjpx.
+    entry = feedparser.parse(
+        '<feed xmlns="http://www.w3.org/2005/Atom"><entry><summary type="html"><![CDATA['
+        '<dl><dt>Time</dt><dd>2026-12-31 11:42:05 UTC</dd>'
+        '<dd>2026-12-31 11:42:05 UTC at epicenter</dd>'
+        '<dt>Location</dt><dd>61.202°N 147.773°W</dd><dt>Depth</dt><dd>22.90 km</dd></dl>'
+        ']]></summary></entry></feed>'
+    ).entries[0]
+    scraper = RSSScraper([], _make_feed_client(_FEED))
+    assert scraper._extract_content(entry).splitlines() == [
+        "Time", "2026-12-31 11:42:05 UTC", "2026-12-31 11:42:05 UTC at epicenter",
+        "Location", "61.202°N 147.773°W", "Depth", "22.90 km",
+    ]
+
+
 @pytest.mark.parametrize("fields,expected", [
     ({"content": [{"value": "whole"}], "summary": "tease"}, "whole"),
     ({"content": [{"value": "short"}], "summary": "A longer summary"}, "A longer summary"),
@@ -647,6 +687,17 @@ def test_feeds_differing_only_by_query_keep_distinct_ids() -> None:
     assert all("id=" not in item_id for item_id in ids)
 
 
+def test_linkless_rss_id_preserves_raw_date_offset(monkeypatch):
+    # Without a parsed timestamp, the historical ID includes the original offset.
+    feed = feedparser.parse(_FEED)
+    feed.entries = [{"title": "Item 1", "published": "Fri, 24 Apr 2026 12:00:00 +0530"}]
+    monkeypatch.setattr(feedparser, "parse", lambda *args, **kwargs: feed)
+    source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
+    item, = asyncio.run(RSSScraper([source], _make_feed_client(_FEED)).fetch(_SINCE)).items
+    assert item.published_at.isoformat() == "2026-04-24T12:00:00+05:30"
+    assert item.id == "rss:example.com_feed.xml:5bb383d0542d4d76"
+
+
 def test_linkless_entries_without_guid_stay_distinct_and_are_flagged() -> None:
     from src.scrapers.base import URL_IS_FALLBACK_KEY
 
@@ -697,3 +748,29 @@ def test_feed_http_error_redacts_expanded_query_credentials(monkeypatch) -> None
     assert result.failures["Private"].startswith("HTTPStatusError:")
     assert "403" in result.failures["Private"]
     assert "s3cr3t-value" not in result.failures["Private"]
+
+
+def test_feed_error_with_malformed_url_is_redacted_without_aborting_other_feeds() -> None:
+    good_source = RSSSourceConfig(name="Good", url="https://good.example/feed.xml")
+    bad_source = RSSSourceConfig(name="Broken", url="https://broken.example/feed.xml")
+    good_response = _make_feed_client(_FEED).get.return_value
+
+    async def fake_get(url: str, **kwargs):
+        if "broken.example" in url:
+            raise ValueError(
+                "Invalid redirect 'https://user:s3cr3t@[broken/feed?token=tok1' "
+                "and 'https://other:pw@host.example:99999/feed?token=tok2'"
+            )
+        return good_response
+
+    client = AsyncMock()
+    client.get.side_effect = fake_get
+
+    result = asyncio.run(RSSScraper([bad_source, good_source], client).fetch(_SINCE))
+
+    assert len(result.items) == 1
+    assert "Broken" in result.failures
+    assert result.failures["Broken"].count("<invalid-url>") == 2
+    assert "s3cr3t" not in result.failures["Broken"]
+    assert "tok1" not in result.failures["Broken"]
+    assert "tok2" not in result.failures["Broken"]

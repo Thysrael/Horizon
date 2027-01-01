@@ -42,7 +42,7 @@ def test_workspace_supplies_data_and_environment_without_loading_code(tmp_path, 
     (tmp_path / "src/models.py").write_text("raise RuntimeError('workspace code must not load')")
     (tmp_path / ".env").write_text("HORIZON_TEST_BASE=https://example.com/v1\n")
     monkeypatch.delenv("HORIZON_TEST_BASE", raising=False)
-    monkeypatch.setattr("src.mcp.horizon_adapter._load_mcp_secrets", lambda *args, **kwargs: None)
+    monkeypatch.setattr("src.mcp.horizon_adapter._load_mcp_secrets", lambda *args: {})
     (tmp_path / "config.json").write_text(json.dumps({
         "ai": {"provider": "openai", "model": "test", "api_key_env": "UNUSED_KEY",
                "base_url": "${HORIZON_TEST_BASE}"},
@@ -54,6 +54,7 @@ def test_workspace_supplies_data_and_environment_without_loading_code(tmp_path, 
 
     assert type(ctx.config) is Config
     assert ctx.config.ai.base_url == "https://example.com/v1"
+    assert "HORIZON_TEST_BASE" not in os.environ
     assert ctx.horizon_path == tmp_path
     assert sys.path == before
 
@@ -93,11 +94,11 @@ def test_load_mcp_secrets_loads_generic_env_keys(tmp_path: Path, monkeypatch) ->
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("CUSTOM_TOKEN", raising=False)
 
-    _load_mcp_secrets(repo_root, override=False)
-
-    assert os.environ["ANTHROPIC_API_KEY"] == "sk-ant-test"
-    assert os.environ["CUSTOM_TOKEN"] == "token-123"
-    assert "lowercase" not in os.environ
+    assert _load_mcp_secrets(repo_root) == {
+        "ANTHROPIC_API_KEY": "sk-ant-test", "CUSTOM_TOKEN": "token-123",
+    }
+    assert "ANTHROPIC_API_KEY" not in os.environ
+    assert "CUSTOM_TOKEN" not in os.environ
 
 
 def test_load_config_expands_env_vars(tmp_path: Path, monkeypatch) -> None:

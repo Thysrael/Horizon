@@ -3,6 +3,18 @@
 from urllib.parse import quote, urlsplit
 
 
+def filter_domain(value: object) -> str | None:
+    """Extract a comparison host from a URL or a bare domain, never for requests."""
+    if not isinstance(value, str) or not (text := value.strip()):
+        return None
+    try:
+        parsed = urlsplit(text if "://" in text else f"//{text.lstrip('/')}")
+        parsed.port  # Reject malformed ports in configured domains.
+    except ValueError:
+        return None
+    return (parsed.hostname or "").strip(".").removeprefix("www.").strip(".") or None
+
+
 def http_link(value: object) -> str | None:
     """Return a trimmed absolute HTTP(S) link without encoding or HTML escaping."""
     raw = str(value).strip()

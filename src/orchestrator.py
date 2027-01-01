@@ -19,6 +19,7 @@ from .ai.analyzer import ContentAnalyzer
 from .ai.enricher import ContentEnricher, EnrichmentBatchResult
 from .ai.tokens import reset_usage
 from .processing import ProfileRegistry, deduplication, filtering
+from .processing.content_filters import Exclusions
 from .processing.filtering import BalancedDigestResult
 from .processing.selection import DigestSelector, FilteringPipelineResult
 from .processing.tools import ToolRegistry
@@ -35,6 +36,8 @@ class HorizonOrchestrator:
         profiles: Optional[ProfileRegistry] = None,
         *,
         base_dir: Path | None = None,
+        profile: str | None = None,
+        include_unrouted: bool = False,
     ):
         """Initialize orchestrator.
 
@@ -44,8 +47,9 @@ class HorizonOrchestrator:
             console: Shared Rich Console instance
             profiles: Preloaded profiles, if supplied by the caller
             base_dir: Workspace for relative profile paths when loading profiles
+            profile: Limit collection and scoring to one profile, without remote publication
+            include_unrouted: Include automatically routed sources in a profile-only run
         """
-        self.config = config
         self.storage = storage
         self.console = console or Console(stderr=True)
         self.icons = get_icons(config.display.icon_style)
@@ -53,10 +57,22 @@ class HorizonOrchestrator:
             profiles = ProfileRegistry.from_config(config, base_dir=base_dir)
         else:
             profiles.validate_config(config)
+        if profile is not None:
+            profiles.get(profile)
+            config = config.model_copy(update={
+                "sources": config.sources.for_profile(profile, include_unrouted=include_unrouted),
+            })
+        self.config = config
+        self.profile = profile
         self.profiles = profiles
+        self.profile_filters = {
+            name: Exclusions(settings.filters)
+            for name, settings in config.processing.profile_settings.items()
+            if settings.filters is not None
+        }
         self.collector = SourceCollector(config, self.console, self.icons)
         self.selector = DigestSelector(config, self.console, self.icons, get_analyzer=lambda: self.analyzer)
-        self.publisher = DigestPublisher(config, storage, self.profiles, self.console, self.icons)
+        self.publisher = DigestPublisher(config, storage, self.profiles, self.console, self.icons, local_profile=profile)
 
     @cached_property
     def ai_client(self) -> AIClient:
@@ -69,6 +85,8 @@ class HorizonOrchestrator:
             self.ai_client, self.profiles, console=self.console,
             concurrency=self.config.ai.analysis_concurrency,
             throttle_sec=self.config.ai.throttle_sec,
+            only_profile=self.profile,
+            profile_filters=self.profile_filters,
         )
 
     async def run(self, force_hours: Optional[int] = None) -> None:
@@ -80,6 +98,8 @@ class HorizonOrchestrator:
         """
         reset_usage()
         summary = RunSummary(self.console, self.icons)
+        if self.profile:
+            summary.add("Profile", f"{self.profile} (local only)")
         self.console.print(
             f"[bold cyan]{self.icons['start']} Horizon - Starting aggregation...[/bold cyan]\n"
         )
@@ -87,7 +107,8 @@ class HorizonOrchestrator:
         self.publisher.check_subscriptions()
 
         try:
-            since = self._determine_time_window(force_hours)
+            started_at = datetime.now(timezone.utc)
+            since = self._determine_time_window(started_at, force_hours)
             self.console.print(
                 f"{self.icons['date']} Fetching content since: "
                 f"{since.strftime('%Y-%m-%d %H:%M:%S')}\n"
@@ -103,8 +124,10 @@ class HorizonOrchestrator:
                 return
 
             analyzed_items = await self.analyze_items(merged_items)
+            if len(merged_items) > len(analyzed_items):
+                summary.add("Routing", f"{len(merged_items) - len(analyzed_items):,} skipped before scoring")
             scored = sum(filtering.score_of(item) >= 0 for item in analyzed_items)
-            summary.batch("Analysis", scored, len(merged_items))
+            summary.batch("Analysis", scored, len(analyzed_items))
 
             selected = await self.select_digest_items(analyzed_items)
             summary.add("Selection", f"{len(selected.items):,} selected")
@@ -120,7 +143,7 @@ class HorizonOrchestrator:
             published = await self.publisher.publish(
                 selected.items,
                 total_fetched=report.total_fetched,
-                date=datetime.now(timezone.utc).date().isoformat(),
+                date=started_at.date().isoformat(),
             )
             summary.publication(published)
         except Exception as exc:
@@ -136,23 +159,32 @@ class HorizonOrchestrator:
             self.console.print(f"      {self.icons['detail']} {source}: {count}", markup=False)
         self.console.print("")
 
-    def _determine_time_window(self, force_hours: Optional[int] = None) -> datetime:
+    def _determine_time_window(
+        self, started_at: datetime, force_hours: Optional[int] = None
+    ) -> datetime:
         hours = force_hours if force_hours is not None else self.config.collection.time_window_hours
-        return datetime.now(timezone.utc) - timedelta(hours=hours)
+        return started_at - timedelta(hours=hours)
 
     async def fetch_all_sources(self, since: datetime) -> List[ContentItem]:
         """List-only API for integrations. Use collector.fetch() for diagnostics."""
         return (await self.collector.fetch(since)).items
 
     async def collect_for_digest(self, since: datetime) -> tuple[FetchReport, list[ContentItem]]:
-        """Keep source diagnostics and pre-merge counts alongside the items to score."""
+        """Remove muted contributions before merging stories that share a URL."""
         report = await self.collector.fetch(since)
         total = report.total_fetched
         self.console.print(f"{self.icons['fetched']} Fetched {total} items from all sources\n")
-        merged = self.merge_cross_source_duplicates(report.items)
-        if len(merged) < total:
+        kept, reasons = Exclusions(self.config.collection.filters).apply(report.items, self.profile_filters)
+        if reasons:
+            breakdown = ", ".join(f"{reason}: {count}" for reason, count in reasons.items())
             self.console.print(
-                f"{self.icons['merge']} Merged {total - len(merged)} cross-source duplicates "
+                f"{self.icons['cleanup']} Filtered {reasons.total()} items before AI analysis ({breakdown})\n"
+            )
+        merged = self.merge_cross_source_duplicates(kept)
+        duplicate_count = len(kept) - len(merged)
+        if duplicate_count:
+            self.console.print(
+                f"{self.icons['merge']} Merged {duplicate_count} cross-source duplicates "
                 f"→ {len(merged)} unique items\n"
             )
         return report, merged
@@ -244,8 +276,8 @@ class HorizonOrchestrator:
         )
         if result.failed_count:
             self.console.print(
-                f"   Skipped {result.failed_count} items after enrichment "
-                f"failed: {', '.join(result.failed_ids)}",
+                f"   Enrichment failed in one or more languages for {result.failed_count} items: "
+                f"{', '.join(result.failed_ids)}",
                 style="yellow", markup=False,
             )
         self.console.print("")
@@ -264,8 +296,8 @@ class HorizonOrchestrator:
 
         analyzed = await self.analyzer.analyze_batch(items)
         # Zero is a valid score; only missing scores indicate failed analysis.
-        if items and not any(filtering.score_of(item) >= 0 for item in analyzed):
+        if analyzed and not any(filtering.score_of(item) >= 0 for item in analyzed):
             raise RuntimeError(
-                f"AI analysis failed for all {len(items)} items: no valid scores returned."
+                f"AI analysis failed for all {len(analyzed)} items: no valid scores returned."
             )
         return analyzed

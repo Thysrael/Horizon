@@ -16,7 +16,7 @@ from ..ai.localization import get_labels
 from ..cli.arguments import add_data_dir_arguments, add_log_level_argument
 from ..cli.icons import get_icons
 from ..cli.logging import configure_logging
-from ..models import WeChatConfig
+from ..models import WeChatConfig, language_allowed
 from ..storage.manager import ConfigError, StorageManager
 from .wechat import (
     CONTEXT_MESSAGE_BUDGET,
@@ -155,7 +155,7 @@ async def _run_status(config: WeChatConfig, storage: StorageManager, refresh: bo
 
 
 async def _run_test(config: WeChatConfig, storage: StorageManager, lang: str, dry_run: bool, icons=None) -> None:
-    if config.languages and lang not in config.languages:
+    if not language_allowed(lang, config.languages):
         console.print(f"Language '{lang}' is filtered out by wechat.languages.", markup=False)
         return
     sample = (
@@ -210,6 +210,7 @@ def main() -> None:
         sys.exit(1)
     except KeyboardInterrupt:
         console.print("Interrupted.")
+        sys.exit(130)
     except Exception as exc:
         console.print(f"WeChat error: {exc}", markup=False)
         sys.exit(1)

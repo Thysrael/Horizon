@@ -4,13 +4,13 @@ import asyncio
 import hashlib
 import json
 import logging
-import os
 import random
 from datetime import datetime
 from html import escape, unescape
 from pathlib import Path
 from typing import Optional
 
+from ..common.environment import getenv
 from ..common.datetime import parse_timestamp
 from ..models import ContentItem, SourceType, TwitterConfig
 from .base import BaseScraper, FetchResult
@@ -30,9 +30,9 @@ except ImportError:
 
 
 def _get_proxy() -> str:
-    """Resolve proxy from common env vars (PROXY, http_proxy, all_proxy)."""
-    for key in ("PROXY", "https_proxy", "http_proxy", "all_proxy"):
-        val = os.getenv(key, "").strip()
+    """Resolve proxy from common env vars (PROXY, HTTPS_PROXY, http_proxy, all_proxy)."""
+    for key in ("PROXY", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        val = getenv(key, "").strip()
         if val:
             return val
     return ""

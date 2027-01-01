@@ -4,8 +4,7 @@ from typing import Any
 
 from ..ai.localization import get_labels
 from ..ai.markdown_utils import clean_app_summary_markdown
-from ..ai.summarizer import DailySummarizer
-from ..models import ContentItem
+from ..ai.summarizer import DailySummarizer, DailySummaryView
 
 
 def _text(value: str) -> dict[str, str]:
@@ -62,19 +61,18 @@ def _overview(
 
 
 def build_collapsible_message(
-    important_items: list[ContentItem],
+    view: DailySummaryView,
     all_items_count: int,
     date: str,
-    lang: str,
     summarizer: DailySummarizer,
 ) -> dict[str, Any]:
     """Render the webhook variables and Card JSON 2.0 body for one daily summary."""
+    lang = view.language
     labels = get_labels(lang)
     title = labels["title_collapsible"].format(date=date)
-    overview = _overview(labels, date, len(important_items), all_items_count)
+    overview = _overview(labels, date, view.item_count, all_items_count)
     elements: list[dict[str, Any]] = [_markdown(overview)]
 
-    view = summarizer.build_view(important_items, lang)
     for group in view.groups:
         elements.append(_markdown(f"## {group.name}"))
         for view_item in group.items:

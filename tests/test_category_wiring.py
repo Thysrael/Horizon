@@ -193,12 +193,14 @@ def test_telegram_parse_message_category_in_metadata(route):
     assert_route(scraper._parse_message(_tg_msg_el(), cfg, _SINCE), route)
 
 
-def test_telegram_parse_channel_html_passes_category():
+def test_telegram_fetch_passes_category():
     cfg = TelegramChannelConfig(channel="channel", fetch_limit=10, category="ai-news")
-    scraper = TelegramScraper(TelegramConfig(), AsyncMock())
-    items = scraper._parse_channel_html(_TELEGRAM_MSG_HTML, cfg, _SINCE)
-    assert len(items) == 1
-    assert items[0].metadata["category"] == "ai-news"
+    client = AsyncMock()
+    client.get.return_value = httpx.Response(
+        200, text=_TELEGRAM_MSG_HTML, request=httpx.Request("GET", "https://telegram.me/"),
+    )
+    [item] = asyncio.run(TelegramScraper(TelegramConfig(channels=[cfg]), client).fetch(_SINCE)).items
+    assert item.metadata["category"] == "ai-news"
 
 
 # ---------------------------------------------------------------------------

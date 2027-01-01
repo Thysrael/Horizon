@@ -3,8 +3,8 @@
 import asyncio
 import json
 import logging
-import os
 import re
+from collections.abc import Callable
 from rich.console import Console
 from dataclasses import asdict, dataclass
 from enum import Enum
@@ -13,13 +13,14 @@ from datetime import datetime, timezone
 from typing import Any, List, Optional, Union, cast
 import httpx
 
+from ..common.environment import getenv
 from ..ai.localization import get_labels
 from ..ai.markdown_utils import clean_app_summary_markdown
-from ..ai.summarizer import DailySummarizer
+from ..ai.summarizer import DailySummarizer, DailySummaryView
 from ..cli.icons import get_icons
 from ..common.retry import retry_delay_within_budget
 from ..common.url_security import UnsafeURLError, safe_request, validate_http_url
-from ..models import ContentItem, WebhookConfig
+from ..models import ContentItem, WebhookConfig, language_allowed
 from . import feishu, wecom
 
 logger = logging.getLogger(__name__)
@@ -157,6 +158,19 @@ def _render(
     return template
 
 
+def _render_encoded(
+    template: str, variables: dict, escape: Callable[[str], str] = lambda value: quote(value, safe="")
+) -> str:
+    """Encode substituted values without escaping the template's own delimiters."""
+
+    def encode(match: re.Match) -> str:
+        value = cast(str, _render(match.group(), variables))
+        # Unknown placeholders stay unchanged.
+        return value if value == match.group() else escape(value)
+
+    return _PLACEHOLDER_RE.sub(encode, template)
+
+
 def _format_markdown_for_webhook(value: str) -> str:
     """Flatten HTML constructs that chat/webhook Markdown often cannot render."""
     return clean_app_summary_markdown(value)
@@ -172,6 +186,11 @@ def _prepare_variables_for_body(
     prepared = dict(variables)
     prepared["summary"] = _format_markdown_for_webhook(str(variables["summary"]))
     return prepared
+
+
+def _escape_json(value: str) -> str:
+    """Escape a value for use inside a JSON string."""
+    return json.dumps(value, ensure_ascii=False)[1:-1]
 
 
 def _isjson(s: str) -> bool:
@@ -302,7 +321,7 @@ class WebhookNotifier:
             )
             return
 
-        raw_url = os.getenv(self.config.url_env, "")
+        raw_url = getenv(self.config.url_env, "")
         if not raw_url.strip():
             # env var name configured, but the env var itself doesn't exist or is empty
             logger.warning(
@@ -323,13 +342,7 @@ class WebhookNotifier:
     ) -> tuple[str, str | None, dict[str, str]]:
         """Render the final request URL, body, and headers for the given variables."""
 
-        def encode(match: re.Match) -> str:
-            value = cast(str, _render(match.group(), variables))
-            # Unknown placeholders stay unchanged.
-            return value if value == match.group() else quote(value, safe="")
-
-        # A "&", "#" or line break in a value would cut or break the URL.
-        request_url = _PLACEHOLDER_RE.sub(encode, self.url or "")
+        request_url = _render_encoded(self.url or "", variables)
         headers = _extract_headers(self.config.headers)
         headers = {k: v for k, v in headers.items() if k.lower() != "content-type"}
         card = variables.get("_wecom_card")
@@ -352,15 +365,23 @@ class WebhookNotifier:
                 rendered_obj = _render(raw_body, body_variables)
                 body_content = json.dumps(rendered_obj, ensure_ascii=False)
                 content_type = "application/json"
+            elif isinstance(raw_body, str) and re.match(r"[\w.%+~\[\]-]+=", raw_body):
+                # Detect field=value on the template: a raw #{summary} can itself contain "=".
+                body_content = _render_encoded(raw_body, body_variables)
             elif isinstance(raw_body, str) and raw_body.strip():
                 rendered = cast(str, _render(raw_body, body_variables))
                 body_content = rendered
                 if _isjson(rendered):
-                    try:
-                        json.loads(rendered)
-                        content_type = "application/json"
-                    except json.JSONDecodeError:
-                        pass
+                    # A quote or line break in a value would break a JSON template. A value
+                    # that is JSON itself only parses as it is.
+                    escaped = _render_encoded(raw_body, body_variables, _escape_json)
+                    for candidate in (escaped, rendered):
+                        try:
+                            json.loads(candidate)
+                        except json.JSONDecodeError:
+                            continue
+                        body_content, content_type = candidate, "application/json"
+                        break
 
         headers["Content-Type"] = content_type
         return request_url, body_content, headers
@@ -396,20 +417,28 @@ class WebhookNotifier:
     def build_daily_summary_messages(
         self,
         summary: str,
-        important_items: List[ContentItem],
+        important_items: List[ContentItem] | DailySummaryView,
         all_items_count: int,
         date: str,
         lang: str,
         summarizer: DailySummarizer,
     ) -> List[dict[str, Any]]:
         """Build the variables for all webhook messages for one language."""
-        if self.config.languages and lang not in self.config.languages:
+        if not language_allowed(lang, self.config.languages):
             return []
+
+        # The publisher already grouped this language's items for the Markdown digest.
+        if isinstance(important_items, DailySummaryView):
+            view = important_items
+            if view.language != lang:
+                raise ValueError("Summary view language does not match the webhook language")
+        else:
+            view = summarizer.build_view(important_items, lang)
 
         base_vars = {
             "date": date,
             "language": lang,
-            "important_items": len(important_items),
+            "important_items": view.item_count,
             "all_items": all_items_count,
             "result": "success",
             "timestamp": str(int(datetime.now(timezone.utc).timestamp())),
@@ -417,29 +446,21 @@ class WebhookNotifier:
 
         if self._can_use_feishu_collapsible():
             message = feishu.build_collapsible_message(
-                important_items=important_items,
+                view=view,
                 all_items_count=all_items_count,
                 date=date,
-                lang=lang,
                 summarizer=summarizer,
             )
             return [{**base_vars, **message}]
 
         if self.config.delivery == "summary_and_items":
             item_messages: List[dict[str, Any]] = []
-            overview = summarizer.generate_webhook_overview(
-                important_items,
-                date,
-                all_items_count,
-                language=lang,
-            )
             overview_message = {
                 **base_vars,
                 "message_title": get_labels(lang)["title_overview"].format(date=date),
                 "message_kind": "overview",
-                "summary": overview,
+                "summary": summarizer.render_view(view, date, all_items_count, overview=True),
             }
-            view = summarizer.build_view(important_items, lang)
             for group in view.groups:
                 for view_item in group.items:
                     item_summary = summarizer.generate_webhook_item(
@@ -489,7 +510,7 @@ class WebhookNotifier:
             if wecom.needs_card(body):
                 message["message_kind"] = "wecom_card"
                 message["_wecom_card"] = wecom.build_digest_card(
-                    message, important_items, summarizer, self.config.published_url
+                    message, view, self.config.published_url
                 )
         return [message]
 
@@ -743,7 +764,7 @@ class WebhookNotifier:
     async def send_daily_summary(
         self,
         summary: str,
-        important_items: List[ContentItem],
+        important_items: List[ContentItem] | DailySummaryView,
         all_items_count: int,
         date: str,
         lang: str,
@@ -753,7 +774,7 @@ class WebhookNotifier:
 
         Args:
             summary: Full markdown summary text
-            important_items: List of important content items
+            important_items: Localized summary view or enriched items for a standalone delivery
             all_items_count: Total number of items fetched
             date: Date string (YYYY-MM-DD)
             lang: Language code ("en" or "zh")

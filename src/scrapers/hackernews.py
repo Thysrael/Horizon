@@ -80,11 +80,11 @@ class HackerNewsScraper(BaseScraper):
         author = story.get("by", "unknown")
         published_at = datetime.fromtimestamp(story["time"], tz=timezone.utc)
 
-        content = html_to_text(story["text"]) if story.get("text") else None
+        content = html_to_text(story.get("text") or "", expand_shortened_links=True)
         parsed_comments: List[Comment] = []
         for c in comments:
             # HN text is HTML; decode entities along with removing markup.
-            text = html_to_text(c.get("text", ""))
+            text = html_to_text(c.get("text", ""), expand_shortened_links=True)
             # Truncate very long comments
             if len(text) > 500:
                 text = text[:497] + "..."

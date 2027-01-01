@@ -72,6 +72,11 @@ Both `hz_fetch_items` and `hz_run_pipeline` use
 default in the config). An explicit positive `hours` overrides the setting,
 just like the CLI's `--hours`.
 
+A non-empty `languages` list passed to `hz_run_pipeline` overrides
+`ai.languages` for both enrichment and summary generation in that run. Omit it
+or pass an empty list to use the configured languages. The override does not
+modify the configuration file.
+
 When `language` is omitted or null, `hz_generate_summary` and `hz_send_webhook`
 use the first entry in `ai.languages` (`en` if empty). `hz_get_run_summary`
 reads the most recently generated language for that run (`zh` for legacy runs
@@ -102,8 +107,11 @@ failure details remain available. Retry `hz_enrich_items` before generating a
 summary for that run. To skip enrichment intentionally, use `enrich: false`
 on a new pipeline run.
 
-`total_fetched` in a summary counts entries before cross-source deduplication
-(`raw_before_merge`). `fetched` counts the items saved for scoring after merging.
+`total_fetched` in a summary counts entries before exclusions and cross-source
+deduplication (`raw_before_merge`). `fetched` counts the items saved for scoring
+after global exclusions, pinned-profile exclusions and merging. Automatic and
+candidate routes apply the resolved profile's exclusions in the scoring stage,
+before the scoring prompt. Re-fetch to apply changed pre-merge rules to source items.
 
 Rerunning a stage replaces its output and clears later stages, their statistics,
 and all saved run summaries. For example, scoring again keeps the raw items but

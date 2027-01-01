@@ -1,7 +1,10 @@
-"""Parsing and validation shared by scrapers that consume RSS or Atom."""
+"""Shared helpers for scrapers that consume RSS or Atom."""
 
 import asyncio
+import calendar
 import io
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 
 import feedparser
 
@@ -14,6 +17,23 @@ async def parse_feed(
     return await asyncio.to_thread(
         feedparser.parse, io.BytesIO(content), response_headers=response_headers
     )
+
+
+def parse_feed_date(entry: dict) -> datetime | None:
+    """Prefer feedparser's UTC timestamp, falling back to the original date string."""
+    for field in ("published", "updated", "created"):
+        # Check membership first: feedparser aliases missing updated fields to published.
+        parsed_field = f"{field}_parsed"
+        try:
+            if parsed_field in entry and entry[parsed_field]:
+                return datetime.fromtimestamp(calendar.timegm(entry[parsed_field]), tz=UTC)
+            if field in entry and isinstance(entry[field], str):
+                moment = parsedate_to_datetime(entry[field])
+                # RSS fallback IDs include isoformat(), so preserve explicit offsets.
+                return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+        except (TypeError, ValueError, OverflowError, OSError, IndexError):
+            continue
+    return None
 
 
 def validate_feed(feed: feedparser.FeedParserDict, *, allow_mislabeled: bool = False) -> bool:

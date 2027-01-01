@@ -31,7 +31,7 @@
 
 [📖 在线演示](https://thysrael.github.io/Horizon/) · [✨ 版本亮点](#版本亮点) · [📋 配置指南](https://thysrael.github.io/Horizon/configuration) · [💬 QQ 群](#交流群)
 
-[English](../../README.md) · **简体中文** · [日本語](README.ja.md) · [Français](README.fr.md)
+[English](../../README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Türkçe](README.tr.md)
 
 </div>
 

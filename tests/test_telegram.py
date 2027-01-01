@@ -6,7 +6,8 @@ import httpx
 import pytest
 from bs4 import BeautifulSoup
 
-from src.models import TelegramChannelConfig, TelegramConfig
+from src.models import ContentItem, SourceType, TelegramChannelConfig, TelegramConfig
+from src.processing.deduplication import merge_cross_source_duplicates
 from src.scrapers.telegram import TelegramScraper
 
 
@@ -49,7 +50,8 @@ def test_parse_message_ignores_reply_preview_text() -> None:
     assert item.content is not None
     assert "preview 模型发布" not in item.content
     assert "正式发布 Hy3 模型" in item.content
-    assert str(item.url) == "https://huggingface.co/tencent/Hunyuan-Hy3"
+    assert str(item.url) == item.metadata["msg_url"] == "https://telegram.me/zaihuapd/42385"
+    assert item.metadata["external_url"] == "https://huggingface.co/tencent/Hunyuan-Hy3"
 
 
 _CHANNEL_HTML = """
@@ -60,9 +62,9 @@ _CHANNEL_HTML = """
 """
 
 
-def _fetch(handler, *channels):
+def _fetch(handler, *channels, **options):
     async def run():
-        config = TelegramConfig(channels=[TelegramChannelConfig(channel=name) for name in channels])
+        config = TelegramConfig(channels=[TelegramChannelConfig(channel=name, **options) for name in channels])
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             return await TelegramScraper(config, client).fetch(datetime(2026, 7, 6, tzinfo=timezone.utc))
 
@@ -82,6 +84,7 @@ def test_fetch_channel_uses_alternate_domain_after_dns_failure() -> None:
 
     assert requested_hosts == ["telegram.me", "telegram.dog"]
     assert [item.title for item in result.items] == ["Hello world"]
+    assert result.items[0].metadata["external_url"] is None
     assert result.status == "success"
 
 
@@ -117,6 +120,82 @@ def test_fetch_reports_failure_when_all_telegram_endpoints_fail() -> None:
     assert "All Telegram endpoints failed" in result.failures["channel"]
 
 
+def _history(posts):
+    """Serve posts as {id: timestamp} in pages of two, linked like Telegram's preview."""
+    requested = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        before = request.url.params.get("before")
+        requested.append(before)
+        page = [post for post in sorted(posts) if before is None or post < int(before)][-2:]
+        html = "".join(
+            f'<div class="tgme_widget_message" data-post="channel/{post}">'
+            f'<div class="tgme_widget_message_text js-message_text">Post {post}</div>'
+            f'<time datetime="{posts[post]}"></time></div>'
+            for post in page
+        )
+        if page and page[0] > min(posts):
+            html = f'<a class="tme_messages_more" data-before="{page[0]}"></a>' + html
+        if page and page[-1] < max(posts):
+            html += f'<a class="tme_messages_more" data-after="{page[-1]}"></a>'
+        return httpx.Response(200, text=html)
+
+    return handler, requested
+
+
+def _post_ids(result):
+    return sorted(int(item.id.rsplit(":", 1)[1]) for item in result.items)
+
+
+@pytest.mark.parametrize("fetch_limit,expected,cursors", [
+    (2, [5, 6], [None]),
+    (3, [4, 5, 6], [None, "5"]),
+    (50, [1, 2, 3, 4, 5, 6], [None, "5", "3"]),
+])
+def test_fetch_follows_older_pages_up_to_fetch_limit(fetch_limit, expected, cursors):
+    handler, requested = _history({post: "2026-07-06T10:00:00+00:00" for post in range(1, 7)})
+    result = _fetch(handler, "channel", fetch_limit=fetch_limit)
+    assert result.status == "success"
+    assert _post_ids(result) == expected
+    assert requested == cursors
+
+
+def test_overlapping_preview_with_stalled_cursor_stops_without_duplicates():
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.params.get("before"))
+        page = _CHANNEL_HTML.replace("channel/1", "channel/2")
+        if calls[-1]:
+            page = _CHANNEL_HTML + page
+        return httpx.Response(200, text='<a class="tme_messages_more" data-before="2"></a>' + page)
+
+    result = _fetch(handler, "channel", fetch_limit=10)
+    assert calls == [None, "2"]
+    assert _post_ids(result) == [1, 2]
+
+
+def test_fetch_stops_at_the_start_of_the_collection_window():
+    posts = {post: "2026-07-06T10:00:00+00:00" for post in range(4, 7)}
+    posts |= {post: "2026-07-05T10:00:00+00:00" for post in range(1, 4)}
+    handler, requested = _history(posts)
+    result = _fetch(handler, "channel", fetch_limit=50)
+    assert _post_ids(result) == [4, 5, 6]
+    assert requested == [None, "5"]
+
+
+def test_fetch_keeps_newer_posts_when_an_older_page_fails():
+    history, _ = _history({post: "2026-07-06T10:00:00+00:00" for post in range(1, 7)})
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503) if "before" in request.url.params else history(request)
+
+    result = _fetch(handler, "channel", fetch_limit=50)
+    assert result.status == "partial_failure"
+    assert _post_ids(result) == [5, 6]
+    assert "503" in result.failures["channel"]
+
+
 def test_canonical_link_uses_hosts_instead_of_telegram_text():
     cfg = TelegramChannelConfig(channel="example")
     scraper = TelegramScraper(TelegramConfig(channels=[cfg]), AsyncMock())
@@ -128,16 +207,43 @@ def test_canonical_link_uses_hosts_instead_of_telegram_text():
         <a href="https://t.me/other/1">Channel link</a>
         <a href="https://telegram.me/other/2">Forwarded channel</a>
         <a href="https://example.org/t.me-analysis">Publisher article</a>
+        <a href="https://example.org/footer">Footer</a>
       </div></div>''', "html.parser").div
     item = scraper._parse_message(message, cfg, datetime(2029, 1, 1, tzinfo=timezone.utc))
-    assert str(item.url) == "https://example.org/t.me-analysis"
+    assert str(item.url) == "https://telegram.me/example/1"
+    assert item.metadata["external_url"] == "https://example.org/t.me-analysis"
 
 
-def test_rate_limit_retries_before_switching_domain(monkeypatch):
-    import src.scrapers.telegram as module
+def test_shared_footer_keeps_both_posts_and_the_rss_article_separate() -> None:
+    html = "".join(
+        f"""
+        <div class="tgme_widget_message" data-post="news/{number}">
+          <div class="tgme_widget_message_text js-message_text">
+            {title}<br/><a href="https://example.org/daily">Daily digest</a>
+          </div>
+          <time datetime="2026-07-06T10:00:00Z"></time>
+        </div>
+        """
+        for number, title in enumerate(["First story", "Second story"], start=1)
+    )
+    posts = _fetch(lambda request: httpx.Response(200, text=html), "news").items
+    article = ContentItem(
+        id="rss:news:daily",
+        source_type=SourceType.RSS,
+        title="Daily digest",
+        url="https://example.org/daily",
+        published_at=datetime(2026, 7, 6, tzinfo=timezone.utc),
+    )
 
-    sleep = AsyncMock()
-    monkeypatch.setattr(module.asyncio, "sleep", sleep)
+    items = merge_cross_source_duplicates([*posts, article])
+    assert [str(item.url) for item in items] == [
+        "https://telegram.me/news/1",
+        "https://telegram.me/news/2",
+        "https://example.org/daily",
+    ]
+
+
+def test_rate_limit_retries_before_switching_domain(scraper_sleep):
     requests = []
 
     def handler(request):
@@ -151,5 +257,8 @@ def test_rate_limit_retries_before_switching_domain(monkeypatch):
     result = _fetch(handler, "example")
     assert result.status == "empty"
     assert result.successful == 1
-    sleep.assert_awaited_once_with(7)
+    scraper_sleep.assert_awaited_once_with(7)
     assert [request.url.host for request in requests] == ["telegram.me", "telegram.me", "telegram.dog", "t.me"]
+    first, retry = requests[:2]
+    assert (first.url, first.headers) == (retry.url, retry.headers)
+    assert first.extensions["timeout"]["read"] == retry.extensions["timeout"]["read"] == 120

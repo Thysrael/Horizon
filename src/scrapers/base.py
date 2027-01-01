@@ -1,13 +1,18 @@
 """Base scraper interface."""
 
+import logging
 from abc import ABC, abstractmethod
+from asyncio import sleep
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Awaitable, List, Literal
+from typing import Any, Awaitable, List, Literal
 
 import httpx
 
+from ..common.retry import retry_delay_within_budget
 from ..models import ContentItem
+
+logger = logging.getLogger(__name__)
 
 # Metadata flag for items whose ``url`` is a stand-in (for example the feed URL
 # of an RSS entry that has no link) rather than a link to that item.
@@ -66,6 +71,22 @@ class BaseScraper(ABC):
             FetchResult: Items, successful request count, and named failures
         """
         pass
+
+    async def _get_with_retry(self, url: str, **options: Any) -> httpx.Response:
+        """Retry a rate-limited GET at most once; callers interpret the final response."""
+        response = await self.client.get(url, follow_redirects=True, **options)
+        if response.status_code != 429:
+            return response
+
+        delay = retry_delay_within_budget(response.headers.get("Retry-After"))
+        source = type(self).__name__
+        if delay is None:
+            logger.warning("%s backoff exceeds the wait budget; skipping retry", source)
+            return response
+
+        logger.warning("%s rate limited, retrying after %gs", source, delay)
+        await sleep(delay)
+        return await self.client.get(url, follow_redirects=True, **options)
 
     def _generate_id(self, source_type: str, subtype: str, native_id: str) -> str:
         """Generate unique content item ID.

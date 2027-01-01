@@ -30,7 +30,7 @@
 
 [📖 Live Demo](https://thysrael.github.io/Horizon/) · [✨ What's New](#whats-new) · [📋 Configuration Guide](https://thysrael.github.io/Horizon/configuration) · [💬 QQ Groups](#community)
 
-**English** · [简体中文](docs/i18n/README.zh.md) · [日本語](docs/i18n/README.ja.md) · [Français](docs/i18n/README.fr.md)
+**English** · [简体中文](docs/i18n/README.zh.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [Français](docs/i18n/README.fr.md) · [한국어](docs/i18n/README.ko.md) · [Türkçe](docs/i18n/README.tr.md)
 
 </div>
 
@@ -186,6 +186,8 @@ uv run horizon [OPTIONS]
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--hours N` | `24` | Fetch from last N hours |
+| `-p`, `--profile ID` | All profiles | Fetch only matching sources and save a [separate local briefing](docs/configuration.md#run-one-profile) |
+| `--include-unrouted` | Off | With `--profile`, also fetch sources that use automatic routing |
 | `-d`, `--data-dir PATH` | `data` | State directory (summaries, subscribers, and default `<data-dir>/config.json`) |
 | `-c`, `--config PATH` | `<data-dir>/config.json` | Config file path (without changing the state directory) |
 | `-l`, `--log-level LEVEL` | `WARNING` | Logging level (`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`) |
@@ -197,16 +199,37 @@ Generated briefings are saved to `data/summaries/` (or `<data-dir>/summaries/`).
 
 **Docker**
 
+Compose mounts `.env` as a read-only file. If a previous run created a
+directory named `.env`, check its contents and move it outside the checkout
+before copying the examples. If you can't move it, use a fresh checkout.
+An empty `.env` works if you supply credentials another way.
+
 ```bash
 git clone https://github.com/Thysrael/Horizon.git
 cd Horizon
+
+# Create missing files, then add your API keys to .env and edit your sources in data/config.json.
+test -e .env || cp .env.example .env
+test -e data/config.json || cp data/config.example.json data/config.json
 
 # Optional: build with comma-separated extras before the first run
 docker compose build --build-arg EXTRAS=openbb horizon
 
 # Run
-docker compose run --rm horizon [OPTIONS]
+docker compose run --rm horizon
 ```
+
+On native Linux with direct UID/GID mapping, the default container user
+(`10001:10001`) may be unable to read a private `.env` or `data/config.json`
+or write to `data/`. Before running Horizon, rebuild as the non-root user
+who owns these files and the data directory. This preserves host permissions.
+
+```bash
+docker compose build --build-arg HORIZON_UID="$(id -u)" --build-arg HORIZON_GID="$(id -g)" horizon
+```
+
+Both IDs must be positive and unused in the base image. Include any optional
+`--build-arg EXTRAS=...` in the same build command.
 
 Full-text extraction with `trafilatura` is included in the base install. The `twitter` extra requires a Playwright browser and system packages not installed in the default `Dockerfile`.
 

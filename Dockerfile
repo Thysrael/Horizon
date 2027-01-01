@@ -14,7 +14,7 @@ COPY data ./data
 COPY profiles ./profiles
 COPY .env.example .env.example
 
-# Install optional extras from a comma-separated list, e.g. "trafilatura,openbb".
+# Install optional extras from a comma-separated list, e.g. "openbb,litellm".
 ARG EXTRAS=""
 RUN set -eu; \
     set --; \
@@ -29,15 +29,27 @@ RUN set -eu; \
     fi; \
     uv sync --frozen --no-dev "$@"
 
-# Runtime data is mounted here; keep the image and process unprivileged.
-RUN useradd --create-home --uid 10001 horizon \
-    && chown -R horizon:horizon /app
+# Normalize private checkout modes and remove write access to shared uv files.
+RUN chmod -R a+rX,go-w src profiles data pyproject.toml uv.lock README.md .env.example \
+    && find .venv -type f -perm /022 -exec chmod go-w {} +
+
+# Match private Linux bind mounts without granting write access to the application.
+ARG HORIZON_UID=10001
+ARG HORIZON_GID=10001
+RUN set -eu; \
+    for id in "$HORIZON_UID" "$HORIZON_GID"; do \
+        case "$id" in ''|0*|*[!0-9]*) echo "HORIZON_UID and HORIZON_GID must be positive decimal integers without leading zeros" >&2; exit 2 ;; esac; \
+    done; \
+    groupadd --gid "$HORIZON_GID" horizon; \
+    useradd --no-log-init --create-home --uid "$HORIZON_UID" --gid horizon horizon; \
+    chmod 0700 /home/horizon; \
+    install -d -m 0750 -o horizon -g horizon /app/data /app/docs/_posts
 
 # Create volume mount points
 VOLUME ["/app/data"]
 
-# Set environment variables
-ENV PYTHONUNBUFFERED=1
+# Use the environment installed at build time, including any optional extras.
+ENV PYTHONUNBUFFERED=1 UV_NO_SYNC=1
 USER horizon
 
 # Run the application

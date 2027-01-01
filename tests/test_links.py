@@ -68,3 +68,56 @@ def test_reference_link_with_brackets_survives_markdown_cleanup():
     url = encode_digest_url("https://example.com/list?ids[]=1")
     details = f'<details><summary>References</summary>\n<ul>\n<li><a href="{url}">Issues</a></li>\n</ul>\n</details>'
     assert "- [Issues](https://example.com/list?ids%5B%5D=1)" in clean_app_summary_markdown(details)
+
+
+@pytest.mark.parametrize("url, expected", [
+    ("https://example.org:bad/a", "Source"),
+    ("https://:443/a", "Source"),
+    ("mailto:news@example.org", "[Source](mailto:news@example.org)"),
+    ("mailto:", "Source"),
+])
+def test_markdown_references_require_valid_http_links_or_mail_addresses(url, expected):
+    details = f'<details><summary>References</summary><ul><li><a href="{url}">Source</a></li></ul></details>'
+    assert clean_app_summary_markdown(details) == f"**References**\n\n- {expected}"
+
+
+def test_clean_app_summary_markdown_unescapes_safe_url_entities_for_non_html_delivery():
+    from src.ai.summarizer import _escape_markdown, _safe_url
+    from src.services.wechat import format_markdown_for_wechat
+
+    query_url = "https://en.wikipedia.org/w/index.php?title=Horizon&diff=2&oldid=1&copy=3&amp=1"
+    apostrophe_url = "https://en.wikipedia.org/wiki/Conway's_Game_of_Life_(cellular_automaton)?oldid=1&diff=2"
+    expected_apostrophe_url = encode_digest_url(apostrophe_url)
+    literal_fragment_url = "https://example.com/?a=1&#x27;"
+    prose_link = _escape_markdown("See [example](https://example.com/?a=1&b=2)")
+    summary = (
+        f"### [Changes]({_safe_url(query_url)}) ⭐️ 8.0/10\n\n"
+        f"{prose_link} and R&amp;D.\n\n"
+        f"rss · Wiki · Apr 24, 10:00 · [Discussion]({_safe_url(apostrophe_url)})\n\n"
+        f'<details><summary>References</summary><ul><li><a href="{_safe_url(query_url)}">Diff</a></li></ul></details>'
+    )
+
+    cleaned = clean_app_summary_markdown(summary)
+    assert f"### [Changes]({query_url}) ⭐️ 8.0/10" in cleaned
+    assert f"[Discussion]({expected_apostrophe_url})" in cleaned
+    assert f"- [Diff]({query_url})" in cleaned
+    assert prose_link in cleaned
+    assert "R&amp;D." in cleaned
+    # Idempotent on already-plain URLs (must not turn &copy=3 into ©=3).
+    assert clean_app_summary_markdown(cleaned) == cleaned
+    # Single-pass unescaping must not double-unescape literal &amp;#x27; into '.
+    assert (
+        clean_app_summary_markdown(f"[Anchor]({_safe_url(literal_fragment_url)})")
+        == f"[Anchor]({literal_fragment_url})"
+    )
+    # WeChat delivery shares the same link cleanup.
+    wechat_text = format_markdown_for_wechat(summary)
+    assert f"### [Changes]({query_url}) ⭐️ 8.0/10" in wechat_text
+    assert f"[Discussion]({expected_apostrophe_url})" in wechat_text
+    # HTML email path keeps Markdown link entities for the HTML renderer.
+    html_ready = clean_app_summary_markdown(summary, html_entities=True)
+    assert f"### [Changes]({_safe_url(query_url)}) ⭐️ 8.0/10" in html_ready
+    assert f"[Discussion]({_safe_url(apostrophe_url)})" in html_ready
+    # Never decode HTML tags or link delimiters in link destinations.
+    untrusted = "[x](https://example.com/?a=1&lt;b&gt;&#x29;)"
+    assert clean_app_summary_markdown(untrusted) == untrusted

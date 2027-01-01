@@ -131,6 +131,9 @@ def test_legacy_headings_and_chinese_search(tmp_path, level):
         ("米アップルが新工場を建設", "投資額は50億ドル。", "米", "株"),
         ("삼성전자가 새 메모리를 공개", "전력 소모를 줄였다.", "삼성전자 메모리", "네이버"),
         ("Universität Würzburg testet Roboter", "Der Versuch läuft bis Mai.", "Würzburg", "Tübingen"),
+        ("İstanbul", "News", "istanbul", "İzmir"),
+        ("istanbul", "News", "I\u0307stanbul", "ıstanbul"),
+        ("İzmir", "News", "İzmir", "İstanbul"),
         ("Cafe\u0301", "News", "Café", "Cafe"),
         ("München", "News", "Mu\u0308nchen", "Munchen"),
         ("한글", "News", "\u1112\u1161\u11ab\u1100\u1173\u11af", "한국"),
@@ -140,13 +143,21 @@ def test_legacy_headings_and_chinese_search(tmp_path, level):
         ("OpenAI", "News", "ＯｐｅｎＡＩ", "ＡＩ"),
         ("Ｃ＋＋入門", "News", "C++", "C#"),
         ("Python 3.13", "News", "３．１３", "３．１２"),
+        ("שָׁלוֹם", "News", "שלום", "שלט"),
+        ("שלום", "News", "שָׁלוֹם", "שָׁלָב"),
         ("Ｘ２", "News", "X2", "X²"),
         ("ＩＴ企業", "News", "ＩＴ", "it"),
+        ("आज।दिन", "News", "दिन", "दान"),
+        ("দিন", "News", "দিন", "দান"),
+        ("हिन्दी", "News", "हिन्दी", "हाथ"),
     ],
     ids=[
-        "ru", "ar", "ar-latin-name", "ja", "ja-one-kanji", "ko", "de", "fr-nfd", "de-nfd", "ko-nfd",
+        "ru", "ar", "ar-latin-name", "ja", "ja-one-kanji", "ko", "de",
+        "tr-dotted-title", "tr-dotted-query", "tr-dotted-unrelated", "fr-nfd", "de-nfd", "ko-nfd",
         "ar-marks-in-digest", "ar-marks-in-query",
-        "ja-fullwidth", "fullwidth-query", "cpp", "version", "superscript", "fullwidth-stopword",
+        "ja-fullwidth", "fullwidth-query", "cpp", "version",
+        "he-marks-in-digest", "he-marks-in-query", "superscript", "fullwidth-stopword",
+        "hi-vowel-signs", "bn-vowel-signs", "hi-virama",
     ],
 )
 def test_search_in_other_languages(tmp_path, title, summary, query, unrelated):
@@ -188,6 +199,27 @@ def test_bm25_prioritizes_specific_project_and_title(tmp_path):
     results = search(HistorySearchTool(tmp_path), "Atlas inference performance")
 
     assert results[0]["url"] == "https://example.com/relevant"
+
+
+def test_bm25_combines_partial_matches_and_breaks_ties_by_date(tmp_path):
+    (tmp_path / "horizon-2026-03-31.md").write_text(
+        story("Atlas release", "Preview", "https://example.com/old")
+        + story("Atlas inference", "Preview", "https://example.com/both"),
+        encoding="utf-8",
+    )
+    (tmp_path / "horizon-2026-04-01.md").write_text(
+        story("Atlas release", "Preview", "https://example.com/new")
+        + story("Other release", "Preview", "https://example.com/other"),
+        encoding="utf-8",
+    )
+
+    results = search(HistorySearchTool(tmp_path), "Atlas inference missing")
+
+    assert [result["url"] for result in results] == [
+        "https://example.com/both",
+        "https://example.com/new",
+        "https://example.com/old",
+    ]
 
 
 def test_version_numbers_do_not_match_unrelated_versions(tmp_path):
@@ -264,6 +296,31 @@ def test_treats_tracking_and_slash_variants_as_the_same_story(tmp_path):
     }
     malformed = search(tool, "Atlas", exclude_url="https://example.com:bad/atlas/#section")
     assert "https://example.com:bad/atlas" not in {entry["url"] for entry in malformed}
+
+
+def test_malformed_link_with_fragment_does_not_break_history_search(tmp_path):
+    broken = "https://[::1/atlas#intro"
+    valid = "https://example.com/atlas"
+    (tmp_path / "horizon-2026-04-01.md").write_text(
+        story("Atlas preview", "First release", broken) + story("Atlas update", "New release", valid),
+        encoding="utf-8",
+    )
+    tool = HistorySearchTool(tmp_path)
+
+    assert {entry["url"] for entry in search(tool, "Atlas")} == {broken, valid}
+    [result] = search(tool, "Atlas", exclude_url="https://[::1/atlas/#details")
+    assert result["url"] == valid
+
+
+def test_history_excludes_an_arxiv_paper_linked_in_another_format(tmp_path):
+    (tmp_path / "horizon-2026-04-01.md").write_text(
+        story("Atlas paper", "Atlas results.", "https://arxiv.org/pdf/2409.06203.pdf"),
+        encoding="utf-8",
+    )
+    tool = HistorySearchTool(tmp_path)
+
+    assert search(tool, "Atlas", exclude_url="https://arxiv.org/abs/2409.06203") == []
+    assert len(search(tool, "Atlas", exclude_url="https://arxiv.org/abs/2409.06203v1")) == 1
 
 
 def test_bounds_returned_summary_and_handles_missing_archive(tmp_path):

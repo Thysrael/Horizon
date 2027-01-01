@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 
 from src.models import Comment, ContentItem, RSSSourceConfig, SourceType
@@ -52,6 +53,39 @@ def test_normalizes_host_case_default_ports_path_trailing_slash_and_fragment() -
 
     assert len(result) == 1
     assert result[0].metadata["merged_sources"] == ["rss", "reddit"]
+
+
+@pytest.mark.parametrize(
+    ("identifier", "suffix"),
+    [("2409.06203", ""), ("2008.02307", ".pdf"), ("0704.0001v2", ""), ("hep-ex/0307015v1", ".pdf")],
+)
+def test_arxiv_abstract_and_pdf_merge_without_rewriting_the_link(identifier, suffix):
+    abstract = item("feed", f"https://arxiv.org/abs/{identifier}")
+    pdf = item(
+        "post", f"https://arxiv.org/pdf/{identifier}{suffix}?utm_source=hn#page=2",
+        source_type=SourceType.HACKERNEWS, content="Discussion of the paper",
+    )
+
+    merged, = merge([abstract, pdf])
+
+    assert merged.url == pdf.url
+    assert merged.metadata["merged_sources"] == ["rss", "hackernews"]
+
+
+def test_arxiv_distinct_versions_and_unrelated_paths_stay_separate():
+    urls = [
+        "https://arxiv.org/abs/2409.06203",
+        "https://arxiv.org/pdf/2409.06203v1",
+        "https://arxiv.org/pdf/2409.06203v2",
+        "https://arxiv.org/pdf/2409.06203?edition=print",
+        "https://arxiv.org:8443/abs/2409.06203",
+        "https://arxiv.org:8443/pdf/2409.06203",
+        "https://arxiv.org/abs/manual",
+        "https://arxiv.org/pdf/manual.pdf",
+        "https://example.org/abs/2409.06203",
+        "https://example.org/pdf/2409.06203",
+    ]
+    assert len(merge([item(str(i), url) for i, url in enumerate(urls)])) == len(urls)
 
 
 def test_preserves_scheme_and_non_default_port_distinctions() -> None:
@@ -340,3 +374,26 @@ def test_linkless_rss_entries_stay_separate_through_the_merge() -> None:
         "Fourth note",
     ]
     assert len({entry.id for entry in merged}) == 4
+
+
+@pytest.mark.parametrize("homepage, titles", [
+    ("http://kernel.org", ["6.12", "6.6", "6.1"]),
+    ("http://[broken", ["6.12", "6.1"]),
+])
+def test_rss_entries_linking_to_the_homepage_stay_separate(homepage, titles) -> None:
+    links = {"6.12": "https://www.kernel.org/", "6.6": "https://www.kernel.org/", "6.1": "https://www.kernel.org/news",
+             "6.1 again": "https://www.kernel.org/news"}
+    entries = "".join(
+        f"<item><title>{title}</title><link>{link}</link><guid isPermaLink='false'>{title}</guid>"
+        "<pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate></item>"
+        for title, link in links.items()
+    )
+    feed = f"<rss version='2.0'><channel><title>Kernel</title><link>{homepage}</link>{entries}</channel></rss>"
+    source = RSSSourceConfig(name="Kernel", url="https://www.kernel.org/feeds/kdist.xml")
+
+    async def fetch():
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, text=feed))
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await RSSScraper([source], client).fetch(datetime(2026, 4, 24, tzinfo=timezone.utc))
+
+    assert [entry.title for entry in merge(asyncio.run(fetch()).items)] == titles

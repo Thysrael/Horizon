@@ -145,6 +145,9 @@ class ContentEnricher:
             response = await self._complete(**request)
             parsed = parse_json_response(response)
             try:
+                if parsed is None:
+                    required = ", ".join(name for name, field in model.model_fields.items() if field.is_required())
+                    raise ValueError(f"Expected a complete JSON object with required fields: {required}")
                 result = model.model_validate(parsed)
                 if validator:
                     validator(result)
@@ -214,19 +217,28 @@ class ContentEnricher:
             self._expand_request_source_refs(generated.blocks, tool_results)
             self._validate_blocks(generated.blocks, profile, tool_results)
 
-        artifacts = {}
+        errors = {}
         for language in self.languages:
-            generated = await self._complete_model(
-                GeneratedArtifact,
-                system=system,
-                user=prefix + artifact_language_suffix(language),
-                error_message="Invalid enrichment artifact",
-                validator=validate,
-            )
-            artifacts[language] = self._localized_artifact(
+            try:
+                generated = await self._complete_model(
+                    GeneratedArtifact,
+                    system=system,
+                    user=prefix + artifact_language_suffix(language),
+                    error_message="Invalid enrichment artifact",
+                    validator=validate,
+                )
+            except AIProviderUnavailableError:
+                raise
+            except Exception as exc:
+                # The story can still appear in the digests of the other languages.
+                errors[language] = exc
+                continue
+            item.processing.artifacts[language] = self._localized_artifact(
                 generated, profile, language, sources
             )
-        item.processing.artifacts.update(artifacts)
+        if errors:
+            details = "; ".join(f"{language}: {exc}" for language, exc in errors.items())
+            raise ValueError(details) from next(iter(errors.values()))
 
     @staticmethod
     def _localized_artifact(

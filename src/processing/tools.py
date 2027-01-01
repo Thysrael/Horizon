@@ -1,22 +1,21 @@
 """Built-in tools available to enrichment blocks."""
 
 import asyncio
-import os
+import json
+import logging
+import math
+import sys
 from dataclasses import dataclass
 from datetime import timezone
-import logging
 from pathlib import Path
-from time import monotonic
 from typing import Any
 
-from ddgs import DDGS
-
+from ..common.environment import getenv
 from ..common.links import http_link
 from ..models import ContentItem
 from .history import HistorySearchTool
 
 logger = logging.getLogger(__name__)
-
 
 @dataclass(frozen=True)
 class ToolResult:
@@ -26,21 +25,72 @@ class ToolResult:
     results: list[dict[str, str]]
 
 
-def _search_links(query: str, timeout: float) -> list[dict[str, str]]:
-    """Up to three results the summarizer can link.
+def _timeout_env(name: str, default: float) -> float:
+    try:
+        value = float(getenv(name, str(default)))
+    except ValueError:
+        return default
+    return max(0.1, value) if math.isfinite(value) else default
 
-    Some ``ddgs`` backends (brave) answer with relative ``/go/v1/...`` redirects, so ask for
-    more. Backends are picked at random, so one retry usually reaches another. The retry gets
-    only the time left: a search thread abandoned at the deadline still delays the run's end.
-    """
-    deadline, left = monotonic() + timeout, timeout
-    for _ in range(2):
-        found = DDGS(timeout=max(1, int(left))).text(query, max_results=10) or []
-        linked = [{**r, "href": link} for r in found if (link := http_link(r.get("href", "")))]
-        left = deadline - monotonic()
-        if linked or not found or left <= 0:
-            return linked[:3]
-    return []
+
+def _worker_command(query: str, timeout_sec: float) -> list[str]:
+    return [sys.executable, "-m", "src.processing._web_search_worker", str(timeout_sec), query]
+
+
+async def _reap_child(proc: asyncio.subprocess.Process) -> None:
+    """Kill a still-running child process and wait until it is reaped."""
+    if proc.returncode is None:
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            pass
+    try:
+        await asyncio.wait_for(proc.communicate(), timeout=5.0)
+    except (asyncio.TimeoutError, ProcessLookupError):
+        pass
+
+
+async def _run_search_subprocess(query: str, timeout_sec: float) -> list[dict[str, str]]:
+    """Keep stuck DDGS threads out of the main process, including during shutdown."""
+    grace = _timeout_env("HORIZON_WEB_SEARCH_KILL_GRACE", 5.0)
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *_worker_command(query, timeout_sec),
+            # Resolve the module from this installation, not the caller's workspace.
+            cwd=Path(__file__).resolve().parents[2],
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except (OSError, ValueError) as exc:
+        logger.warning("web_search failed to start worker for %r: %s", query, exc)
+        return []
+
+    try:
+        stdout, stderr = await asyncio.wait_for(
+            proc.communicate(), timeout=timeout_sec + grace
+        )
+    except asyncio.TimeoutError:
+        logger.warning("web_search timed out after %.1fs for %r", timeout_sec + grace, query)
+        return []
+    finally:
+        if proc.returncode is None:
+            await asyncio.shield(_reap_child(proc))
+
+    if proc.returncode != 0:
+        detail = stderr.decode("utf-8", "replace").strip()[-200:]
+        logger.warning("web_search worker exited with %s for %r: %s", proc.returncode, query, detail)
+        return []
+    try:
+        found = json.loads(stdout)
+    except ValueError:
+        logger.warning("web_search returned invalid JSON for %r", query)
+        return []
+    if not isinstance(found, list):
+        detail = found.get("error") if isinstance(found, dict) else None
+        logger.warning("web_search failed for %r: %.200s", query, detail or "invalid worker response")
+        return []
+    return [r for r in found if isinstance(r, dict)]
 
 
 class WebSearchTool:
@@ -55,30 +105,17 @@ class WebSearchTool:
 
     async def execute(self, arguments: dict[str, Any]) -> list[dict[str, str]]:
         self.validate_arguments(arguments)
-        query = arguments["query"]
-        try:
-            timeout_sec = max(0.1, float(os.getenv("HORIZON_WEB_SEARCH_TIMEOUT", self.default_timeout_sec)))
-        except ValueError:
-            timeout_sec = self.default_timeout_sec
-        try:
-            raw = await asyncio.wait_for(
-                asyncio.to_thread(_search_links, query.strip(), timeout_sec),
-                timeout=timeout_sec,
-            )
-        except asyncio.TimeoutError:
-            logger.warning("web_search timed out after %.1fs for %r", timeout_sec, query)
-            return []
-        except Exception as exc:
-            logger.warning("web_search failed for %r: %s", query, exc)
-            return []
+        timeout_sec = _timeout_env("HORIZON_WEB_SEARCH_TIMEOUT", self.default_timeout_sec)
+        raw = await _run_search_subprocess(arguments["query"].strip(), timeout_sec)
         return [
             {
-                "title": str(result.get("title", "")),
-                "url": result["href"],
-                "text": str(result.get("body", "")),
+                "title": str(r.get("title", "")),
+                "url": link,
+                "text": str(r.get("body", "")),
             }
-            for result in raw
-        ]
+            for r in raw
+            if (link := http_link(r.get("href")))
+        ][:3]
 
 
 class ToolRegistry:

@@ -255,12 +255,17 @@ Filtering is a user preference configured by profile ID under
   "processing": {
     "profile_settings": {
       "tech-news": {
-        "threshold": 8.0
+        "threshold": 8.0,
+        "filters": {"exclude_keywords": ["giveaway"]}
       }
     }
   }
 }
 ```
+
+`filters` adds [pre-scoring exclusions](configuration.md#filtering)
+to the global `collection.filters` rules. Use `exclude_keywords`, `exclude_domains`
+or `exclude_authors` to skip scoring unwanted items in this profile only.
 
 `threshold` must be between 0 and 10. Horizon keeps items whose analysis score
 is greater than or equal to that threshold. Set it to `null` or omit settings for
@@ -304,13 +309,15 @@ across languages; cache hits and billing depend on the provider.
 
 ### Web search timeouts
 
-`web_search` bounds each search with `HORIZON_WEB_SEARCH_TIMEOUT` (default `60`
-seconds), passing the timeout to `DDGS` and wrapping the call in
-`asyncio.wait_for` so a stalled lookup returns no results and lets enrichment
-continue. Because `asyncio.wait_for` cannot terminate a blocked worker thread,
-`asyncio.run()` may still wait for that thread at shutdown; enforcing a hard
-process limit relies on the shell's `timeout` command (configured via
-`HORIZON_RUN_TIMEOUT_SEC` in `scripts/daily-run.sh`, default `3600` seconds).
+`web_search` runs each search in a child process (`src/processing/_web_search_worker.py`)
+bounded by `HORIZON_WEB_SEARCH_TIMEOUT` (default `60` seconds) plus a short kill-and-reap
+grace (`HORIZON_WEB_SEARCH_KILL_GRACE`, default `5` seconds). A stalled or timed-out
+lookup is killed and returns no results so enrichment can continue with the source
+material. Running `DDGS` in child processes also isolates `primp` client and logger
+threads from the parent process, so a `primp` deadlock or timeout cannot leave worker
+threads running inside the main process after `asyncio.wait_for` returns. The shell
+`timeout` command (`HORIZON_RUN_TIMEOUT_SEC` in `scripts/daily-run.sh`, default `3600`
+seconds) remains as an outer guard for whole-run hangs unrelated to `web_search`.
 
 ### Historical news search
 
@@ -338,8 +345,10 @@ Tool arguments:
 - Results exclude the current URL and collapse repeated links, including
   translations and fragment, trailing-slash, and tracking-parameter variants. Earlier background,
   historical callbacks, comments, and reference lists are not indexed as evidence.
-- Tokenization uses whole words, and overlapping two-character tokens for Chinese,
-  Japanese, and Korean. It can match phrases in these languages without an extra
+- Tokenization keeps vowel signs and other combining marks within Devanagari
+  and Bengali words. It uses whole words for most scripts and overlapping
+  two-character tokens for Chinese, Japanese, and Korean. It can match phrases
+  in these three languages without an extra
   segmenter, but does not infer word forms, synonyms, or cross-language
   equivalence. No matching terms means no results.
 
@@ -399,7 +408,9 @@ where different treatments of the same subject should remain separate:
 Topic deduplication runs within each resolved profile. Disabling it does not
 disable the orchestrator's earlier URL deduplication: items with the same
 normalized URL and requested profile or candidate list are still merged before
-analysis. Different requested routes stay separate at that stage; individual
+analysis. For arXiv, abstract and PDF links with the same identifier count as
+one URL. A link to a specific version stays distinct from a link to the latest
+version. Different requested routes stay separate at that stage; individual
 scrapers may also deduplicate their results before routing.
 
 ## Localized Output
@@ -410,6 +421,9 @@ with:
 - a title;
 - the profile's required and applicable optional section blocks; and
 - cited external sources referenced by those blocks.
+
+If one language fails for a story, the story still appears in the digests of the
+other languages.
 
 Artifacts generated for `zh` are normalized to Simplified Chinese before they
 are stored and rendered, including older artifacts read during rendering.

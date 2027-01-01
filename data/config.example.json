@@ -196,6 +196,7 @@
           "min_likes": 0,
           "exclude_replies": true,
           "exclude_reposts": true,
+          "category": "social",
           "profile": "tech-news"
         }
       ],
@@ -207,6 +208,7 @@
           "min_likes": 0,
           "lang": "en",
           "sort": "latest",
+          "category": "social",
           "profile": "tech-news"
         }
       ]
@@ -264,7 +266,12 @@
     }
   },
   "collection": {
-    "time_window_hours": 24
+    "time_window_hours": 24,
+    "filters": {
+      "exclude_keywords": [],
+      "exclude_domains": [],
+      "exclude_authors": []
+    }
   },
   "digest": {
     "max_items": null,

@@ -254,3 +254,17 @@ def test_damaged_utf8_page_loses_only_the_damaged_character():
     assert text is not None
     assert sentence in text
     assert text.count("\ufffd") == 1
+
+
+def test_keeps_code_blocks_inside_figures_but_not_image_captions():
+    page = _page("utf-8", "Install the new release from the package index.").replace(
+        "</article>",
+        "<figure><pre><code>pip install widget</code></pre></figure>"
+        "<figure><img src='chart.png'><figcaption>Chart by Alice</figcaption></figure></article>",
+    )
+
+    text = _extract_page(page.encode(), "text/html; charset=utf-8")
+
+    assert text is not None
+    assert "pip install widget" in text
+    assert "Chart by Alice" not in text

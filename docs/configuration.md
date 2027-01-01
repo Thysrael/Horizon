@@ -31,6 +31,27 @@ mkdir -p /etc/horizon
 cp data/config.example.json /etc/horizon/config.json
 ```
 
+## Run one profile
+
+Use the profile ID from `profile.json`, not its translated heading:
+
+```bash
+uv run horizon -p tech-news
+uv run horizon --profile tech-news --include-unrouted --hours 48
+```
+
+Horizon skips unrelated sources **before fetching**. A source pinned to
+`tech-news` is included, as is one with `["tech-news", "tech-blog"]` as its
+candidate list. Candidate lists still use normal AI routing: an item routed
+to `tech-blog` is dropped before scoring. Sources with no profile or with
+`"profile": "auto"` are skipped unless you pass `--include-unrouted`, which
+can add collection and classification costs.
+
+This mode writes `horizon-<date>-<profile>-<language>.md` under
+`<data-dir>/summaries/`, alongside the full briefing. It skips GitHub Pages,
+subscription checks and notifications (including failure notifications).
+Run without `--profile` for the usual full briefing and configured delivery.
+
 ## Interactive Wizard
 
 `horizon-wizard` asks about your interests and generates `data/config.json` from matched presets and, optionally, AI recommendations:
@@ -44,6 +65,11 @@ uv run horizon-wizard
 | `-d`, `--data-dir PATH` | `data` | Path to the data directory |
 | `-c`, `--config PATH` | `<data-dir>/config.json` | Path to config file |
 | `-l`, `--log-level LEVEL` | `WARNING` | Logging level (DEBUG/INFO/WARNING/ERROR/CRITICAL) |
+
+The wizard checks word boundaries for ASCII preset terms, including `C++` and `.NET`.
+For example, `REST` matches “REST APIs” but skips “interested”.
+Only the wizard lets three- and four-letter terms match a plural `s` or a version
+number, as in `LLMs` and `GPT4`. Exclusion filters do not expand these suffixes.
 
 ## Terminal Icons
 
@@ -73,6 +99,8 @@ and webhook message content are unchanged.
 At the end of `horizon`, `Publication` lists the languages saved locally. Check `Delivery` separately: `Webhook 2/3` means two of three messages succeeded. Email counts recipients accepted by the SMTP server, and WeChat counts complete digests, even when sent in chunks. `skipped` means a language was filtered out or the email list was empty.
 
 `Completed with warnings` keeps exit code 0. For example, a failed delivery or Pages copy does not invalidate the local digest. A fatal error, such as every active source failing, still exits with a nonzero code.
+
+If you press Ctrl+C, `horizon`, `horizon-webhook`, and `horizon-wechat` exit with status 130. This keeps a shell command such as `horizon && publish` from running the next step after an interruption.
 
 ## Processing Profiles
 
@@ -125,12 +153,25 @@ message titles, Feishu/Lark collapsible cards, and WeChat delivery notes.
 
 Set `ai.languages` to `["ar"]` for Modern Standard Arabic digests. GitHub Pages
 posts and email summaries are laid out right to left for Arabic (`ar`) and for
-the other right-to-left tags `fa`, `he` and `ur`. Use the bare tag `ar`: a
-region tag such as `ar-SA` gets the right-to-left layout but English labels.
+the other right-to-left tags `fa`, `he` and `ur`. Regional tags such as
+`ar-SA` also use right-to-left layout and inherit Arabic labels.
+When there is no exact locale, an explicit `Arab` or `Hebr` script selects
+right-to-left layout (for example, `pa-Arab`), while `Latn` selects left-to-right.
 
 Fixed interface text (headings, labels, dates, message titles) is built in for
-`en`, `zh`, `ru`, `ar`, and `fr`. Other language tags still get AI-generated content in
-that language, but the fixed interface text falls back to English.
+`en`, `zh`, `ru`, `ar`, `fr`, `pa` (Punjabi, Gurmukhi), and `si` (Sinhala).
+An exact locale match takes priority. A base
+locale can opt in to sharing its labels with regional variants by setting
+`"inherit_regions": true` alongside `"direction"` in its JSON file. This defaults
+to false. Arabic, French and Russian opt in. Only a two-letter or three-digit
+region qualifies. For example, `fr-CA` inherits French labels, while `ar-Latn`
+and `zh-TW` fall back to English. This affects fixed labels and the profile names
+used as section headings. AI-generated
+content still follows the requested language.
+
+Label and profile name lookups ignore case and treat `_` and `-` alike. For example,
+`UR_latn` and `ur-Latn` both select Roman Urdu (left to right), distinct from `ur`.
+See [Digest translations](../CONTRIBUTING.md#digest-translations) to add labels.
 
 For eligible ChatGPT subscribers, [Sign in with ChatGPT](chatgpt.md) provides an
 optional `openai-chatgpt` provider using the official ChatGPT plan-usage flow.
@@ -227,6 +268,11 @@ This also applies to internal `temperature=0` overrides and a `temperature` fiel
 in `ai.extra_body`. Models that accept temperature keep the configured value.
 OpenAI-compatible and Azure clients can adapt both the token-limit parameter and
 temperature in the same call, with at most one retry per parameter.
+Horizon checks the provider's error code and parameter name first. When these
+are incomplete, the error message must explicitly reject the parameter sent.
+Ambiguous messages and ordinary out-of-range values leave the request unchanged.
+If a model explicitly allows only the default temperature, Horizon omits the
+parameter. The client remembers an adjustment only after the retry succeeds.
 
 **OpenAI**:
 
@@ -584,6 +630,8 @@ Horizon requests Reddit listings without signing in. Reddit may redirect visitor
 
 Telegram scraping uses the public web preview at `https://t.me/s/<channel>`, so no API key is required. Only public channels are supported.
 
+Horizon links to each Telegram post and stores the first valid external link in `metadata.external_url` if present. Posts sharing a footer link stay separate. An RSS entry pointing to the same external article also remains separate during URL deduplication.
+
 If Telegram returns a landing page, as it does for public groups, Horizon reports a fetch failure for that username. A channel preview with no recent posts still counts as a successful empty result.
 
 ```json
@@ -607,7 +655,7 @@ If Telegram returns a landing page, as it does for public groups, Horizon report
 - `enabled` — enable or disable Telegram fetching globally
 - `channels` — list of public Telegram channels to monitor
 - `channel` — Telegram channel username only, without `@` or the full `https://t.me/` URL
-- `fetch_limit` — maximum number of recent messages to inspect per channel per run (default: `20`)
+- `fetch_limit` — maximum number of recent messages to inspect per channel per run (default: `20`). Telegram shows about 20 messages per page; Horizon requests older pages until it reaches this limit or the start of the collection window.
 - `category` — optional tag for balanced digest grouping (e.g., `"ai-news"`, `"finance"`)
 
 ### Twitter
@@ -696,11 +744,12 @@ Bluesky scraping uses the unauthenticated ATProto AppView HTTP API, so no app pa
 - `handle` — Bluesky handle, with or without a leading `@`
 - `keywords` — public post search queries
 - `query` — search text passed to `app.bsky.feed.searchPosts`
-- `fetch_limit` — maximum posts to inspect per user or query per run (default: `30`)
+- `fetch_limit` — maximum posts to inspect per user or query per run (default: `30`). Above 100, Horizon reads further pages. For author feeds it stops at the start of the collection window.
 - `min_likes` — skip posts with fewer likes than this threshold (default: `0`)
 - `exclude_replies` / `exclude_reposts` — user-feed filters (defaults: `true`)
 - `lang` — optional language filter for keyword search
 - `sort` — keyword search order: `"latest"` (default) or `"top"`
+- `category` — optional tag for balanced digest grouping; set per user or query
 - `profile` — optional processing profile on the source, a user, or a query
 
 Results are limited to the current collection window. HTTP 429 responses wait for `Retry-After` (delta-seconds or HTTP-date) up to 60 seconds and retry once. If the server asks for a longer delay, Horizon skips that retry rather than sending it early. A failing handle or query is reported without aborting the rest of the Bluesky fetch.
@@ -754,7 +803,7 @@ Horizon uses the public Mastodon REST API without a login or app token. Some ins
 - `local` — when `true`, hashtag results are limited to the selected instance
 - `fetch_limit` — statuses requested per account or hashtag (default: `40`, API cap `40`)
 - `min_favourites` — skip statuses with fewer favourites than this threshold (default: `0`)
-- `exclude_replies` — skip replies (defaults: `true`; also sent to the account statuses API)
+- `exclude_replies` — skip replies, including boosted replies (defaults: `true`; also sent to the account statuses API)
 - `exclude_reblogs` — skip boosts on account feeds (default: `true`; also sent to the account statuses API)
 - `language` — optional case-insensitive match against `status.language`
 - `category` — optional tag for balanced digest grouping; set per account or hashtag
@@ -819,18 +868,66 @@ configuration. Each profile can use a different `threshold`; set it to `null` or
 omit that profile's settings to disable score filtering. See [Processing
 Profiles](profiles.md#filtering) and [Scoring](scoring.md).
 
-The runtime `collection` section controls the fetch window and contains only
-`time_window_hours`:
+The runtime `collection` section controls the fetch window and optional
+pre-scoring exclusions. Put rules for every profile in `collection.filters`
+and additional rules for one profile in `processing.profile_settings.<id>.filters`.
+Omitted or empty filters leave existing behavior unchanged.
 
 ```json
 {
   "collection": {
-    "time_window_hours": 24
+    "time_window_hours": 24,
+    "filters": {
+      "exclude_keywords": ["giveaway", "抽奖"],
+      "exclude_domains": ["spam.example"],
+      "exclude_authors": ["@promo"]
+    }
+  },
+  "processing": {
+    "profile_settings": {
+      "tech-news": {
+        "threshold": 7,
+        "filters": {"exclude_keywords": ["Bitcoin", "NFT"]}
+      }
+    }
   }
 }
 ```
 
 - `time_window_hours`: Fetch content from last N hours
+- `filters.exclude_keywords`: Drop items whose title or body contains any of
+  these keywords
+- `filters.exclude_domains`: Drop items whose URL host — or a string
+  `metadata.external_url` / `metadata.card_url` — is this domain or a subdomain.
+  Configured values are normalized (scheme, path, port, leading `www.` / `.`,
+  lowercase). `spam.com` matches `sub.spam.com` but not `notspam.com`
+- `filters.exclude_authors`: Drop items whose author matches exactly after
+  case-folding and stripping a leading `@`. For Bluesky and Mastodon, use the
+  display name or the handle, such as `@alice.example.com` or
+  `@alice@mastodon.social`
+
+Any matching rule excludes the item. A profile cannot override a global exclusion.
+In this example, a Bitcoin story can still appear in `finance-news`.
+
+- Global rules run on each fetched item **before** cross-source deduplication.
+  The same applies to profile rules when a source is pinned to one profile.
+  Muting one author leaves other authors' coverage of a shared link intact.
+- For `auto`, omitted routes and candidate lists, the profile is known only
+  **after** classification. Its rules check the merged title, content, primary
+  author and links. A match drops the whole story before scoring. Classification
+  can still cost tokens. Use global rules to remove a contributor before merging.
+
+Keywords ignore case. An ASCII keyword or phrase matches literally
+when neither adjacent character is an ASCII letter, digit, or underscore.
+For example, `ai` matches `AI-powered` and `新AI技術` but skips `said` and
+`email`. The same rule covers punctuation in keywords such as `c++` and
+`.net`. Keywords containing any non-ASCII character match as substrings.
+Unlike setup suggestions, excluding `GPT` does not exclude `GPT4`, and
+excluding `API` does not exclude `APIs`. List each variant you want to mute.
+
+The CLI dates each digest by the UTC day when collection starts, even if
+processing finishes after midnight. Runs that start on the same UTC day
+write to the same archive and GitHub Pages files for each language.
 
 The runtime `digest` section controls final section order and optional balanced
 digest limits:
@@ -890,6 +987,8 @@ All source types support a `category` field: `sources.rss[].category`,
 `sources.github[].category`, `sources.hackernews.category`,
 `sources.reddit.subreddits[].category`, `sources.reddit.users[].category`,
 `sources.telegram.channels[].category`, `sources.twitter.category`,
+`sources.bluesky.users[].category`, `sources.bluesky.keywords[].category`,
+`sources.mastodon.accounts[].category`, `sources.mastodon.hashtags[].category`,
 `sources.openbb.watchlists[].category`,
 `sources.gdelt.category`, and `sources.google_news.category`.
 Sources without a category set enter the default group.
@@ -986,7 +1085,7 @@ Email delivery is optional and disabled unless `email.enabled` is `true`. Horizo
 }
 ```
 
-- `enabled`: Turns email subscription handling and daily email delivery on or off.
+- `enabled`: Set `"email": {"enabled": false}` to disable email without configuring servers.
 - `smtp_server` / `smtp_port`: SMTP server used to send emails.
 - `smtp_username`: Optional SMTP login username. If omitted, Horizon uses `email_address`.
 - `imap_enabled`: Turns IMAP subscribe/unsubscribe checks on or off. Set it to `false` for send-only SMTP providers.
@@ -995,6 +1094,8 @@ Email delivery is optional and disabled unless `email.enabled` is `true`. Horizo
 - `password_env`: Environment variable containing the email password or app password. Defaults to `EMAIL_PASSWORD`.
 - `sender_name`: Display name shown in sent emails.
 - `subscribe_keyword` / `unsubscribe_keyword`: Keywords Horizon looks for in incoming email subjects.
+
+If a mail server stops responding for 60 seconds, Horizon logs the error and continues the run without it.
 
 Resend SMTP example:
 
@@ -1007,8 +1108,6 @@ Resend SMTP example:
     "smtp_username": "resend",
     "password_env": "RESEND_API_KEY",
     "imap_enabled": false,
-    "imap_server": "",
-    "imap_port": 993,
     "email_address": "noreply@example.com",
     "sender_name": "Horizon Daily"
   }
@@ -1048,12 +1147,12 @@ Webhook notification is optional and disabled unless `webhook.enabled` is `true`
 - `platform`: Optional webhook platform hint. Use `generic` by default, or `feishu` / `lark` to enable platform-specific card rendering, or `wecom` for WeCom (企业微信) group robot webhooks. With `generic`, a JSON response with a `code` other than `0` or `200`, a non-zero `errcode`, or `"ok": false` counts as a failed delivery, even when the HTTP status is 200.
 - `layout`: Controls the message layout. Use `markdown` for templated Markdown delivery, or `collapsible` with `platform: "feishu"` / `"lark"` for a single Feishu Card JSON 2.0 message with each item in a collapsed panel.
 - `fallback_layout`: Reserved fallback layout for unsupported platform/layout combinations. The current safe fallback is `markdown`.
-- `languages`: Optional webhook-only language filter. Use `["zh"]` or `["en"]` to send only selected languages; use `null` or omit it to send all configured `ai.languages`.
+- `languages`: Optional webhook-only language filter. Omit it or use `null` or `[]` to send all configured `ai.languages`. Matching ignores case and treats `_` and `-` alike, so `zh_CN` matches `zh-CN` but neither `zh` nor `zh-TW`.
 - `published_url`: Optional template for the published digest URL, for platforms that can link to a hosted digest (WeCom). Supports `#{date}`, `#{language}` and the date parts `#{year}`, `#{month}`, `#{day}`, e.g. `https://example.github.io/Horizon/#{year}/#{month}/#{day}/summary-#{language}.html`. Omit it when the digest is not hosted; WeCom then attaches the uploaded Markdown file to its card instead.
 - `request_body`: Optional request body. If empty, Horizon sends a `GET` request. If provided, Horizon sends a `POST` request.
 - `headers`: Optional custom headers, one `Key: Value` pair per line.
 
-When `request_body` is a JSON object or array, Horizon renders placeholders and serializes it as JSON. When it is a string, Horizon renders it directly and detects JSON if the rendered string is valid JSON.
+When `request_body` is a JSON object or array, Horizon renders placeholders and serializes it as JSON. For form templates starting with a field name and `=`, such as `title=#{message_title}&message=#{summary}`, Horizon URL-encodes each substituted value so that `&` and `+` in a headline survive form decoding. Write literal form fields and separators as usual. For JSON written as a string, such as `"{\"text\": \"#{summary}\"}"`, Horizon escapes quotes, backslashes and line breaks in the substituted values. For other strings, Horizon renders the template directly and detects JSON if the rendered string is valid JSON.
 
 ### Delivery Modes And Layouts
 
@@ -1271,7 +1370,7 @@ Tencent's `openclaw-weixin` client protocol. Enable it in your configuration:
 ```
 
 - `enabled`: Defaults to `false`.
-- `languages`: Optional filter; omit it or use `null` to send all `ai.languages`.
+- `languages`: Optional filter. Omit it or use `null` or `[]` to send all `ai.languages`. Matching ignores case and treats `_` and `-` alike, so `zh_CN` matches `zh-CN` but neither `zh` nor `zh-TW`.
 - `chunk_size`: Maximum characters per message, from 1 to 4000 (default: 4000).
   Long briefings are split at paragraph or line boundaries where possible.
 
