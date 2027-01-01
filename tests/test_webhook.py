@@ -732,6 +732,73 @@ class TestSendDailySummary:
         assert "第 1/1 条" in panels[0]["elements"][0]["content"]
         assert "第 1/1 条" in panels[1]["elements"][0]["content"]
 
+    def test_webhook_and_feishu_delivery_keep_link_query_parameters_intact(self, make_notifier):
+        query_url = "https://en.wikipedia.org/w/index.php?title=Horizon&diff=2&oldid=1&copy=3"
+        discussion_url = "https://news.ycombinator.com/item?id=42&p=2"
+        item = _make_item(title="Wiki diff", url=query_url)
+        item.metadata["discussion_url"] = discussion_url
+        summarizer = DailySummarizer()
+        full_summary = asyncio.run(
+            summarizer.generate_summary([item], date="2026-04-24", total_fetched=1, language="en")
+        )
+
+        # Standard summary webhook
+        summary_notifier = make_notifier(
+            delivery="summary",
+            request_body={"text": "#{summary}"},
+        )
+        summary_messages = summary_notifier.build_daily_summary_messages(
+            summary=full_summary,
+            important_items=[item],
+            all_items_count=1,
+            date="2026-04-24",
+            lang="en",
+            summarizer=summarizer,
+        )
+        summary_body = json.loads(summary_notifier.build_preview(summary_messages[0])["body"])["text"]
+        assert f"[Wiki diff]({query_url})" in summary_body
+        assert f"[Discussion]({discussion_url})" in summary_body
+        assert "&amp;diff=" not in summary_body
+
+        # Multi-message overview + item webhook
+        split_notifier = make_notifier(
+            delivery="summary_and_items",
+            request_body={"text": "#{summary}"},
+        )
+        overview_msg, item_msg = split_notifier.build_daily_summary_messages(
+            summary=full_summary,
+            important_items=[item],
+            all_items_count=1,
+            date="2026-04-24",
+            lang="en",
+            summarizer=summarizer,
+        )
+        overview_body = json.loads(split_notifier.build_preview(overview_msg)["body"])["text"]
+        item_body = json.loads(split_notifier.build_preview(item_msg)["body"])["text"]
+        assert f"[Wiki diff]({query_url})" in overview_body
+        assert f"[Wiki diff]({query_url})" in item_body
+        assert f"[Discussion]({discussion_url})" in item_body
+
+        # Feishu collapsible card
+        feishu_notifier = make_notifier(platform="feishu", layout="collapsible")
+        feishu_messages = feishu_notifier.build_daily_summary_messages(
+            summary=full_summary,
+            important_items=[item],
+            all_items_count=1,
+            date="2026-04-24",
+            lang="en",
+            summarizer=summarizer,
+        )
+        panels = [
+            el
+            for el in feishu_messages[0]["_request_body_override"]["card"]["body"]["elements"]
+            if el["tag"] == "collapsible_panel"
+        ]
+        panel_content = panels[0]["elements"][0]["content"]
+        assert f"[Wiki diff]({query_url})" in panel_content
+        assert f"[Discussion]({discussion_url})" in panel_content
+        assert "&amp;diff=" not in panel_content
+
     def test_summary_and_items_keeps_global_and_profile_local_positions(self, make_notifier, two_profiles):
         notifier = make_notifier(delivery="summary_and_items")
         _, news, blog = notifier.build_daily_summary_messages(
