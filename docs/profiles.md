@@ -338,8 +338,10 @@ Tool arguments:
 - Results exclude the current URL and collapse repeated links, including
   translations and fragment, trailing-slash, and tracking-parameter variants. Earlier background,
   historical callbacks, comments, and reference lists are not indexed as evidence.
-- Tokenization uses whole words, and overlapping two-character tokens for Chinese,
-  Japanese, and Korean. It can match phrases in these languages without an extra
+- Tokenization keeps vowel signs and other combining marks within Devanagari
+  and Bengali words. It uses whole words for most scripts and overlapping
+  two-character tokens for Chinese, Japanese, and Korean. It can match phrases
+  in these three languages without an extra
   segmenter, but does not infer word forms, synonyms, or cross-language
   equivalence. No matching terms means no results.
 

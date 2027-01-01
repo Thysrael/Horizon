@@ -145,12 +145,16 @@ def test_legacy_headings_and_chinese_search(tmp_path, level):
         ("Python 3.13", "News", "３．１３", "３．１２"),
         ("Ｘ２", "News", "X2", "X²"),
         ("ＩＴ企業", "News", "ＩＴ", "it"),
+        ("आज।दिन", "News", "दिन", "दान"),
+        ("দিন", "News", "দিন", "দান"),
+        ("हिन्दी", "News", "हिन्दी", "हाथ"),
     ],
     ids=[
         "ru", "ar", "ar-latin-name", "ja", "ja-one-kanji", "ko", "de",
         "tr-dotted-title", "tr-dotted-query", "tr-dotted-unrelated", "fr-nfd", "de-nfd", "ko-nfd",
         "ar-marks-in-digest", "ar-marks-in-query",
         "ja-fullwidth", "fullwidth-query", "cpp", "version", "superscript", "fullwidth-stopword",
+        "hi-vowel-signs", "bn-vowel-signs", "hi-virama",
     ],
 )
 def test_search_in_other_languages(tmp_path, title, summary, query, unrelated):
