@@ -4,13 +4,25 @@ from collections import Counter
 
 from ..common.keywords import keyword_pattern
 from ..common.links import filter_domain
-from ..models import ContentFilterConfig, ContentItem, profile_route_key
+from ..models import ContentFilterConfig, ContentItem, SourceType, profile_route_key
 
 
 def pinned_profile(item: ContentItem) -> str | None:
     """Candidate lists and automatic routes must wait for the classifier."""
     route = profile_route_key(item.profile)
     return route if isinstance(route, str) and route != "auto" else None
+
+
+def _author_names(item: ContentItem) -> set[str]:
+    """Bluesky and Mastodon items keep the handle apart from the display name."""
+    names = [item.author]
+    # Merging can copy metadata from another source, so read only the item's own keys.
+    if item.source_type == SourceType.BLUESKY:
+        names.append(item.metadata.get("handle"))
+    elif item.source_type == SourceType.MASTODON and (acct := item.metadata.get("acct")):
+        # The API leaves the domain out for accounts on the queried instance.
+        names += [acct, acct if "@" in acct else f"{acct}@{item.metadata.get('instance')}"]
+    return {name.strip().lstrip("@").casefold() for name in names if name}
 
 
 class Exclusions:
@@ -27,7 +39,7 @@ class Exclusions:
                 host = filter_domain(url)
                 if host and any(host == domain or host.endswith("." + domain) for domain in self.domains):
                     return "domain"
-        if item.author and item.author.strip().lstrip("@").casefold() in self.authors:
+        if self.authors and not self.authors.isdisjoint(_author_names(item)):
             return "author"
         if self.keywords:
             for text in (item.title, item.content or ""):
