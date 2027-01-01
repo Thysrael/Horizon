@@ -277,7 +277,7 @@ def main() -> None:
 
     except KeyboardInterrupt:
         console.print("\n[yellow]Interrupted by user[/yellow]")
-        sys.exit(0)
+        sys.exit(130)
     except Exception as e:
         console.print(f"\nError: {e}", style="bold red", markup=False)
         console.print_exception()

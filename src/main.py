@@ -121,7 +121,7 @@ def main():
 
     except KeyboardInterrupt:
         console.print(f"\n[yellow]{icons['warning']} Interrupted by user[/yellow]")
-        sys.exit(0)
+        sys.exit(130)
     except Exception as e:
         console.print(f"\n{icons['error']} Fatal error: {e}", style="bold red", markup=False)
         console.print_exception()

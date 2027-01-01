@@ -210,6 +210,7 @@ def main() -> None:
         sys.exit(1)
     except KeyboardInterrupt:
         console.print("Interrupted.")
+        sys.exit(130)
     except Exception as exc:
         console.print(f"WeChat error: {exc}", markup=False)
         sys.exit(1)

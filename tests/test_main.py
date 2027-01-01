@@ -10,7 +10,7 @@ import pytest
 from rich.console import Console
 
 from src import main as main_module
-from src.services import webhook_cli
+from src.services import webhook_cli, wechat_cli
 from src.storage.manager import ConfigError
 
 
@@ -93,6 +93,25 @@ def test_config_error_preserves_literal_markup(monkeypatch, capsys, cli):
         cli.main()
     assert exc.value.code == 1
     assert "Error loading configuration: invalid [/bold red] config" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("module, argv", [
+    (main_module, ["horizon"]),
+    (webhook_cli, ["horizon-webhook", "--dry-run"]),
+    (wechat_cli, ["horizon-wechat", "status"]),
+])
+def test_interrupted_command_exits_with_130(module, argv, monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", argv)
+    monkeypatch.setattr(module, "configure_logging", Mock())
+    monkeypatch.setattr(module, "load_dotenv", Mock())
+    monkeypatch.setattr(module, "StorageManager", Mock())
+    module.StorageManager.return_value.load_config.side_effect = KeyboardInterrupt
+
+    with pytest.raises(SystemExit) as exc:
+        module.main()
+
+    assert exc.value.code == 130
+    assert "Interrupted" in capsys.readouterr().err
 
 
 def test_fatal_error_preserves_literal_markup(monkeypatch, capsys):

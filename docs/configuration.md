@@ -74,6 +74,8 @@ At the end of `horizon`, `Publication` lists the languages saved locally. Check 
 
 `Completed with warnings` keeps exit code 0. For example, a failed delivery or Pages copy does not invalidate the local digest. A fatal error, such as every active source failing, still exits with a nonzero code.
 
+If you press Ctrl+C, `horizon`, `horizon-webhook`, and `horizon-wechat` exit with status 130. This keeps a shell command such as `horizon && publish` from running the next step after an interruption.
+
 ## Processing Profiles
 
 Profiles define how to evaluate and present content; the runtime configuration
