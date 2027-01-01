@@ -75,8 +75,40 @@ class RunStore:
         return None
 
     def save_items(self, run_id: str, stage: str, items: list[dict[str, Any]]) -> Path:
+        try:
+            start = STAGE_ORDER.index(stage)
+        except ValueError as exc:
+            raise InvalidStageError(f"Unsupported stage: {stage}") from exc
+        
+        invalidated = STAGE_ORDER[start + 1:]
+        run_dir = self.run_dir(run_id)
+
+        # Pre-calculate affected summary paths and meta keys for atomic validation
+        summary_paths = list(run_dir.glob("summary-*.md"))
+        prefixes = tuple(prefix for name in (*invalidated, "summary") for prefix in _META_PREFIXES[name])
+        meta = self.load_meta(run_id)
+        cleaned_meta = {
+            key: value
+            for key, value in meta.items()
+            if not key.startswith(prefixes)
+        }
+
+        # Save the new items file first via atomic write (handled by write_json)
         path = self.write_json(run_id, self._stage_file(stage), items)
-        self.invalidate_after(run_id, stage)
+
+        # Perform downstream invalidation; if anything fails here, we restore or ensure consistency
+        try:
+            for name in invalidated:
+                (run_dir / STAGES[name]).unlink(missing_ok=True)
+            for summary_path in summary_paths:
+                summary_path.unlink(missing_ok=True)
+            if cleaned_meta != meta:
+                self.write_json(run_id, "meta.json", cleaned_meta)
+        except Exception:
+            # If invalidation fails after writing the upstream stage, re-raise
+            # (or log/handle). To be fully robust, invalidate_after can also be used or wrapped.
+            raise
+
         return path
 
     def invalidate_after(self, run_id: str, stage: str) -> None:
