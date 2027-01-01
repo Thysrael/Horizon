@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timezone
 from io import StringIO
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import ValidationError
@@ -14,7 +14,6 @@ from src.models import CollectionConfig, Config, ContentFilterConfig, ContentIte
 from src.orchestrator import HorizonOrchestrator
 from src.processing.content_filters import Exclusions
 from src.scrapers.collector import FetchReport, SourceFetchOutcome
-from src.services.publisher import DigestPublisher
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -118,10 +117,15 @@ def test_metadata_domains(metadata_key, metadata_url):
     assert rules.reason(make_item(metadata={metadata_key: [metadata_url]})) is None
 
 
-@pytest.mark.parametrize("field", ["exclude_domains", "exclude_keywords", "exclude_authors", "unknown"])
-def test_reject_blank_or_unknown_filters(field):
+@pytest.mark.parametrize("field", ["exclude_domains", "exclude_keywords", "exclude_authors"])
+def test_reject_blank_filters(field):
     with pytest.raises(ValidationError):
         ContentFilterConfig.model_validate({field: ["  "]})
+
+
+def test_reject_allowlist_instead_of_silently_ignoring_it():
+    with pytest.raises(ValidationError, match="include_keywords"):
+        CollectionConfig(filters={"include_keywords": ["AI"]})
 
 
 @pytest.mark.parametrize("domain", ["https://", "http://", "*.spam.com", "not a domain", "https://example.com:99999/"])
@@ -130,74 +134,59 @@ def test_invalid_domain(domain):
         ContentFilterConfig(exclude_domains=[domain])
 
 
-def test_collect_for_digest_filters_items_before_ai_analysis_and_logs_summary() -> None:
+def _pipeline(items, *, global_rules=None, tech_rules=None):
     config = Config.model_validate({
         "ai": {"provider": "openai", "model": "test", "api_key_env": "TEST_API_KEY"},
         "sources": {},
-        "collection": {
-            "time_window_hours": 24,
-            "filters": {
-                "exclude_keywords": ["spam"],
-                "exclude_domains": ["blocked.com"],
-                "exclude_authors": ["muted"],
-            },
-        },
+        "collection": {"filters": global_rules or {}},
+        "processing": {"profile_settings": {"tech-news": {"filters": tech_rules}}},
     })
-    console = Console(file=StringIO())
-    orchestrator = HorizonOrchestrator(config, SimpleNamespace(), console=console)
-    keep = make_item("keep", title="Useful news", url="https://example.com/keep")
-    keyword_drop = make_item("kw", title="This is SPAM today", url="https://example.com/spam")
-    domain_drop = make_item("dom", title="Fine title", url="https://blocked.com/ad")
-    author_drop = make_item("auth", title="Also fine", url=str(keep.url), content="Muted source text", author="@Muted")
-    secondary = make_item("hn", title="Release notes", url=str(keep.url), content="Notes")
-    secondary.source_type = SourceType.HACKERNEWS
-    unrelated = make_item("unrelated", url="https://example.com/unrelated")
-    muted_release = make_item("muted-release", url=str(unrelated.url), author="@Muted")
-    report = FetchReport([
-        SourceFetchOutcome(
-            "RSS Feeds",
-            "success",
-            [keep, keyword_drop, domain_drop, author_drop, secondary, unrelated, muted_release],
-        )
-    ])
+    orchestrator = HorizonOrchestrator(config, SimpleNamespace(), console=Console(file=StringIO(), width=160))
+    report = FetchReport([SourceFetchOutcome("RSS Feeds", "success", items)])
     orchestrator.collector.fetch = AsyncMock(return_value=report)
-    analyze = AsyncMock(return_value=[])
-    orchestrator.analyze_items = analyze
-    orchestrator.publisher = Mock(spec=DigestPublisher)
-    orchestrator.publisher.publish.return_value = []
-
-    collected_report, filtered = asyncio.run(orchestrator.collect_for_digest(NOW))
-
-    assert collected_report is report
-    assert [item.id for item in filtered] == ["keep", "unrelated"]
-    assert "Muted source text" not in filtered[0].content
-    assert "Notes" in filtered[0].content
-    output = console.file.getvalue()
-    assert "Merged 1 cross-source duplicates" in output
-    assert "before AI analysis" in output
-    assert "Filtered 4 items" in output
-    assert "domain: 1" in output
-    assert "author: 2" in output
-    assert "keyword: 1" in output
-
-    asyncio.run(orchestrator.run())
-    assert [item.id for item in analyze.await_args.args[0]] == ["keep", "unrelated"]
+    orchestrator.ai_client = AsyncMock()
+    return orchestrator
 
 
-def test_collect_for_digest_does_not_log_when_nothing_is_filtered() -> None:
-    config = Config.model_validate({
-        "ai": {"provider": "openai", "model": "test", "api_key_env": "TEST_API_KEY"},
-        "sources": {},
-        "collection": {"filters": {"exclude_keywords": ["spam"]}},
-    })
-    console = Console(file=StringIO())
-    orchestrator = HorizonOrchestrator(config, SimpleNamespace(), console=console)
-    keep = make_item("keep", title="Useful news")
-    orchestrator.collector.fetch = AsyncMock(
-        return_value=FetchReport([SourceFetchOutcome("RSS Feeds", "success", [keep])])
+def test_global_and_pinned_exclusions_precede_url_merge():
+    items = [
+        make_item("keep", profile="tech-news"),
+        make_item("extra", profile="tech-news", content="Notes"),
+        make_item("muted", profile="tech-news", author="@Muted", content="Private commentary"),
+        make_item("finance", profile="finance-news", author="@Muted"),
+        make_item("spam", profile="finance-news", title="SPAM"),
+        make_item("ad", profile="auto", metadata={"card_url": "https://ads.blocked.com/x"}),
+    ]
+    pipeline = _pipeline(
+        items, global_rules={"exclude_keywords": ["spam"], "exclude_domains": ["blocked.com"]},
+        tech_rules={"exclude_authors": ["muted"]},
     )
+    report, kept = asyncio.run(pipeline.collect_for_digest(NOW))
+    assert report.total_fetched == 6
+    assert [item.id for item in kept] == ["keep", "finance"]
+    assert "Private commentary" not in kept[0].content and "Notes" in kept[0].content
+    output = pipeline.console.file.getvalue()
+    assert "Merged 1 cross-source duplicates" in output
+    assert "Filtered 3 items" in output
+    assert all(f"{reason}: 1" in output for reason in ("domain", "author", "keyword"))
 
-    _, items = asyncio.run(orchestrator.collect_for_digest(NOW))
 
-    assert items == [keep]
-    assert "before AI analysis" not in console.file.getvalue()
+@pytest.mark.parametrize("route", [None, "auto", ["tech-news", "finance-news"]])
+def test_profile_rules_run_after_classification_but_before_scoring(route):
+    pipeline = _pipeline(
+        [make_item(profile=route), make_item("other", profile=route, content="NFT")],
+        tech_rules={"exclude_keywords": ["NFT"]},
+    )
+    _, merged = asyncio.run(pipeline.collect_for_digest(NOW))
+    assert len(merged) == 1 and "NFT" in merged[0].content
+    assert "before AI analysis" not in pipeline.console.file.getvalue()
+    pipeline.ai_client.complete.return_value = '{"profile":"tech-news","confidence":1,"reason":"tech"}'
+    assert asyncio.run(pipeline.analyze_items(merged)) == []
+    pipeline.ai_client.complete.assert_awaited_once()
+
+
+def test_fully_excluded_collection_does_not_start_ai_or_publication():
+    pipeline = _pipeline([make_item(profile="tech-news")], tech_rules={"exclude_domains": ["example.com"]})
+    asyncio.run(pipeline.run())
+    pipeline.ai_client.complete.assert_not_awaited()
+    assert "No new content found" not in pipeline.console.file.getvalue()

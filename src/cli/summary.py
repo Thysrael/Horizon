@@ -36,7 +36,7 @@ class RunSummary:
             return
         errors = report.sources_with_errors
         detail = f"{report.total_fetched:,} fetched, {merged_count:,} after merging"
-        if not merged_count and not errors:
+        if not report.total_fetched and not errors:
             detail = "No new content found"
         if errors:
             detail += f"; errors: {', '.join(errors)}"

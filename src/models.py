@@ -930,6 +930,7 @@ class ProfileSettingsConfig(BaseModel):
 
     threshold: Optional[float] = Field(default=None, ge=0, le=10)
     topic_dedup: bool = True
+    filters: ContentFilterConfig | None = None
 
 
 class ProcessingConfig(BaseModel):

@@ -65,6 +65,11 @@ class HorizonOrchestrator:
         self.config = config
         self.profile = profile
         self.profiles = profiles
+        self.profile_filters = {
+            name: Exclusions(settings.filters)
+            for name, settings in config.processing.profile_settings.items()
+            if settings.filters is not None
+        }
         self.collector = SourceCollector(config, self.console, self.icons)
         self.selector = DigestSelector(config, self.console, self.icons, get_analyzer=lambda: self.analyzer)
         self.publisher = DigestPublisher(config, storage, self.profiles, self.console, self.icons, local_profile=profile)
@@ -81,6 +86,7 @@ class HorizonOrchestrator:
             concurrency=self.config.ai.analysis_concurrency,
             throttle_sec=self.config.ai.throttle_sec,
             only_profile=self.profile,
+            profile_filters=self.profile_filters,
         )
 
     async def run(self, force_hours: Optional[int] = None) -> None:
@@ -118,8 +124,8 @@ class HorizonOrchestrator:
                 return
 
             analyzed_items = await self.analyze_items(merged_items)
-            if self.profile:
-                summary.add("Routing", f"{len(merged_items) - len(analyzed_items):,} outside {self.profile}")
+            if len(merged_items) > len(analyzed_items):
+                summary.add("Routing", f"{len(merged_items) - len(analyzed_items):,} skipped before scoring")
             scored = sum(filtering.score_of(item) >= 0 for item in analyzed_items)
             summary.batch("Analysis", scored, len(analyzed_items))
 
@@ -168,7 +174,7 @@ class HorizonOrchestrator:
         report = await self.collector.fetch(since)
         total = report.total_fetched
         self.console.print(f"{self.icons['fetched']} Fetched {total} items from all sources\n")
-        kept, reasons = Exclusions(self.config.collection.filters).apply(report.items)
+        kept, reasons = Exclusions(self.config.collection.filters).apply(report.items, self.profile_filters)
         if reasons:
             breakdown = ", ".join(f"{reason}: {count}" for reason, count in reasons.items())
             self.console.print(

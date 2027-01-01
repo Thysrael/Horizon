@@ -869,17 +869,26 @@ omit that profile's settings to disable score filtering. See [Processing
 Profiles](profiles.md#filtering) and [Scoring](scoring.md).
 
 The runtime `collection` section controls the fetch window and optional
-pre-scoring content filters. Empty `filters` (the default) is a no-op and
-leaves existing configs unchanged:
+pre-scoring exclusions. Put rules for every profile in `collection.filters`
+and additional rules for one profile in `processing.profile_settings.<id>.filters`.
+Omitted or empty filters leave existing behavior unchanged.
 
 ```json
 {
   "collection": {
     "time_window_hours": 24,
     "filters": {
-      "exclude_keywords": [],
-      "exclude_domains": [],
-      "exclude_authors": []
+      "exclude_keywords": ["giveaway", "抽奖"],
+      "exclude_domains": ["spam.example"],
+      "exclude_authors": ["@promo"]
+    }
+  },
+  "processing": {
+    "profile_settings": {
+      "tech-news": {
+        "threshold": 7,
+        "filters": {"exclude_keywords": ["Bitcoin", "NFT"]}
+      }
     }
   }
 }
@@ -895,15 +904,24 @@ leaves existing configs unchanged:
 - `filters.exclude_authors`: Drop items whose author matches exactly after
   case-folding and stripping a leading `@`
 
-Exclude rules run on each source item before cross-source merging. Other sources
-sharing its URL can still contribute to the story. Omit `filters` or leave
-every list empty to keep all items.
+Any matching rule excludes the item. A profile cannot override a global exclusion.
+In this example, a Bitcoin story can still appear in `finance-news`.
+
+- Global rules run on each fetched item **before** cross-source deduplication.
+  The same applies to profile rules when a source is pinned to one profile.
+  Muting one author leaves other authors' coverage of a shared link intact.
+- For `auto`, omitted routes and candidate lists, the profile is known only
+  **after** classification. Its rules check the merged title, content, primary
+  author and links. A match drops the whole story before scoring. Classification
+  can still cost tokens. Use global rules to remove a contributor before merging.
 
 Keywords ignore case. An ASCII keyword or phrase matches literally
 when neither adjacent character is an ASCII letter, digit, or underscore.
 For example, `ai` matches `AI-powered` and `新AI技術` but skips `said` and
 `email`. The same rule covers punctuation in keywords such as `c++` and
 `.net`. Keywords containing any non-ASCII character match as substrings.
+Unlike setup suggestions, excluding `GPT` does not exclude `GPT4`, and
+excluding `API` does not exclude `APIs`. List each variant you want to mute.
 
 The CLI dates each digest by the UTC day when collection starts, even if
 processing finishes after midnight. Runs that start on the same UTC day

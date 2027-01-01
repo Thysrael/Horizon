@@ -375,6 +375,35 @@ def test_pipeline_counts_before_merging_but_scores_only_unique_items(
     assert resumed["total_fetched"] == 2
 
 
+def test_mcp_excludes_before_fetch_checkpoint_and_after_routing(tmp_path, monkeypatch, pipeline_config):
+    path = Path(pipeline_config["config_path"])
+    config = json.loads(path.read_text())
+    config["collection"] = {"filters": {"exclude_authors": ["muted"]}}
+    config["processing"] = {"profile_settings": {"tech-news": {"filters": {"exclude_keywords": ["NFT"]}}}}
+    path.write_text(json.dumps(config))
+    muted, fixed, auto, kept = (make_item(key) for key in ("muted", "fixed", "auto", "kept"))
+    muted.author = "muted"
+    fixed.title = auto.title = kept.title = "NFT markets"
+    auto.profile = None
+    kept.profile = "finance-news"
+    report = FetchReport([SourceFetchOutcome("RSS", "success", [muted, fixed, auto, kept])])
+    monkeypatch.setattr(SourceCollector, "fetch", AsyncMock(return_value=report))
+    client = AsyncMock()
+    client.complete.side_effect = [
+        '{"profile":"tech-news","confidence":1,"reason":"tech"}',
+        '{"score":8,"reason":"markets","summary":"Market update"}',
+    ]
+    monkeypatch.setattr("src.orchestrator.create_ai_client", lambda _: client)
+    service = HorizonPipelineService(runs_root=tmp_path / "runs")
+    fetch = asyncio.run(service.fetch_items(**pipeline_config))
+    run_id = fetch["run_id"]
+    assert (fetch["raw_before_merge"], fetch["fetched"]) == (4, 2)
+    assert [row["id"] for row in service.run_store.load_items(run_id, "raw")] == ["auto", "kept"]
+    score = asyncio.run(service.score_items(run_id))
+    assert score["scored"] == 1 and client.complete.await_count == 2
+    assert [row["id"] for row in service.run_store.load_items(run_id, "scored")] == ["kept"]
+
+
 def test_summary_defaults_to_config_then_reads_last_generated_language(tmp_path, monkeypatch, pipeline_config):
     from src.mcp import server
 

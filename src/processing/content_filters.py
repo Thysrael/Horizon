@@ -4,7 +4,13 @@ from collections import Counter
 
 from ..common.keywords import keyword_pattern
 from ..common.links import filter_domain
-from ..models import ContentFilterConfig, ContentItem
+from ..models import ContentFilterConfig, ContentItem, profile_route_key
+
+
+def pinned_profile(item: ContentItem) -> str | None:
+    """Candidate lists and automatic routes must wait for the classifier."""
+    route = profile_route_key(item.profile)
+    return route if isinstance(route, str) and route != "auto" else None
 
 
 class Exclusions:
@@ -30,13 +36,20 @@ class Exclusions:
                     return "keyword"
         return None
 
-    def apply(self, items: list[ContentItem]) -> tuple[list[ContentItem], Counter[str]]:
+    def apply(
+        self, items: list[ContentItem], profiles: dict[str, "Exclusions"] | None = None,
+    ) -> tuple[list[ContentItem], Counter[str]]:
+        """Apply global rules first, then any known profile's rules, before URL merging."""
         reasons: Counter[str] = Counter()
-        if not (self.domains or self.authors or self.keywords):
+        if not (self.domains or self.authors or self.keywords or profiles):
             return items, reasons
         kept = []
         for item in items:
-            if reason := self.reason(item):
+            reason = self.reason(item)
+            if not reason and profiles and (profile := pinned_profile(item)):
+                if rules := profiles.get(profile):
+                    reason = rules.reason(item)
+            if reason:
                 reasons[reason] += 1
             else:
                 kept.append(item)
