@@ -48,6 +48,7 @@ def test_valid_recommendations_survive_malformed_entries(monkeypatch):
                 valid,
                 trending,
                 {"type": "unknown", "description": "bad", "config": {}},
+                {"type": "reddit_user", "config": {"username": "preset-only"}},
                 {"type": [], "description": "bad", "config": {}},
                 {"type": "rss", "description": "bad", "config": []},
                 {"type": "rss", "description": None, "config": {}},
@@ -61,32 +62,26 @@ def test_valid_recommendations_survive_malformed_entries(monkeypatch):
     ]
 
 
-@pytest.mark.parametrize(
-    "invalid_entry",
-    [
-        {"type": "rss", "description": "Missing URL", "config": {"name": "Example"}},
-        {"type": "rss", "description": "Missing scheme", "config": {"name": "Example", "url": "example.com/feed"}},
-        {"type": "rss", "description": "Bad name", "config": {"name": None, "url": "https://example.com/feed"}},
-        {"type": "reddit_subreddit", "description": "Missing sub", "config": {}},
-        {"type": "reddit_subreddit", "description": "Blank sub", "config": {"subreddit": "   "}},
-        {"type": "reddit_subreddit", "description": "Zero limit", "config": {"subreddit": "python", "fetch_limit": 0}},
-        {"type": "reddit_subreddit", "description": "Bad score", "config": {"subreddit": "python", "min_score": "high"}},
-        {"type": "telegram", "description": "Missing channel", "config": {}},
-        {"type": "telegram", "description": "Blank channel", "config": {"channel": "  "}},
-        {"type": "telegram", "description": "Zero limit", "config": {"channel": "news", "fetch_limit": 0}},
-        {"type": "github_user", "description": "Missing user", "config": {}},
-        {"type": "github_user", "description": "Blank user", "config": {"username": " "}},
-        {"type": "github_repo", "description": "Missing repo", "config": {"owner": "openai"}},
-        {"type": "github_repo", "description": "Blank owner", "config": {"owner": " ", "repo": "core"}},
-        {"type": "github_trending", "description": "Bad language", "config": {"language": ["python"]}},
-    ],
-)
-def test_recommendations_with_unusable_configs_are_dropped(monkeypatch, invalid_entry):
-    valid = {
-        "type": "rss",
-        "description": "Valid feed",
-        "config": {"name": "Example", "url": "https://example.com/feed"},
-    }
+@pytest.mark.parametrize("source_type, config", [
+    ("rss", {"name": "Example"}),
+    ("rss", {"name": "Example", "url": "example.com/feed"}),
+    ("rss", {"name": None, "url": "https://example.com/feed"}),
+    ("reddit_subreddit", {}),
+    ("reddit_subreddit", {"subreddit": "   "}),
+    ("reddit_subreddit", {"subreddit": "python", "fetch_limit": 0}),
+    ("reddit_subreddit", {"subreddit": "python", "min_score": "high"}),
+    ("telegram", {}),
+    ("telegram", {"channel": "  "}),
+    ("telegram", {"channel": "news", "fetch_limit": 0}),
+    ("github_user", {}),
+    ("github_user", {"username": " "}),
+    ("github_repo", {"owner": "openai"}),
+    ("github_repo", {"owner": " ", "repo": "core"}),
+    ("github_trending", {"language": ["python"]}),
+])
+def test_recommendations_with_unusable_configs_are_dropped(monkeypatch, source_type, config):
+    invalid_entry = {"type": source_type, "config": config}
+    valid = {"type": "rss", "config": {"name": "Example", "url": "https://example.com/feed"}}
     response = json.dumps({"sources": [invalid_entry, valid]})
 
     assert _recommend(monkeypatch, response) == [{**valid, "origin": "ai"}]
@@ -96,7 +91,7 @@ def test_valid_recommendations_build_a_wizard_config(monkeypatch):
     entries = [
         {"type": "rss", "description": "Blog", "config": {"name": "Blog", "url": "https://example.com/feed"}},
         {"type": "reddit_subreddit", "description": "Python", "config": {"subreddit": "python", "fetch_limit": 10}},
-        {"type": "github_user", "description": "Alice", "config": {"username": "alice"}},
+        {"type": "github_user", "description": "Alice", "config": {"username": " alice "}},
         {"type": "github_repo", "description": "Core", "config": {"owner": "acme", "repo": "core"}},
         {"type": "github_trending", "description": "Weekly Python", "config": {"since": "weekly", "language": "python"}},
         {"type": "telegram", "description": "Updates", "config": {"channel": "updates", "fetch_limit": 15}},
