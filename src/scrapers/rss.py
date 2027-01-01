@@ -93,26 +93,28 @@ def _redact_feed_error(exc: Exception, raw_urls: List[str], safe_url: str) -> st
     return f"{type(exc).__name__}: {message}"
 
 
-def _link_entries(response: httpx.Response, base_url: str, entries: list) -> list:
+def _link_feed(
+    response: httpx.Response, base_url: str, feed: feedparser.FeedParserDict
+) -> feedparser.FeedParserDict:
     """Resolve relative document bases without changing entry identity or content."""
     location = response.headers.get("content-location", "")
     if location:
         # With an absolute Content-Location, feedparser already resolved xml:base.
         if urlsplit(location).scheme:
-            return entries
+            return feed
     else:
         # Only strip padding for UTF-16/32 feeds.
         data = response.content
         if b"\x00" in data:
             data = data.replace(b"\x00", b"")
         if b"xml:base" not in data:
-            return entries
+            return feed
 
     # Supply the document URL before feedparser normalizes away leading ../ segments.
     headers = dict(response.headers)
     headers["content-location"] = urljoin(base_url, location)
     resolved = feedparser.parse(io.BytesIO(response.content), response_headers=headers)
-    return resolved.entries if len(resolved.entries) == len(entries) else entries
+    return resolved if len(resolved.entries) == len(feed.entries) else feed
 
 
 class RSSScraper(BaseScraper):
@@ -229,9 +231,10 @@ class RSSScraper(BaseScraper):
 
         feed_id = _feed_id(str(source.url), safe_feed_url)
         link_base = _sanitize_feed_url(str(response.url)) if response.history else safe_feed_url
-        link_entries = _link_entries(response, link_base, feed.entries)
-        homepage = _page_key(link_base, feed.feed.get("link") or "")
-        pairs = zip(feed.entries, link_entries, strict=True)
+        link_feed = _link_feed(response, link_base, feed)
+        # Compare the homepage and entries from the same resolution pass.
+        homepage = _page_key(link_base, link_feed.feed.get("link") or "")
+        pairs = zip(feed.entries, link_feed.entries, strict=True)
         for ordinal, (entry, link_entry) in enumerate(pairs, start=1):
             try:
                 published_at = parse_feed_date(entry)
