@@ -55,14 +55,18 @@ def _expand_feed_url(source: RSSSourceConfig) -> str:
 
 def _sanitize_feed_url(url: str) -> str:
     """Strip userinfo, query parameters, and fragments from a feed URL."""
-    parsed = urlsplit(url)
-    host = parsed.hostname or ""
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname or ""
+        port = parsed.port
+    except ValueError:
+        return "<invalid-url>"
     if ":" in host:
         netloc = f"[{host}]"
     else:
         netloc = host
-    if parsed.port is not None:
-        netloc = f"{netloc}:{parsed.port}"
+    if port is not None:
+        netloc = f"{netloc}:{port}"
     return urlunsplit((parsed.scheme, netloc, parsed.path, "", ""))
 
 

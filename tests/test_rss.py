@@ -748,3 +748,29 @@ def test_feed_http_error_redacts_expanded_query_credentials(monkeypatch) -> None
     assert result.failures["Private"].startswith("HTTPStatusError:")
     assert "403" in result.failures["Private"]
     assert "s3cr3t-value" not in result.failures["Private"]
+
+
+def test_feed_error_with_malformed_url_is_redacted_without_aborting_other_feeds() -> None:
+    good_source = RSSSourceConfig(name="Good", url="https://good.example/feed.xml")
+    bad_source = RSSSourceConfig(name="Broken", url="https://broken.example/feed.xml")
+    good_response = _make_feed_client(_FEED).get.return_value
+
+    async def fake_get(url: str, **kwargs):
+        if "broken.example" in url:
+            raise ValueError(
+                "Invalid redirect 'https://user:s3cr3t@[broken/feed?token=tok1' "
+                "and 'https://other:pw@host.example:99999/feed?token=tok2'"
+            )
+        return good_response
+
+    client = AsyncMock()
+    client.get.side_effect = fake_get
+
+    result = asyncio.run(RSSScraper([bad_source, good_source], client).fetch(_SINCE))
+
+    assert len(result.items) == 1
+    assert "Broken" in result.failures
+    assert result.failures["Broken"].count("<invalid-url>") == 2
+    assert "s3cr3t" not in result.failures["Broken"]
+    assert "tok1" not in result.failures["Broken"]
+    assert "tok2" not in result.failures["Broken"]
