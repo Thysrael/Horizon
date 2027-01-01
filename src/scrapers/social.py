@@ -68,6 +68,13 @@ def join_field(entries: Any, key: str) -> str:
     return "\n".join(filter(None, values))
 
 
+def quoted_post(author: str, text: str) -> str:
+    """Label the text of a quoted post, so that it does not read as the author's own words."""
+    if not text:
+        return ""
+    return f"Quoted post by @{author}:\n{text}" if author else f"Quoted post:\n{text}"
+
+
 def add_media_description(content: str, description: str) -> str:
     """Append image or video descriptions, labeled when the post has other text."""
     if content and description:
