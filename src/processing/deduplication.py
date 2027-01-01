@@ -20,24 +20,28 @@ _ARXIV_PDF = re.compile(
 
 _TRACKING_QUERY_PARAMETERS = {
     "_ga",
-    "at_campaign",
-    "at_medium",
     "dclid",
     "fbclid",
     "gclid",
     "igshid",
     "li_fat_id",
-    "maca",
     "mc_cid",
     "mc_eid",
     "msclkid",
-    "smid",
-    "traffic_source",
     "ttclid",
     "twclid",
-    "unlocked_article_code",
     "vero_id",
-    "wt_mc",
+}
+
+# These names can select content elsewhere, so they are ignored only on the
+# publisher's domain and its subdomains.
+_PUBLISHER_TRACKING_PARAMETERS = {
+    "aljazeera.com": {"traffic_source"},
+    "bbc.co.uk": {"at_campaign", "at_medium"},
+    "bbc.com": {"at_campaign", "at_medium"},
+    "dw.com": {"maca"},
+    "heise.de": {"wt_mc"},
+    "nytimes.com": {"smid", "unlocked_article_code"},
 }
 
 
@@ -55,10 +59,17 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
         # Preserve explicit versions: an unversioned link follows the latest revision.
         path = f"/abs/{pdf[1]}"
 
+    ignored = _TRACKING_QUERY_PARAMETERS.union(
+        *(
+            names
+            for domain, names in _PUBLISHER_TRACKING_PARAMETERS.items()
+            if host == domain or host.endswith(f".{domain}")
+        )
+    )
     query_parts = []
     for part in parsed.query.split("&") if parsed.query else []:
         name = unquote_plus(part.partition("=")[0]).lower()
-        if name.startswith("utm_") or name in _TRACKING_QUERY_PARAMETERS:
+        if name.startswith("utm_") or name in ignored:
             continue
         query_parts.append(part)
 

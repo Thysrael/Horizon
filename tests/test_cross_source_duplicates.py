@@ -140,6 +140,15 @@ def test_merges_feed_links_that_carry_publisher_tracking(link, tracking) -> None
     merged, = merge([item("feed", f"{link}?{tracking}"), item("hn", link, source_type=SourceType.HACKERNEWS)])
 
     assert merged.metadata["merged_sources"] == ["rss", "hackernews"]
+    assert str(merged.url) == f"{link}?{tracking}"
+
+
+@pytest.mark.parametrize("link", [
+    "https://example.org/story?smid=",
+    "https://notdw.com/story?maca=",
+])
+def test_keeps_publisher_parameters_on_other_sites(link) -> None:
+    assert len(merge([item("one", f"{link}1"), item("two", f"{link}2")])) == 2
 
 
 @pytest.mark.parametrize("score", [0, None])
