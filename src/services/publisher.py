@@ -28,7 +28,7 @@ class PublishedDigest:
     """A saved local digest and the outcomes of its optional destinations."""
 
     language: str
-    pages_saved: bool
+    pages_saved: bool | None  # None when Pages was intentionally skipped.
     deliveries: dict[str, DeliveryCount] = field(default_factory=dict)
 
 
@@ -45,11 +45,17 @@ class DigestPublisher:
         profiles: ProfileRegistry,
         console: Console,
         icons: dict[str, str],
+        *,
+        local_profile: str | None = None,
     ):
         self.storage = storage
         self.console = console
         self.icons = icons
         self.languages = config.ai.languages
+        self.local_profile = local_profile
+        if local_profile:
+            # Never initialize remote destinations, even for failures or IMAP checks.
+            config = config.model_copy(update={"email": None, "webhook": None, "wechat": None})
         self.summarizer = DailySummarizer(
             profile_names=profiles.names, profile_order=profiles.digest_order(config.digest)
         )
@@ -77,8 +83,11 @@ class DigestPublisher:
             localized = localized_items(items, lang)
             view = self.summarizer.build_view(localized, lang)
             summary = self.summarizer.render_view(view, date, total_fetched)
-            path = self.storage.save_daily_summary(date, summary, language=lang)
+            path = self.storage.save_daily_summary(date, summary, language=lang, profile=self.local_profile)
             self.console.print(f"{self.icons['save']} Saved {lang.upper()} summary to: {path}\n", markup=False)
+            if self.local_profile:
+                published.append(PublishedDigest(lang, pages_saved=None))
+                continue
             digest = PublishedDigest(lang, pages_saved=self._publish_pages(view, date, total_fetched))
             published.append(digest)
 

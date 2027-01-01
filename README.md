@@ -186,6 +186,8 @@ uv run horizon [OPTIONS]
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--hours N` | `24` | Fetch from last N hours |
+| `-p`, `--profile ID` | All profiles | Fetch only matching sources and save a [separate local briefing](docs/configuration.md#run-one-profile) |
+| `--include-unrouted` | Off | With `--profile`, also fetch sources that use automatic routing |
 | `-d`, `--data-dir PATH` | `data` | State directory (summaries, subscribers, and default `<data-dir>/config.json`) |
 | `-c`, `--config PATH` | `<data-dir>/config.json` | Config file path (without changing the state directory) |
 | `-l`, `--log-level LEVEL` | `WARNING` | Logging level (`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`) |

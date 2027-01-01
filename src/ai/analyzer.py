@@ -55,6 +55,7 @@ class ContentAnalyzer:
         *,
         concurrency: int = 1,
         throttle_sec: float = 0.0,
+        only_profile: str | None = None,
     ):
         self.client = ai_client
         self.profiles = profiles
@@ -62,6 +63,7 @@ class ContentAnalyzer:
         self.console = console or Console(stderr=True)
         self.concurrency = max(concurrency, 1)
         self.throttle_sec = max(throttle_sec, 0.0)
+        self.only_profile = only_profile
 
     @staticmethod
     def _parse_json_response(response: str) -> Optional[dict]:
@@ -107,6 +109,12 @@ class ContentAnalyzer:
             ]
             analyzed_items = await gather_ai_tasks(coros)
 
+        if self.only_profile:
+            # Keep classification failures in the failure count, but not deliberate skips.
+            return [
+                item for item in analyzed_items
+                if not item.processing or item.processing.classification.profile == self.only_profile
+            ]
         return analyzed_items
 
     @retry(
@@ -123,6 +131,8 @@ class ContentAnalyzer:
         """
         profile = await self.classifier.resolve(item)
         assert item.processing is not None, "ContentClassifier.resolve must initialize processing"
+        if self.only_profile and profile.id != self.only_profile:
+            return
         item.processing.artifacts.clear()
 
         selected_content = select_content(

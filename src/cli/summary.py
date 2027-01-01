@@ -52,7 +52,7 @@ class RunSummary:
             self.add("Publication", "No output languages configured", warning=True)
             return
         detail = "Saved locally: " + ", ".join(d.language.upper() for d in digests)
-        missing = [d.language.upper() for d in digests if not d.pages_saved]
+        missing = [d.language.upper() for d in digests if d.pages_saved is False]
         if missing:
             detail += f"; Pages copy failed: {', '.join(missing)}"
         self.add("Publication", detail, warning=bool(missing))
