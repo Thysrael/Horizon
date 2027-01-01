@@ -7,6 +7,7 @@ from ..ai.client import create_ai_client
 from ..ai.utils import parse_json_response
 from ..models import AIConfig
 from .prompts import RECOMMEND_SYSTEM, RECOMMEND_USER
+from .sources import build_source_config
 
 
 _SUPPORTED_SOURCE_TYPES = {
@@ -72,9 +73,14 @@ async def get_ai_recommendations(
         source_type = src.get("type")
         if not isinstance(source_type, str) or source_type not in _SUPPORTED_SOURCE_TYPES:
             continue
-        if not isinstance(src.get("config"), dict):
+        config = src.get("config")
+        if not isinstance(config, dict):
             continue
         if not isinstance(src.get("description", ""), str):
+            continue
+        try:
+            build_source_config(source_type, config)
+        except ValueError:
             continue
         recommendations.append({**src, "origin": "ai"})
 
