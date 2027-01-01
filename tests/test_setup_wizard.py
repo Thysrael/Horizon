@@ -398,6 +398,21 @@ def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch):
     assert logging_calls == ["DEBUG"]
 
 
+@pytest.fixture
+def offline_wizard(monkeypatch, tmp_path):
+    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
+    monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
+    monkeypatch.setattr(wizard, "configure_ai", lambda: ai)
+    monkeypatch.setattr(wizard, "get_interests", lambda: "test")
+    monkeypatch.setattr(wizard, "load_presets", lambda **kwargs: {"domains": []})
+    monkeypatch.setattr(wizard, "_ai_recommendations_available", lambda config: False)
+    monkeypatch.setattr(wizard, "select_sources", lambda *args: [])
+    monkeypatch.setattr(wizard, "console", Console(stderr=True, width=200))
+    return ai
+
+
 @pytest.mark.parametrize(
     "previous, merge, selected, expected",
     [
@@ -408,19 +423,12 @@ def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch):
         pytest.param(False, True, [{"type": "hackernews"}], True, id="explicit-selection"),
     ],
 )
-def test_wizard_saves_hackernews_setting(monkeypatch, tmp_path, previous, merge, selected, expected):
-    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+def test_wizard_saves_hackernews_setting(offline_wizard, monkeypatch, tmp_path, previous, merge, selected, expected):
     storage = wizard.StorageManager(data_dir=str(tmp_path))
     if previous is not None:
-        storage.save_config(Config(ai=ai, sources={"hackernews": {"enabled": previous}}))
+        storage.save_config(Config(ai=offline_wizard, sources={"hackernews": {"enabled": previous}}))
 
     monkeypatch.setattr("sys.argv", ["horizon-wizard", "--data-dir", str(tmp_path)])
-    monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
-    monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
-    monkeypatch.setattr(wizard, "configure_ai", lambda: ai)
-    monkeypatch.setattr(wizard, "get_interests", lambda: "test")
-    monkeypatch.setattr(wizard, "load_presets", lambda **kwargs: {"domains": []})
-    monkeypatch.setattr(wizard, "_ai_recommendations_available", lambda config: False)
     monkeypatch.setattr(wizard, "select_sources", lambda *args: selected)
     monkeypatch.setattr(wizard.Confirm, "ask", lambda *args, **kwargs: merge)
 
@@ -434,18 +442,8 @@ def test_wizard_saves_hackernews_setting(monkeypatch, tmp_path, previous, merge,
     (["--data-dir", "my news"], "Run horizon --data-dir 'my news' to start"),
     (["--data-dir", "state", "--config", "ai.json"], "Run horizon --data-dir state --config ai.json to start"),
 ])
-def test_wizard_shows_the_command_for_the_saved_config(monkeypatch, tmp_path, capsys, paths, command):
-    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
-    monkeypatch.chdir(tmp_path)
+def test_wizard_shows_the_command_for_the_saved_config(offline_wizard, monkeypatch, capsys, paths, command):
     monkeypatch.setattr("sys.argv", ["horizon-wizard", *paths])
-    monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
-    monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
-    monkeypatch.setattr(wizard, "configure_ai", lambda: ai)
-    monkeypatch.setattr(wizard, "get_interests", lambda: "test")
-    monkeypatch.setattr(wizard, "load_presets", lambda **kwargs: {"domains": []})
-    monkeypatch.setattr(wizard, "_ai_recommendations_available", lambda config: False)
-    monkeypatch.setattr(wizard, "select_sources", lambda *args: [])
-    monkeypatch.setattr(wizard, "console", Console(stderr=True, width=200))
 
     wizard.main()
 

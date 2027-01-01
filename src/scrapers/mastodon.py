@@ -166,9 +166,11 @@ class MastodonScraper(BaseScraper):
 
         body = html_to_text(str(source.get("content") or "")).strip()
         quote_author, quoted, quote_url = self._quote(source.get("quote"))
-        if quoted:
-            # Mastodon starts the post with a link to the quoted one for older apps.
-            body = body.removeprefix(f"RE: {quote_url}").strip()
+        if quoted and quote_url:
+            # Only remove a complete compatibility line, not a longer URL with the same prefix.
+            first, _, rest = body.partition("\n")
+            if first.strip() == f"RE: {quote_url}":
+                body = rest.strip()
         spoiler = str(source.get("spoiler_text") or "").strip()
         card = source.get("card") if isinstance(source.get("card"), dict) else {}
         card_url = str(card.get("url") or "").strip()
@@ -179,7 +181,10 @@ class MastodonScraper(BaseScraper):
         title = title or post_title(alt_text)
         if not title:
             return None
-        parts = (f"CW: {spoiler}" if spoiler else "", body, card_text(card, card_url), options, quoted_post(quote_author, quoted))
+        parts = (
+            f"CW: {spoiler}" if spoiler else "", body, card_text(card, card_url),
+            options, quoted_post(quote_author, quoted),
+        )
         content = add_media_description("\n\n".join(filter(None, parts)), alt_text)
         metadata = {
             "instance": instance,

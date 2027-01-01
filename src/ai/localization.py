@@ -3,6 +3,7 @@
 import json
 import re
 import unicodedata
+from collections.abc import Iterator
 from pathlib import Path
 from string import Formatter
 
@@ -66,17 +67,18 @@ _LOCALES = _load_locales(Path(__file__).parent / "locales")
 LABELS = {tag: locale["labels"] for tag, locale in _LOCALES.items()}
 
 
-def inherited_locale(language: str) -> str:
-    """Return the locale shared by a regional tag, such as fr for fr-CA, or an empty string."""
-    base, _, region = locale_key(language).partition("-")
+def locale_keys(language: str) -> Iterator[str]:
+    """Try the exact locale first, then a base locale that opts into regional inheritance."""
+    tag = locale_key(language)
+    yield tag
+    base, _, region = tag.partition("-")
     if re.fullmatch(r"[a-z]{2}|[0-9]{3}", region) and _LOCALES.get(base, {}).get("inherit_regions", False):
-        return base
-    return ""
+        yield base
 
 
 def get_labels(language: str) -> dict[str, str]:
     """Prefer exact locales, then supported regional fallbacks, then English."""
-    return LABELS.get(locale_key(language)) or LABELS[inherited_locale(language) or "en"]
+    return next((LABELS[key] for key in locale_keys(language) if key in LABELS), LABELS["en"])
 
 
 def is_rtl(language: str) -> bool:
