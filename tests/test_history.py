@@ -143,6 +143,8 @@ def test_legacy_headings_and_chinese_search(tmp_path, level):
         ("OpenAI", "News", "ＯｐｅｎＡＩ", "ＡＩ"),
         ("Ｃ＋＋入門", "News", "C++", "C#"),
         ("Python 3.13", "News", "３．１３", "３．１２"),
+        ("שָׁלוֹם", "News", "שלום", "שלט"),
+        ("שלום", "News", "שָׁלוֹם", "שָׁלָב"),
         ("Ｘ２", "News", "X2", "X²"),
         ("ＩＴ企業", "News", "ＩＴ", "it"),
         ("आज।दिन", "News", "दिन", "दान"),
@@ -153,7 +155,8 @@ def test_legacy_headings_and_chinese_search(tmp_path, level):
         "ru", "ar", "ar-latin-name", "ja", "ja-one-kanji", "ko", "de",
         "tr-dotted-title", "tr-dotted-query", "tr-dotted-unrelated", "fr-nfd", "de-nfd", "ko-nfd",
         "ar-marks-in-digest", "ar-marks-in-query",
-        "ja-fullwidth", "fullwidth-query", "cpp", "version", "superscript", "fullwidth-stopword",
+        "ja-fullwidth", "fullwidth-query", "cpp", "version",
+        "he-marks-in-digest", "he-marks-in-query", "superscript", "fullwidth-stopword",
         "hi-vowel-signs", "bn-vowel-signs", "hi-virama",
     ],
 )
