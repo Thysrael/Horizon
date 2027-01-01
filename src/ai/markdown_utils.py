@@ -22,6 +22,7 @@ _ANCHOR_ID_RE = re.compile(
 )
 # An entry of the summarizer's item list, such as "1. [Title](#item-news-1) ⭐️ 8.0/10".
 _ITEM_LIST_LINK_RE = re.compile(r"^(\d+\. )\[(.+)\]\(#item-[\w-]+\)(?= \u2b50)", re.MULTILINE)
+_LINK_URL_RE = re.compile(r"(?<=\]\()https?://[^\s)]+", re.IGNORECASE)
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _MARKDOWN_SPECIAL_RE = re.compile(r"([\\`*_{}\[\]<>()#+!|])")
 # A backslash escape of punctuation, as the summarizer (or a model) writes it.
@@ -99,15 +100,25 @@ def _convert_details_to_markdown(value: str, *, html_entities: bool = False) -> 
     return _DETAILS_RE.sub(_replace, value)
 
 
+def _unescape_link_url(match: re.Match[str]) -> str:
+    """Decode only the entities _safe_url() introduces on an already-encoded URL."""
+    # Unescape &#x27; before &amp; so literal &amp;#x27; does not double-unescape.
+    return match.group(0).replace("&#x27;", "'").replace("&amp;", "&")
+
+
 def clean_app_summary_markdown(value: str, *, html_entities: bool = False) -> str:
     """Flatten app-generated HTML snippets embedded in summary Markdown.
 
     Unknown raw HTML is intentionally left in place so callers can choose their
     own safety boundary. Email, for example, escapes after this cleanup step.
     html_entities is for renderers that show the backslash of \\<, such as
-    Python-Markdown.
+    Python-Markdown, and decode HTML entities in Markdown link destinations.
     """
     value = _ANCHOR_ID_RE.sub("", value)
     # Without the anchors, the item list would link nowhere: keep only the titles.
     value = _ITEM_LIST_LINK_RE.sub(r"\1\2", value)
+    if not html_entities:
+        # Non-HTML renderers (webhooks, Feishu cards, WeChat, plain-text email)
+        # do not decode HTML entities inside Markdown link destinations.
+        value = _LINK_URL_RE.sub(_unescape_link_url, value)
     return _convert_details_to_markdown(value, html_entities=html_entities)
