@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from src.ai.enricher import ContentEnricher
+from src.ai.prompting.enrichment import artifact_language_suffix
 from src.models import (
     ClassificationResult,
     ContentAnalysis,
@@ -501,6 +502,31 @@ def test_enrichment_batch_reports_failure_without_discarding_successes():
     assert result.succeeded_ids == [successful_item.id]
     assert result.failed_ids == [failed_item.id]
     assert result.failures[failed_item.id] == "RuntimeError: AI unavailable"
+
+
+@pytest.mark.parametrize("failing", ["en", "hi", "fr"])
+def test_enrichment_keeps_the_languages_that_succeeded(failing):
+    async def complete(**kwargs):
+        response = json.dumps({"title": "Release", "blocks": [
+            {"id": "summary", "title": "Summary", "content": "A new release."},
+            {"id": "background", "title": "Background", "content": "An older release."},
+        ]})
+        if kwargs["system"].startswith("# Tool planning"):
+            return json.dumps({"tool_requests": []})
+        # An answer that reaches ai.max_tokens ends in the middle of the JSON object.
+        return response[:60] if artifact_language_suffix(failing) in kwargs["user"] else response
+
+    item = make_item()
+    for language in ("en", "hi", "fr"):
+        item.processing.artifacts[language] = ContentArtifact(language=language, title="Stale story")
+    enricher = ContentEnricher(SimpleNamespace(complete=complete), PROFILES, ["en", "hi", "fr"], tools=FakeTools())
+
+    result = asyncio.run(enricher.enrich_batch([item]))
+
+    assert {language: artifact.title for language, artifact in item.processing.artifacts.items()} == {
+        language: "Release" for language in ("en", "hi", "fr") if language != failing
+    }
+    assert result.failures == {item.id: f"ValueError: {failing}: Invalid enrichment artifact"}
 
 
 def test_history_search_reuses_one_call_for_both_languages(tmp_path, monkeypatch):

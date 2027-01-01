@@ -422,6 +422,9 @@ with:
 - the profile's required and applicable optional section blocks; and
 - cited external sources referenced by those blocks.
 
+If one language fails for a story, the story still appears in the digests of the
+other languages.
+
 Artifacts generated for `zh` are normalized to Simplified Chinese before they
 are stored and rendered, including older artifacts read during rendering.
 
