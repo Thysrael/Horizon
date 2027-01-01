@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime
 from typing import Any
 from urllib.parse import urljoin
@@ -287,7 +288,8 @@ class BlueskyScraper(BaseScraper):
                 uri = http_link(feature.get("uri"))
                 if not uri or any(char.isspace() for char in uri):
                     continue
-                if uri in seen or uri in text:
+                # A longer URL can start with this URI. Allow trailing prose punctuation.
+                if uri in seen or re.search(re.escape(uri) + r"""(?=[.,!?;:'")\]}]*(?:\s|$)|[。！？、，])""", text):
                     continue
                 seen.add(uri)
                 missing.append(uri)
