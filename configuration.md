@@ -66,9 +66,10 @@ uv run horizon-wizard
 | `-c`, `--config PATH` | `<data-dir>/config.json` | Path to config file |
 | `-l`, `--log-level LEVEL` | `WARNING` | Logging level (DEBUG/INFO/WARNING/ERROR/CRITICAL) |
 
-The wizard checks word boundaries for preset terms of up to four English letters.
+The wizard checks word boundaries for ASCII preset terms, including `C++` and `.NET`.
 For example, `REST` matches “REST APIs” but skips “interested”.
-Three- and four-letter terms also match a plural `s` or a version number, as in `LLMs` and `GPT4`.
+Only the wizard lets three- and four-letter terms match a plural `s` or a version
+number, as in `LLMs` and `GPT4`. Exclusion filters do not expand these suffixes.
 
 ## Terminal Icons
 
@@ -867,18 +868,60 @@ configuration. Each profile can use a different `threshold`; set it to `null` or
 omit that profile's settings to disable score filtering. See [Processing
 Profiles](profiles.md#filtering) and [Scoring](scoring.md).
 
-The runtime `collection` section controls the fetch window and contains only
-`time_window_hours`:
+The runtime `collection` section controls the fetch window and optional
+pre-scoring exclusions. Put rules for every profile in `collection.filters`
+and additional rules for one profile in `processing.profile_settings.<id>.filters`.
+Omitted or empty filters leave existing behavior unchanged.
 
 ```json
 {
   "collection": {
-    "time_window_hours": 24
+    "time_window_hours": 24,
+    "filters": {
+      "exclude_keywords": ["giveaway", "抽奖"],
+      "exclude_domains": ["spam.example"],
+      "exclude_authors": ["@promo"]
+    }
+  },
+  "processing": {
+    "profile_settings": {
+      "tech-news": {
+        "threshold": 7,
+        "filters": {"exclude_keywords": ["Bitcoin", "NFT"]}
+      }
+    }
   }
 }
 ```
 
 - `time_window_hours`: Fetch content from last N hours
+- `filters.exclude_keywords`: Drop items whose title or body contains any of
+  these keywords
+- `filters.exclude_domains`: Drop items whose URL host — or a string
+  `metadata.external_url` / `metadata.card_url` — is this domain or a subdomain.
+  Configured values are normalized (scheme, path, port, leading `www.` / `.`,
+  lowercase). `spam.com` matches `sub.spam.com` but not `notspam.com`
+- `filters.exclude_authors`: Drop items whose author matches exactly after
+  case-folding and stripping a leading `@`
+
+Any matching rule excludes the item. A profile cannot override a global exclusion.
+In this example, a Bitcoin story can still appear in `finance-news`.
+
+- Global rules run on each fetched item **before** cross-source deduplication.
+  The same applies to profile rules when a source is pinned to one profile.
+  Muting one author leaves other authors' coverage of a shared link intact.
+- For `auto`, omitted routes and candidate lists, the profile is known only
+  **after** classification. Its rules check the merged title, content, primary
+  author and links. A match drops the whole story before scoring. Classification
+  can still cost tokens. Use global rules to remove a contributor before merging.
+
+Keywords ignore case. An ASCII keyword or phrase matches literally
+when neither adjacent character is an ASCII letter, digit, or underscore.
+For example, `ai` matches `AI-powered` and `新AI技術` but skips `said` and
+`email`. The same rule covers punctuation in keywords such as `c++` and
+`.net`. Keywords containing any non-ASCII character match as substrings.
+Unlike setup suggestions, excluding `GPT` does not exclude `GPT4`, and
+excluding `API` does not exclude `APIs`. List each variant you want to mute.
 
 The CLI dates each digest by the UTC day when collection starts, even if
 processing finishes after midnight. Runs that start on the same UTC day

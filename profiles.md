@@ -255,12 +255,17 @@ Filtering is a user preference configured by profile ID under
   "processing": {
     "profile_settings": {
       "tech-news": {
-        "threshold": 8.0
+        "threshold": 8.0,
+        "filters": {"exclude_keywords": ["giveaway"]}
       }
     }
   }
 }
 ```
+
+`filters` adds [pre-scoring exclusions](configuration.md#filtering)
+to the global `collection.filters` rules. Use `exclude_keywords`, `exclude_domains`
+or `exclude_authors` to skip scoring unwanted items in this profile only.
 
 `threshold` must be between 0 and 10. Horizon keeps items whose analysis score
 is greater than or equal to that threshold. Set it to `null` or omit settings for
