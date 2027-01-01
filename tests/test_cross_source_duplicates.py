@@ -72,11 +72,30 @@ def test_arxiv_abstract_and_pdf_merge_without_rewriting_the_link(identifier, suf
     assert merged.metadata["merged_sources"] == ["rss", "hackernews"]
 
 
+def test_arxiv_html_section_merges_with_the_same_abstract_and_pdf_version():
+    abstract = item("feed", "https://arxiv.org/abs/2409.06203v1")
+    pdf = item("paper", "https://arxiv.org/pdf/2409.06203v1")
+    html = item(
+        "post", "https://arxiv.org/html/2409.06203v1#S1",
+        source_type=SourceType.HACKERNEWS, content="Discussion of the paper",
+    )
+
+    merged, = merge([abstract, pdf, html])
+
+    assert merged.url == html.url
+    assert merged.metadata["merged_sources"] == ["rss", "hackernews"]
+
+
 def test_arxiv_distinct_versions_and_unrelated_paths_stay_separate():
     urls = [
         "https://arxiv.org/abs/2409.06203",
         "https://arxiv.org/pdf/2409.06203v1",
         "https://arxiv.org/pdf/2409.06203v2",
+        "https://arxiv.org/html/2409.06203v3",
+        "https://arxiv.org/html/2409.06203.pdf",
+        "https://arxiv.org/html/2409.06203?edition=web",
+        "https://arxiv.org:8443/html/2409.06203",
+        "https://example.org/html/2409.06203",
         "https://arxiv.org/pdf/2409.06203?edition=print",
         "https://arxiv.org:8443/abs/2409.06203",
         "https://arxiv.org:8443/pdf/2409.06203",

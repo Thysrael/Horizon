@@ -14,9 +14,9 @@ from .filtering import score_of
 
 
 # arXiv uses YYMM.number for modern papers and archive/YYMMNNN for older ones.
-_ARXIV_PDF = re.compile(
-    r"/pdf/((?:[0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(?:v[1-9][0-9]*)?)(?:\.pdf)?"
-)
+_ARXIV_ID = r"(?:[0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(?:v[1-9][0-9]*)?"
+_ARXIV_PDF = re.compile(rf"/pdf/({_ARXIV_ID})(?:\.pdf)?")
+_ARXIV_HTML = re.compile(rf"/html/({_ARXIV_ID})")
 
 _TRACKING_QUERY_PARAMETERS = {
     "_ga",
@@ -44,9 +44,11 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
         port = None
 
     path = parsed.path.rstrip("/") or "/"
-    if host == "arxiv.org" and port is None and (pdf := _ARXIV_PDF.fullmatch(path)):
-        # Preserve explicit versions: an unversioned link follows the latest revision.
-        path = f"/abs/{pdf[1]}"
+    if host == "arxiv.org" and port is None:
+        paper = _ARXIV_PDF.fullmatch(path) or _ARXIV_HTML.fullmatch(path)
+        if paper:
+            # Preserve explicit versions: an unversioned link follows the latest revision.
+            path = f"/abs/{paper[1]}"
 
     query_parts = []
     for part in parsed.query.split("&") if parsed.query else []:
