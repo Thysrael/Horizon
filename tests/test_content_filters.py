@@ -67,6 +67,24 @@ def test_filters_preserve_order_and_count_each_exclusion_once():
     assert reasons == {"author": 2, "keyword": 2}
 
 
+@pytest.mark.parametrize(("source", "metadata", "muted", "matches"), [
+    ("bluesky", {"handle": "alice.example.com"}, "@Alice.example.com", True),
+    ("bluesky", {"handle": "alice.example.com"}, "Alice Doe", True),
+    ("bluesky", {"handle": "alice.example.com"}, "example.com", False),
+    ("mastodon", {"acct": "alice", "instance": "mastodon.social"}, "@alice", True),
+    ("mastodon", {"acct": "alice", "instance": "mastodon.social"}, "@alice@mastodon.social", True),
+    ("mastodon", {"acct": "alice@fosstodon.org", "instance": "mastodon.social"}, "alice@fosstodon.org", True),
+    ("mastodon", {"acct": "alice@fosstodon.org", "instance": "mastodon.social"}, "@alice@mastodon.social", False),
+    # Merging copies missing metadata from the other posts about the same link.
+    ("rss", {"handle": "alice.example.com", "acct": "alice"}, "@alice", False),
+])
+def test_author_matches_the_display_name_or_the_handle(source, metadata, muted, matches):
+    item = make_item(author="Alice Doe", metadata=metadata)
+    item.source_type = SourceType(source)
+    rules = Exclusions(ContentFilterConfig(exclude_authors=[muted]))
+    assert rules.reason(item) == ("author" if matches else None)
+
+
 @pytest.mark.parametrize(
     ("url", "should_drop"),
     [
