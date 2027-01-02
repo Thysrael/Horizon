@@ -312,9 +312,10 @@ def test_malformed_link_with_fragment_does_not_break_history_search(tmp_path):
     assert result["url"] == valid
 
 
-def test_history_excludes_an_arxiv_paper_linked_in_another_format(tmp_path):
+@pytest.mark.parametrize("path", ["pdf/2409.06203.pdf", "html/2409.06203"])
+def test_history_excludes_an_arxiv_paper_linked_in_another_format(tmp_path, path):
     (tmp_path / "horizon-2026-04-01.md").write_text(
-        story("Atlas paper", "Atlas results.", "https://arxiv.org/pdf/2409.06203.pdf"),
+        story("Atlas paper", "Atlas results.", f"https://arxiv.org/{path}"),
         encoding="utf-8",
     )
     tool = HistorySearchTool(tmp_path)
