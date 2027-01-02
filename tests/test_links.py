@@ -1,3 +1,4 @@
+import markdown
 import pytest
 
 from src.ai.markdown_utils import clean_app_summary_markdown
@@ -70,39 +71,27 @@ def test_reference_link_with_brackets_survives_markdown_cleanup():
     assert "- [Issues](https://example.com/list?ids%5B%5D=1)" in clean_app_summary_markdown(details)
 
 
-@pytest.mark.parametrize("url, expected", [
-    ("https://example.org:bad/a", "Source"),
-    ("https://:443/a", "Source"),
-    ("mailto:news@example.org", "[Source](mailto:news@example.org)"),
-    ("mailto:", "Source"),
-    ("https://en.wikipedia.org/wiki/Python_(programming_language)", "[Source](https://en.wikipedia.org/wiki/Python_(programming_language))"),
-    ("https://example.com/a(b(c)d)e", "[Source](https://example.com/a(b(c)d)e)"),
-    ("https://example.com/a(b", "Source"),
-    ("https://example.com/a)b", "Source"),
-    ("https://example.com/a)b(c", "Source"),
-    ("https://example.com/a)**bold**(b", "Source"),
-    ("https://example.com/a(b)c)d(e", "Source"),
-    ("mailto:a)b(c@example.com", "Source"),
+@pytest.mark.parametrize("url, linked", [
+    ("https://example.org:bad/a", False),
+    ("https://:443/a", False),
+    ("mailto:news@example.org", True),
+    ("mailto:", False),
+    ("https://en.wikipedia.org/wiki/Python_(programming_language)", True),
+    ("https://example.com/a(b(c)d)e", True),
+    ("https://example.com/a(b", False),
+    ("https://example.com/a)b", False),
+    ("https://example.com/a)b(c", False),
+    ("https://example.com/a)**bold**(b", False),
+    ("https://example.com/a(b)c)d(e", False),
+    ("mailto:a)b(c@example.com", False),
 ])
-def test_markdown_references_require_valid_http_links_or_mail_addresses(url, expected):
+def test_markdown_references_require_valid_http_links_or_mail_addresses(url, linked):
     details = f'<details><summary>References</summary><ul><li><a href="{url}">Source</a></li></ul></details>'
-    assert clean_app_summary_markdown(details) == f"**References**\n\n- {expected}"
-
-
-def test_markdown_references_prevent_link_breakout_from_inverted_parentheses():
-    import markdown
-
-    details = (
-        '<details><summary>References</summary><ul>'
-        '<li><a href="https://example.com/a)**bold**(b">Source</a></li>'
-        '</ul></details>'
-    )
     cleaned = clean_app_summary_markdown(details)
-    rendered = markdown.markdown(cleaned)
-
-    assert cleaned == "**References**\n\n- Source"
-    assert "<a " not in rendered
-    assert "<strong>bold</strong>" not in rendered
+    expected = f"[Source]({url})" if linked else "Source"
+    assert cleaned == f"**References**\n\n- {expected}"
+    if not linked:
+        assert "<li>Source</li>" in markdown.markdown(cleaned)
 
 
 def test_clean_app_summary_markdown_unescapes_safe_url_entities_for_non_html_delivery():
