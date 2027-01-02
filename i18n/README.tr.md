@@ -78,6 +78,7 @@
 ## Yenilikler
 
 <!-- whats-new:start -->
+- **[v2.2.0: Zhihu, Reddit, Mastodon & Smarter Content Filtering](https://github.com/Thysrael/Horizon/releases/tag/v2.2.0)**
 - **[v2.1.0: Bluesky, GitHub Trending ve WeCom ile teslimat](https://github.com/Thysrael/Horizon/releases/tag/v2.1.0)**
 - **[v2.0.0: Özel Profiller (Custom Profiles)](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->

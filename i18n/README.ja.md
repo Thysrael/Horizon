@@ -80,6 +80,7 @@
 ## 新着情報
 
 <!-- whats-new:start -->
+- **[v2.2.0: Zhihu, Reddit, Mastodon & Smarter Content Filtering](https://github.com/Thysrael/Horizon/releases/tag/v2.2.0)**
 - **[v2.1.0: Bluesky と GitHub Trending を情報源に追加、WeCom への配信に対応](https://github.com/Thysrael/Horizon/releases/tag/v2.1.0)**
 - **[v2.0.0: Custom Profiles](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->
