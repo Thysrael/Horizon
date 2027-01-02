@@ -2,10 +2,12 @@
 
 import logging
 from abc import ABC, abstractmethod
-from asyncio import sleep
+from asyncio import Lock, sleep
+from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Awaitable, List, Literal
+from typing import Any, Awaitable, Generic, List, Literal, TypeVar
 
 import httpx
 
@@ -17,6 +19,25 @@ logger = logging.getLogger(__name__)
 # Metadata flag for items whose ``url`` is a stand-in (for example the feed URL
 # of an RSS entry that has no link) rather than a link to that item.
 URL_IS_FALLBACK_KEY = "url_is_fallback"
+
+T = TypeVar("T")
+
+
+class FetchCache(Generic[T]):
+    """Share successful lookups within one fetch; exceptions and misses are retryable."""
+
+    def __init__(self):
+        self._values: dict[tuple, T] = {}
+        self._locks: dict[tuple, Lock] = defaultdict(Lock)
+
+    async def get(self, key: tuple, load: Callable[[], Awaitable[T]]) -> T:
+        async with self._locks[key]:
+            if key in self._values:
+                return self._values[key]
+            value = await load()
+            if value is not None:
+                self._values[key] = value
+            return value
 
 
 @dataclass

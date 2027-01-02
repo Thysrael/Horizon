@@ -16,9 +16,8 @@ from rich.progress import (
     TaskID,
     TextColumn,
 )
-from tenacity import retry, retry_if_exception_type, retry_if_not_exception_type, stop_after_attempt, wait_exponential
 
-from .client import AIClient
+from .client import AIClient, complete_with_retry
 from .errors import AIProviderUnavailableError
 from .localization import normalize_language
 from .prompting.enrichment import (
@@ -123,13 +122,6 @@ class ContentEnricher:
                         f"{', '.join(sorted(unknown))}"
                     )
 
-    @retry(
-        retry=retry_if_exception_type(Exception) & retry_if_not_exception_type(AIProviderUnavailableError),
-        stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=10), reraise=True,
-    )
-    async def _complete(self, **kwargs: Any) -> str:
-        return await self.client.complete(**kwargs)
-
     async def _complete_model(
         self,
         model: type[ModelT],
@@ -141,12 +133,7 @@ class ContentEnricher:
     ) -> ModelT:
         validation_error: Optional[Exception] = None
         for attempt in range(2):
-            request: dict[str, Any] = {
-                "system": system,
-                "user": user,
-                "temperature": 0,
-            }
-            response = await self._complete(**request)
+            response = await complete_with_retry(self.client, system=system, user=user, temperature=0)
             parsed = parse_json_response(response)
             try:
                 if parsed is None:

@@ -353,6 +353,43 @@ def test_reddit_comments_use_old_reddit_first():
     ]
 
 
+def test_overlapping_listings_share_only_successful_comments_per_fetch():
+    config = RedditConfig(provider="anonymous", fetch_comments=1, subreddits=[
+        RedditSubredditConfig(subreddit="LocalLLaMA", sort=sort, profile=sort, category=sort)
+        for sort in ("hot", "top")
+    ])
+    calls = 0
+
+    def handler(request):
+        nonlocal calls
+        if "/comments/" not in request.url.path:
+            return httpx.Response(200, text=_old_listing_html())
+        if request.url.path.endswith(".json"):
+            return httpx.Response(200, json=[])  # Invalid comment thread after empty HTML.
+        calls += 1
+        if calls == 1:
+            return httpx.Response(200, text="")
+        return httpx.Response(200, text=_old_comments_html())
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            scraper = RedditScraper(config, client)
+            since = datetime.now(timezone.utc) - timedelta(hours=1)
+            hot, top = (await scraper.fetch(since)).items
+            assert calls == 2  # The first listing's failure must not suppress the second.
+            assert hot.comments == []
+            assert [c.text for c in top.comments] == ["first old comment"]
+
+            hot, top = (await scraper.fetch(since)).items
+            assert calls == 3  # One fresh request shared by this round's two listings.
+            assert [(i.profile, i.metadata["category"]) for i in (hot, top)] == [
+                ("hot", "hot"), ("top", "top"),
+            ]
+            assert hot.comments == top.comments and hot.comments[0] is not top.comments[0]
+
+    asyncio.run(run())
+
+
 def test_reddit_post_truncates_body_and_comments_without_mixing_them():
     scraper = RedditScraper(_make_config(fetch_comments=0), AsyncMock())
     post = {

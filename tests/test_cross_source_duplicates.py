@@ -410,6 +410,22 @@ def test_rss_entries_linking_to_the_homepage_stay_separate(homepage, titles) -> 
     assert [entry.title for entry in merge(items)] == titles
 
 
+def test_tracked_rss_homepage_preserves_releases_but_articles_still_merge():
+    root = "https://www.bbc.com/"
+    links = {
+        "First": root + "?utm_source=feed",
+        "Second": root + "?UTM_medium=rss",
+        "Story": root + "?id=42&amp;utm_source=feed",
+        "Same story": root + "?id=42",
+    }
+    items = asyncio.run(_fetch_rss(
+        _releases(links), homepage="<link>http://bbc.com?at_campaign=rss</link>",
+    ))
+    assert [str(i.url) for i in items] == [url.replace("&amp;", "&") for url in links.values()]
+    assert items[0].id != items[1].id
+    assert [i.title for i in merge(items)] == ["First", "Second", "Story"]
+
+
 @pytest.mark.parametrize("base,headers", [
     (' xml:base="../archive/"', {}),
     ("", {"Content-Location": "../archive/feed.xml"}),

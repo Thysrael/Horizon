@@ -6,11 +6,8 @@ from typing import List, Optional
 from pydantic import ValidationError
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, BarColumn, TextColumn, MofNCompleteColumn
-from tenacity import retry, retry_if_exception_type, retry_if_not_exception_type, stop_after_attempt, wait_exponential
 
-logger = logging.getLogger(__name__)
-
-from .client import AIClient
+from .client import AIClient, complete_with_retry
 from .classifier import ContentClassifier
 from .prompting.analysis import analysis_system_prompt, analysis_user_prompt
 from .utils import gather_ai_tasks, parse_json_response
@@ -19,6 +16,8 @@ from ..models import ContentAnalysis, ContentItem
 from ..processing.content import github_stargazers, render_comments, select_content
 from ..processing.content_filters import Exclusions, pinned_profile
 from ..processing.profiles import ProfileRegistry
+
+logger = logging.getLogger(__name__)
 
 
 def _engagement(meta: dict) -> str:
@@ -68,14 +67,6 @@ class ContentAnalyzer:
         self.only_profile = only_profile
         self.profile_filters = profile_filters or {}
 
-    @staticmethod
-    def _parse_json_response(response: str) -> Optional[dict]:
-        """Try multiple strategies to extract a JSON object from an AI response.
-
-        Returns the parsed dict, or None if all strategies fail.
-        """
-        return parse_json_response(response)
-
     async def analyze_batch(self, items: List[ContentItem]) -> List[ContentItem]:
         semaphore = asyncio.Semaphore(self.concurrency)
 
@@ -119,12 +110,6 @@ class ContentAnalyzer:
         # A failed analysis is still an item. Only explicit exclusions leave the batch.
         return [item for item in analyzed_items if item is not None]
 
-    @retry(
-        retry=retry_if_exception_type(Exception) & retry_if_not_exception_type(AIProviderUnavailableError),
-        stop=stop_after_attempt(3),
-        wait=wait_exponential(min=2, max=10),
-        reraise=True,
-    )
     async def _analyze_item(self, item: ContentItem) -> str | None:
         """Analyze in place, returning a reason only when deliberately skipping scoring."""
         profile = await self.classifier.resolve(item)
@@ -171,15 +156,14 @@ class ContentAnalyzer:
         user_prompt = analysis_user_prompt(item, content_section, discussion_section)
 
         # Get AI completion
-        response = await self.client.complete(
-            system=analysis_system_prompt(profile),
-            user=user_prompt,
-        )
+        system = analysis_system_prompt(profile)
+        response = await complete_with_retry(self.client, system=system, user=user_prompt)
 
         result, failure = self._validate_analysis_response(response)
         if result is None:
-            repair_response = await self.client.complete(
-                system=analysis_system_prompt(profile),
+            repair_response = await complete_with_retry(
+                self.client,
+                system=system,
                 user=(
                     user_prompt
                     + "\n\nYour previous response did not satisfy the output contract "
@@ -204,12 +188,11 @@ class ContentAnalyzer:
         item.processing.analysis = result
         return None
 
-    @classmethod
+    @staticmethod
     def _validate_analysis_response(
-        cls,
         response: str,
     ) -> tuple[Optional[ContentAnalysis], str]:
-        parsed = cls._parse_json_response(response)
+        parsed = parse_json_response(response)
         if not isinstance(parsed, dict):
             return None, "response was not a JSON object"
         try:

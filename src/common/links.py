@@ -1,8 +1,55 @@
 """Link handling for display and comparison, not network request validation."""
 
-from urllib.parse import quote, urlsplit
+from urllib.parse import SplitResult, quote, unquote_plus, urlsplit
 
 from pydantic import HttpUrl
+
+_TRACKING_QUERY_PARAMETERS = {
+    "_ga",
+    "dclid",
+    "fbclid",
+    "gclid",
+    "igshid",
+    "li_fat_id",
+    "mc_cid",
+    "mc_eid",
+    "msclkid",
+    "ttclid",
+    "twclid",
+    "vero_id",
+}
+
+# These names can select content elsewhere, so they are ignored only on the
+# publisher's domain and its subdomains.
+_PUBLISHER_TRACKING_PARAMETERS = {
+    "aljazeera.com": {"traffic_source"},
+    "bbc.co.uk": {"at_campaign", "at_medium"},
+    "bbc.com": {"at_campaign", "at_medium"},
+    "dw.com": {"maca"},
+    "heise.de": {"wt_mc"},
+    "nytimes.com": {"smid", "unlocked_article_code"},
+}
+
+
+def query_without_tracking(parsed: SplitResult) -> str:
+    """Remove tracking for comparison, preserving other query parts verbatim and in order."""
+    if not parsed.query:
+        return ""
+    host = (parsed.hostname or "").lower()
+    ignored = _TRACKING_QUERY_PARAMETERS.union(
+        *(
+            names
+            for domain, names in _PUBLISHER_TRACKING_PARAMETERS.items()
+            if host == domain or host.endswith(f".{domain}")
+        )
+    )
+    query_parts = []
+    for part in parsed.query.split("&"):
+        name = unquote_plus(part.partition("=")[0]).lower()
+        if name.startswith("utm_") or name in ignored:
+            continue
+        query_parts.append(part)
+    return "&".join(query_parts)
 
 
 def filter_domain(value: object) -> str | None:

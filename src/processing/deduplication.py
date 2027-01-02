@@ -3,10 +3,11 @@
 from collections import defaultdict
 from collections.abc import Callable
 import re
-from urllib.parse import unquote_plus, urlsplit
+from urllib.parse import urlsplit
 
 from rich.markup import escape
 
+from ..common.links import query_without_tracking
 from ..models import ContentItem, profile_route_key
 from ..scrapers.base import URL_IS_FALLBACK_KEY
 from .content import comment_identity, github_stargazers
@@ -17,32 +18,6 @@ from .filtering import score_of
 _ARXIV_ID = r"(?:[0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(?:v[1-9][0-9]*)?"
 _ARXIV_PDF = re.compile(rf"/pdf/({_ARXIV_ID})(?:\.pdf)?")
 _ARXIV_HTML = re.compile(rf"/html/({_ARXIV_ID})")
-
-_TRACKING_QUERY_PARAMETERS = {
-    "_ga",
-    "dclid",
-    "fbclid",
-    "gclid",
-    "igshid",
-    "li_fat_id",
-    "mc_cid",
-    "mc_eid",
-    "msclkid",
-    "ttclid",
-    "twclid",
-    "vero_id",
-}
-
-# These names can select content elsewhere, so they are ignored only on the
-# publisher's domain and its subdomains.
-_PUBLISHER_TRACKING_PARAMETERS = {
-    "aljazeera.com": {"traffic_source"},
-    "bbc.co.uk": {"at_campaign", "at_medium"},
-    "bbc.com": {"at_campaign", "at_medium"},
-    "dw.com": {"maca"},
-    "heise.de": {"wt_mc"},
-    "nytimes.com": {"smid", "unlocked_article_code"},
-}
 
 
 def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str, str]:
@@ -61,20 +36,6 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
             # Preserve explicit versions: an unversioned link follows the latest revision.
             path = f"/abs/{paper[1]}"
 
-    ignored = _TRACKING_QUERY_PARAMETERS.union(
-        *(
-            names
-            for domain, names in _PUBLISHER_TRACKING_PARAMETERS.items()
-            if host == domain or host.endswith(f".{domain}")
-        )
-    )
-    query_parts = []
-    for part in parsed.query.split("&") if parsed.query else []:
-        name = unquote_plus(part.partition("=")[0]).lower()
-        if name.startswith("utm_") or name in ignored:
-            continue
-        query_parts.append(part)
-
     return (
         scheme,
         parsed.username or "",
@@ -82,7 +43,7 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
         host,
         port,
         path,
-        "&".join(query_parts),
+        query_without_tracking(parsed),
     )
 
 

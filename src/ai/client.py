@@ -8,6 +8,7 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 import httpx
+from tenacity import retry, retry_if_exception_type, retry_if_not_exception_type, stop_after_attempt, wait_exponential
 
 from ..common.environment import getenv
 from ..models import AIConfig, AIModelList, AIProvider, AI_PROVIDER_DEFAULTS
@@ -182,6 +183,15 @@ class AIClient(ABC):
             str: Generated completion text
         """
         pass
+
+
+@retry(
+    retry=retry_if_exception_type(Exception) & retry_if_not_exception_type(AIProviderUnavailableError),
+    stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=10), reraise=True,
+)
+async def complete_with_retry(client: AIClient, **kwargs: Any) -> str:
+    """Retry only this completion, not classification, tool calls or earlier prompts."""
+    return await client.complete(**kwargs)
 
 
 class AnthropicClient(AIClient):

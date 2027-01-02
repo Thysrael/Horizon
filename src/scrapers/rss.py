@@ -5,17 +5,19 @@ import hashlib
 import logging
 import re
 from datetime import datetime
+from functools import partial
 from typing import List, Optional
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 from feedparser import FeedParserDict
 
-from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
+from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchCache, FetchResult
 from .feed import parse_feed, parse_feed_date, validate_feed
 from ..common.environment import getenv
 from .. import __version__
 from ..common.html import feed_field, feed_text
+from ..common.links import query_without_tracking
 from ..common.retry import retry_after_seconds
 from ..extractors import ExtractorRegistry
 from ..models import ContentItem, SourceType, RSSSourceConfig
@@ -36,12 +38,12 @@ _URL_IN_TEXT_RE = re.compile(r"https?://[^\s'\"]+")
 
 
 def _page_key(base: str, link: str) -> tuple[str, str, str] | None:
-    """Identify a page regardless of http or https, a www prefix, or a trailing slash."""
+    """Compare pages ignoring scheme, www prefix, trailing slash and tracking."""
     try:
         parts = urlsplit(urljoin(base, link))
     except ValueError:  # e.g. an unclosed bracket in the host
         return None
-    return parts.netloc.lower().removeprefix("www."), parts.path.rstrip("/"), parts.query
+    return parts.netloc.lower().removeprefix("www."), parts.path.rstrip("/"), query_without_tracking(parts)
 
 
 def _expand_feed_url(source: RSSSourceConfig) -> str:
@@ -150,13 +152,14 @@ class RSSScraper(BaseScraper):
         slots = asyncio.Semaphore(MAX_CONCURRENT_FEEDS)
         host_locks = {source.url.host: asyncio.Lock() for source in sources}
         limited_hosts: set[str | None] = set()
+        articles = FetchCache[str | None]()
 
         async def fetch_source(source: RSSSourceConfig) -> FetchResult:
             # Wait for the host before occupying a global slot, so queued feeds
             # from one host cannot prevent other hosts from making progress.
             async with host_locks[source.url.host], slots:
                 try:
-                    return await self._fetch_feed(source, since, limited_hosts)
+                    return await self._fetch_feed(source, since, limited_hosts, articles)
                 except Exception as exc:
                     failure = FetchResult()
                     safe_url = _sanitize_feed_url(str(source.url))
@@ -178,7 +181,8 @@ class RSSScraper(BaseScraper):
         return result
 
     async def _fetch_feed(
-        self, source: RSSSourceConfig, since: datetime, limited_hosts: set[str | None]
+        self, source: RSSSourceConfig, since: datetime, limited_hosts: set[str | None],
+        articles: FetchCache[str | None],
     ) -> FetchResult:
         """Fetch items from a single RSS feed.
 
@@ -186,6 +190,7 @@ class RSSScraper(BaseScraper):
             source: RSS feed configuration
             since: Only fetch items after this time
             limited_hosts: Hosts awaiting a successful response after a final 429
+            articles: Full text shared by feeds in this fetch
 
         Returns:
             FetchResult: Feed content items and entry failures
@@ -263,7 +268,9 @@ class RSSScraper(BaseScraper):
                 if not url_is_fallback and source.content_extractor and self._extractors:
                     extractor = self._extractors.get(source.content_extractor)
                     if extractor:
-                        content = await extractor.extract(item_url, self.client)
+                        content = await articles.get(
+                            (source.content_extractor, item_url), partial(extractor.extract, item_url, self.client)
+                        )
                 if not content:
                     content = await asyncio.to_thread(self._extract_content, entry)
 

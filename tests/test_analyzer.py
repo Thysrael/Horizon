@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 import src.ai.analyzer as analyzer_module
 from src.ai.analyzer import ContentAnalyzer
+from src.ai.client import complete_with_retry
 from src.ai.prompting.analysis import analysis_system_prompt
 from src.models import (
     BlueskyConfig,
@@ -153,8 +154,7 @@ def test_analyze_batch_concurrent_preserves_order(monkeypatch):
     assert [item.id for item in result] == [item.id for item in items]
 
 
-def test_analyze_batch_handles_resolution_failure_without_processing(monkeypatch):
-    monkeypatch.setattr(ContentAnalyzer._analyze_item.retry, "sleep", AsyncMock())
+def test_analyze_batch_handles_resolution_failure_without_processing():
     item = _make_item("rss:test:unknown-profile")
     item.profile = "unknown-profile"
     analyzer = ContentAnalyzer(SimpleNamespace(), PROFILES)
@@ -163,8 +163,7 @@ def test_analyze_batch_handles_resolution_failure_without_processing(monkeypatch
     assert item.processing is None
 
 
-def test_analyze_item_requires_processing_after_resolution(monkeypatch):
-    monkeypatch.setattr(ContentAnalyzer._analyze_item.retry, "sleep", AsyncMock())
+def test_analyze_item_requires_processing_after_resolution():
     complete = AsyncMock(return_value='{"score": 8, "reason": "Relevant", "summary": "Update"}')
     analyzer = ContentAnalyzer(SimpleNamespace(complete=complete), PROFILES)
     analyzer.classifier.resolve = AsyncMock(return_value=PROFILES.get("tech-news"))
@@ -301,35 +300,21 @@ def test_analysis_prompt_combines_common_rules_and_profile_policy():
     assert "# Output contract" in prompt
 
 
-def test_analyze_item_repairs_invalid_result_once():
-    responses = iter(
-        [
-            json.dumps({"score": 12, "reason": "Too high", "summary": "Update"}),
-            json.dumps(
-                {
-                    "score": 8,
-                    "reason": "Relevant",
-                    "summary": "A corrected update",
-                    "tags": ["ai"],
-                }
-            ),
-        ]
-    )
-    requests = []
-
-    async def complete(**kwargs):
-        requests.append(kwargs)
-        return next(responses)
-
+@pytest.mark.parametrize("timeout", [False, True])
+def test_analyze_item_retries_only_the_repair(monkeypatch, timeout):
+    monkeypatch.setattr(complete_with_retry.retry, "sleep", AsyncMock())
+    complete = AsyncMock(side_effect=[
+        json.dumps({"score": 12, "reason": "Too high", "summary": "Update"}),
+        *([TimeoutError()] if timeout else []),
+        json.dumps({"score": 8, "reason": "Relevant", "summary": "A corrected update"}),
+    ])
     item = _make_item("rss:test:repaired")
-    asyncio.run(
-        ContentAnalyzer(SimpleNamespace(complete=complete), PROFILES)._analyze_item(item)
-    )
+    asyncio.run(ContentAnalyzer(SimpleNamespace(complete=complete), PROFILES)._analyze_item(item))
 
-    assert len(requests) == 2
-    assert requests[1]["temperature"] == 0
-    assert item.processing is not None
-    assert item.processing.analysis is not None
+    requests = [call.kwargs for call in complete.await_args_list]
+    assert len(requests) == (3 if timeout else 2)
+    assert requests[1]["temperature"] == 0 and requests[1] != requests[0]
+    assert requests[-1] == requests[1]
     assert item.processing.analysis.score == 8
     assert item.processing.analysis.summary == "A corrected update"
 
@@ -480,10 +465,7 @@ def test_analyze_batch_logs_provider_error_after_retries(monkeypatch, caplog):
         calls.append(kwargs)
         raise PermissionError("Error code: 403 - model not enabled for this key")
 
-    async def retry_sleep(delay):
-        return None
-
-    monkeypatch.setattr(ContentAnalyzer._analyze_item.retry, "sleep", retry_sleep)
+    monkeypatch.setattr(complete_with_retry.retry, "sleep", AsyncMock())
     item = _make_item("rss:test:403")
 
     with caplog.at_level("ERROR", logger="src.ai.analyzer"):

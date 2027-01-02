@@ -115,6 +115,30 @@ def test_content_extractor_replaces_feed_content() -> None:
     extractor.extract.assert_awaited_once_with("https://example.com/item-1", client)
 
 
+def test_concurrent_feeds_share_extraction_only_within_one_fetch():
+    sources = [
+        RSSSourceConfig(name=name, url=f"https://{name}.example/feed", profile=name,
+                        category=name, content_extractor="full")
+        for name in ("all", "tech")
+    ]
+    extractor = AsyncMock()
+
+    async def extract(url, client):
+        await asyncio.sleep(0.01)  # Let the other feed reach the same article.
+        return f"Article {extractor.extract.await_count}"
+
+    extractor.extract.side_effect = extract
+    scraper = RSSScraper(sources, _make_feed_client(_FEED), _make_registry("full", extractor))
+    for run in (1, 2):
+        result = asyncio.run(scraper.fetch(_SINCE))
+        assert extractor.extract.await_count == run
+        assert [i.content for i in result.items] == [f"Article {run}"] * 2
+        assert [(i.profile, i.metadata["category"]) for i in result.items] == [
+            ("all", "all"), ("tech", "tech"),
+        ]
+        assert result.items[0].id != result.items[1].id
+
+
 _THREE_ENTRIES = _FEED.replace(
     "</channel>",
     """<item>
@@ -129,6 +153,22 @@ _THREE_ENTRIES = _FEED.replace(
   </item>
 </channel>""",
 )
+
+
+def test_extraction_retries_misses_and_keys_by_extractor_and_exact_url():
+    feed = _THREE_ENTRIES.replace("item-2", "item-1").replace("item-3", "item-1?utm_source=rss")
+    sources = [
+        RSSSourceConfig(name=name, url=f"https://example.com/{name}", content_extractor=name)
+        for name in ("full", "plain")
+    ]
+    registry = MagicMock()
+    registry.get.return_value.extract = AsyncMock(side_effect=[
+        None, "Full", "Tracked full", "Plain", "Tracked plain",
+    ])
+    result = asyncio.run(RSSScraper(sources, _make_feed_client(feed), registry).fetch(_SINCE))
+    assert [i.content for i in result.items] == [
+        "Short summary from feed.", "Full", "Tracked full", "Plain", "Plain", "Tracked plain",
+    ]
 
 
 def test_invalid_entry_url_keeps_siblings_and_reports_warning(caplog) -> None:

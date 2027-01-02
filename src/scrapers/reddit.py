@@ -5,6 +5,7 @@ import logging
 import re
 from asyncio import sleep
 from datetime import datetime, timezone
+from functools import partial
 from typing import Any, List, Optional, cast
 from urllib.parse import quote, urljoin
 
@@ -12,7 +13,7 @@ import httpx
 from bs4 import BeautifulSoup
 from pydantic import HttpUrl
 
-from .base import BaseScraper, FetchResult
+from .base import BaseScraper, FetchCache, FetchResult
 from ..common.environment import getenv
 from ..common.retry import retry_delay_within_budget
 from ..models import (
@@ -170,13 +171,15 @@ class RedditScraper(BaseScraper):
             return result
         redlisten = _Redlisten(self.client, key) if key else None
         logger.info("Reddit listing provider: %s", "Redlisten" if redlisten else "anonymous")
+        comment_cache = FetchCache[list[dict]]()
         for label, target in targets:
-            await result.collect(label, self._fetch_target(target, since, redlisten))
+            await result.collect(label, self._fetch_target(target, since, redlisten, comment_cache))
 
         return result
 
     async def _fetch_target(
         self, target: RedditTarget, since: datetime, redlisten: _Redlisten | None,
+        comment_cache: FetchCache[list[dict]],
     ) -> List[ContentItem]:
         params: dict[str, str | int] = {"limit": min(target.fetch_limit, 100)}
         subreddit = None
@@ -209,10 +212,12 @@ class RedditScraper(BaseScraper):
                     post for post in posts
                     if not post.get("removed_by_category") and post.get("selftext") not in ("[removed]", "[deleted]")
                 ]
-                return await self._process_posts(posts, since, subtype, target, redlisten)
+                return await self._process_posts(posts, since, subtype, target, comment_cache, redlisten)
 
         posts, is_html = await self._anonymous_listing(path, params, subreddit)
-        return await self._process_posts(posts, since, f"{subtype}-html" if is_html else subtype, target)
+        return await self._process_posts(
+            posts, since, f"{subtype}-html" if is_html else subtype, target, comment_cache,
+        )
 
     async def _anonymous_listing(
         self, path: str, params: dict, subreddit: str | None,
@@ -337,7 +342,7 @@ class RedditScraper(BaseScraper):
 
     async def _process_posts(
         self, posts: list[dict], since: datetime, subtype: str,
-        target: RedditTarget, redlisten: _Redlisten | None = None,
+        target: RedditTarget, comment_cache: FetchCache[list[dict]], redlisten: _Redlisten | None = None,
     ) -> List[ContentItem]:
         min_score = 0 if isinstance(target, RedditUserConfig) else target.min_score
         cutoff = since.timestamp()
@@ -350,7 +355,11 @@ class RedditScraper(BaseScraper):
             comments = []
             if self.config["reddit"].fetch_comments and not (redlisten and post.get("num_comments") == 0):
                 try:
-                    comments = await self._fetch_comments(post.get("subreddit", ""), post["id"], redlisten)
+                    # A listing can fall back to anonymous Reddit in auto mode.
+                    comments = await comment_cache.get(
+                        (redlisten is not None, post["id"]),
+                        partial(self._fetch_comments, post.get("subreddit", ""), post["id"], redlisten),
+                    )
                 except (httpx.HTTPError, RedditError) as exc:
                     logger.warning("Reddit comments unavailable for %s (%s); keeping post", post["id"], _failure_reason(exc))
             item = self._parse_post(post, comments, subtype, target.category, target.profile)
