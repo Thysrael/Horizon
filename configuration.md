@@ -902,9 +902,9 @@ Omitted or empty filters leave existing behavior unchanged.
   Configured values are normalized (scheme, path, port, leading `www.` / `.`,
   lowercase). `spam.com` matches `sub.spam.com` but not `notspam.com`
 - `filters.exclude_authors`: Drop items whose author matches exactly after
-  case-folding and stripping a leading `@`. For Bluesky and Mastodon, use the
-  display name or the handle, such as `@alice.example.com` or
-  `@alice@mastodon.social`
+  case-folding and stripping a leading `@`. For Bluesky, Mastodon, and Twitter,
+  use the display name or the handle, such as `@alice.example.com`,
+  `@alice@mastodon.social`, or `@alice`
 
 Any matching rule excludes the item. A profile cannot override a global exclusion.
 In this example, a Bitcoin story can still appear in `finance-news`.
