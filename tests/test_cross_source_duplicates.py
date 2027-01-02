@@ -126,6 +126,68 @@ def test_arxiv_distinct_versions_and_unrelated_paths_stay_separate():
     assert len(merge([item(str(i), url) for i, url in enumerate(urls)])) == len(urls)
 
 
+@pytest.mark.parametrize("link", [
+    "https://youtu.be/dQw4w9WgXcQ",
+    "https://youtu.be/dQw4w9WgXcQ?si=abcDEF123&t=42",
+    "https://youtube.com/watch?v=dQw4w9WgXcQ",
+    "https://m.youtube.com/watch?feature=shared&v=dQw4w9WgXcQ",
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s#comments",
+    "https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share",
+    "https://youtube.com/live/dQw4w9WgXcQ?si=abcDEF123",
+])
+def test_links_to_one_youtube_video_merge_without_rewriting_the_link(link):
+    video = item("feed", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    post = item("post", link, source_type=SourceType.HACKERNEWS, content="Discussion of the video")
+
+    merged, = merge([video, post])
+
+    assert merged.url == post.url
+    assert merged.metadata["merged_sources"] == ["rss", "hackernews"]
+
+
+def test_youtube_video_opened_in_a_playlist_merges_only_with_the_same_playlist():
+    links = [
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLone",
+        "https://youtu.be/dQw4w9WgXcQ?list=PLone&si=abcDEF123",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLtwo",
+        "https://www.youtube.com/playlist?list=PLone",
+    ]
+    assert [str(entry.url) for entry in merge([item(link, link) for link in links])] == [
+        links[0], links[1], links[3], links[4],
+    ]
+
+
+def test_other_youtube_links_stay_separate():
+    urls = [
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "http://youtu.be/dQw4w9WgXcQ",
+        "https://youtu.be:8443/dQw4w9WgXcQ",
+        # IDs are case-sensitive and have exactly 11 characters.
+        "https://youtu.be/dQw4w9WgXcq",
+        "https://youtu.be/dQw4w9WgXc",
+        "https://www.youtube.com/watch?v=dQw4w9WgXc",
+        "https://youtu.be/dQw4w9WgXcQQ",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQQ",
+        "https://youtu.be/dQw4w9WgXc%20",
+        "https://youtu.be/dQw4w9WgXcQ/extra",
+        "https://www.youtube.com/watch",
+        "https://youtu.be/",
+        # Two IDs in one link do not say which video is meant.
+        "https://youtu.be/dQw4w9WgXcQ?v=9bZkp7q19f0",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ&v=9bZkp7q19f0",
+        # These 11 characters are page names, not IDs.
+        "https://www.youtube.com/embed/videoseries?list=PLone",
+        "https://www.youtube.com/embed/live_stream?channel=UCone",
+        "https://www.youtube.com/channel/UCone",
+        "https://www.youtube.com/@dQw4w9WgXcQ",
+        "https://www.youtube.com/dQw4w9WgXcQ",
+        "https://www.youtube.com/shorts",
+        "https://example.org/watch?v=dQw4w9WgXcQ",
+    ]
+    assert len(merge([item(str(i), url) for i, url in enumerate(urls)])) == len(urls)
+
+
 def test_preserves_scheme_and_non_default_port_distinctions() -> None:
     items = [
         item("https", "https://example.com/story"),
