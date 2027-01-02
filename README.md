@@ -59,8 +59,8 @@
 <img src="docs/assets/terminal_log.png" alt="Terminal Output" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>Feishu Notification</strong></p>
-<img src="docs/assets/feishu_en.png" alt="Feishu Notification" />
+<p align="center"><strong>WeChat Delivery</strong></p>
+<img src="docs/assets/wechat.jpg" alt="Horizon briefing header, overview, and details in WeChat" />
 </td>
 </tr>
 <tr>
@@ -69,8 +69,8 @@
 <img src="docs/assets/email.png" alt="Email Delivery" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>WeChat Delivery</strong></p>
-<img src="docs/assets/wechat.jpg" alt="Horizon briefing header, overview, and details in WeChat" />
+<p align="center"><strong>Feishu Notification</strong></p>
+<img src="docs/assets/feishu_en.png" alt="Feishu Notification" />
 </td>
 </tr>
 </table>

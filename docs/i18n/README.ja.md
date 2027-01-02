@@ -60,8 +60,8 @@
 <img src="../assets/terminal_log.png" alt="Terminal Output" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>Feishu通知</strong></p>
-<img src="../assets/feishu_en.png" alt="Feishu Notification" />
+<p align="center"><strong>WeChat配信</strong></p>
+<img src="../assets/wechat.jpg" alt="WeChatで表示した日報のヘッダー、概要、本文" />
 </td>
 </tr>
 <tr>
@@ -70,8 +70,8 @@
 <img src="../assets/email.png" alt="Email Delivery" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>WeChat配信</strong></p>
-<img src="../assets/wechat.jpg" alt="WeChatで表示した日報のヘッダー、概要、本文" />
+<p align="center"><strong>Feishu通知</strong></p>
+<img src="../assets/feishu_en.png" alt="Feishu Notification" />
 </td>
 </tr>
 </table>
