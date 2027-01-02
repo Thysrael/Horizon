@@ -37,7 +37,7 @@ from ..models import (
 )
 from ..storage.manager import ConfigError, StorageManager
 from .presets import load_presets, match_sources
-from .sources import SETUP_SOURCE_TYPES, build_source_config
+from .sources import SETUP_SOURCE_TYPES, build_source_config, source_target, unique_sources
 
 
 console = Console(stderr=True)
@@ -205,7 +205,7 @@ def select_sources(
     Returns:
         List of selected source dicts.
     """
-    all_sources = preset_sources + ai_sources
+    all_sources = unique_sources(preset_sources + ai_sources)
     if not all_sources:
         console.print("[yellow]No sources matched your interests.[/yellow]")
         return []
@@ -272,17 +272,14 @@ def build_config(
     reddit_subreddits = []
     reddit_users = []
     telegram_channels = []
-    hn_enabled = False
+    hn = next((src.get("config", {}) for src in selected_sources if src.get("type") == "hackernews"), None)
 
-    for src in selected_sources:
-        src_type = src.get("type", "")
-        if src_type == "hackernews":
-            hn_enabled = True
-            continue
-        if src_type not in SETUP_SOURCE_TYPES:
-            continue
-
-        model = build_source_config(src_type, src.get("config", {}))
+    models = (
+        build_source_config(src["type"], src.get("config", {}))
+        for src in selected_sources
+        if src.get("type") in SETUP_SOURCE_TYPES
+    )
+    for model in unique_sources(models):
         if isinstance(model, GitHubSourceConfig):
             github_sources.append(model)
         elif isinstance(model, RSSSourceConfig):
@@ -308,7 +305,7 @@ def build_config(
 
     sources = SourcesConfig(
         github=github_sources,
-        hackernews=HackerNewsConfig(enabled=hn_enabled),
+        hackernews=HackerNewsConfig(enabled=hn is not None, profile=(hn or {}).get("profile")),
         rss=rss_sources,
         reddit=reddit_config,
         telegram=telegram_config,
@@ -357,17 +354,11 @@ def merge_configs(new_config: Config, existing_config: Config) -> Config:
     merged.ai = new_config.ai.model_copy(deep=True)
 
     target, incoming = merged.sources, new_config.sources
-    _append_new(target.github, incoming.github, _gh_key)
-    _append_new(target.rss, incoming.rss, lambda feed: str(feed.url))
-    reddit_subreddits_added = _append_new(
-        target.reddit.subreddits, incoming.reddit.subreddits, lambda sub: sub.subreddit
-    )
-    reddit_users_added = _append_new(
-        target.reddit.users, incoming.reddit.users, lambda user: user.username
-    )
-    telegram_added = _append_new(
-        target.telegram.channels, incoming.telegram.channels, lambda channel: channel.channel
-    )
+    _append_new(target.github, incoming.github)
+    _append_new(target.rss, incoming.rss)
+    reddit_subreddits_added = _append_new(target.reddit.subreddits, incoming.reddit.subreddits)
+    reddit_users_added = _append_new(target.reddit.users, incoming.reddit.users)
+    telegram_added = _append_new(target.telegram.channels, incoming.telegram.channels)
     if incoming.hackernews.enabled:
         target.hackernews.enabled = True
     if (reddit_subreddits_added or reddit_users_added) and incoming.reddit.enabled:
@@ -377,26 +368,16 @@ def merge_configs(new_config: Config, existing_config: Config) -> Config:
     return merged
 
 
-def _append_new(existing, additions, key) -> bool:
-    """Existing targets may intentionally appear under multiple profiles."""
-    seen = {key(source) for source in existing}
-    added = False
-    for source in additions:
-        source_key = key(source)
-        if source_key not in seen:
-            existing.append(source.model_copy(deep=True))
-            seen.add(source_key)
-            added = True
-    return added
-
-
-def _gh_key(src: GitHubSourceConfig) -> tuple[str | None, ...]:
-    """Generate unique key for a GitHub source."""
-    if src.type == "user_events":
-        return src.type, src.username
-    if src.type == "trending":
-        return src.type, *src.trending_filters()
-    return src.type, src.owner, src.repo
+def _append_new(existing, additions) -> bool:
+    """Leave configured targets alone; keep distinct routes for new ones."""
+    configured = {source_target(source) for source in existing}
+    new = [
+        source.model_copy(deep=True)
+        for source in unique_sources(additions)
+        if source_target(source) not in configured
+    ]
+    existing.extend(new)
+    return bool(new)
 
 
 def main():

@@ -127,6 +127,38 @@ def test_brackets_in_recommended_sources_are_printed_as_text(monkeypatch):
         assert text in output
 
 
+def test_preset_wins_before_toggle_and_when_building_directly(monkeypatch):
+    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+    url = "https://example.com/feed"
+    preset = {"type": "rss", "origin": "preset", "config": {"name": "Blog", "url": url}}
+    duplicate = {"type": "rss", "origin": "ai", "config": {"name": "AI alias", "url": url, "profile": "auto"}}
+    channel = {"type": "telegram", "origin": "ai", "config": {"channel": "updates"}}
+    monkeypatch.setattr(wizard.Prompt, "ask", lambda *args, **kwargs: "2")
+
+    assert wizard.select_sources([preset], [duplicate, channel]) == [preset]
+    built = wizard.build_config(ai, [preset, duplicate, channel, channel])
+    assert [feed.name for feed in built.sources.rss] == ["Blog"]
+    assert wizard._count_sources(built) == 2
+
+
+def test_preset_routes_survive_selection_build_and_merge_for_new_targets(monkeypatch):
+    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+    routes = ["tech-news", "tech-blog", ["tech-news", "tech-blog"], ["tech-blog", "tech-news"]]
+    feeds = [
+        {"type": "rss", "config": {"url": "https://example.com/feed", "name": "Blog", "profile": route}}
+        for route in [*routes, routes[2]]
+    ]
+    library = {"domains": [{"keywords": ["python"], "sources": feeds}]}
+    matched = [src for src, _ in presets.match_sources("python", library)]
+    assert matched == presets.collect_sources_from_domains(presets.match_domains("python", library))
+    monkeypatch.setattr(wizard.Prompt, "ask", lambda *args, **kwargs: "")
+    built = wizard.build_config(ai, wizard.select_sources(matched, []))
+    merged = wizard.merge_configs(built, wizard.build_config(ai, []))
+
+    assert [feed.profile for feed in built.sources.rss] == routes
+    assert [feed.profile for feed in merged.sources.rss] == routes
+
+
 def test_build_config_hackernews_follows_selection_and_count():
     ai = AIConfig(provider=AIProvider.OLLAMA, model="llama3.1", api_key_env="")
 
@@ -167,6 +199,7 @@ def test_merge_keeps_distinct_trending_charts():
     ]
     new = wizard.build_config(ai, [{"type": "github_trending", "config": cfg} for cfg in filters])
 
+    assert len(new.sources.github) == 4
     charts = wizard.merge_configs(new, existing).sources.github
     assert [(c.since, c.language, c.spoken_language) for c in charts] == [
         (None, None, None),
@@ -188,7 +221,9 @@ def test_merge_only_deduplicates_additions_and_preserves_existing_routes():
         },
     })
     channel = {"type": "telegram", "config": {"channel": "updates"}}
-    additions = wizard.build_config(existing.ai, [channel, channel])
+    feed = {"type": "rss", "config": {"url": "https://example.com/feed", "name": "Automatic"}}
+    additions = wizard.build_config(existing.ai, [channel, feed])
+    additions.sources.telegram.channels *= 2
 
     merged = wizard.merge_configs(additions, existing)
 
@@ -198,6 +233,20 @@ def test_merge_only_deduplicates_additions_and_preserves_existing_routes():
     assert not existing.sources.telegram.channels
     assert merged.sources.rss[0] is not existing.sources.rss[0]
     assert merged.sources.telegram.channels[0] is not additions.sources.telegram.channels[0]
+
+
+def test_new_subreddit_keeps_distinct_listings():
+    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+    listings = [("hot", "day"), ("hot", "week"), ("new", "day"), ("top", "day"), ("top", "week")]
+    built = wizard.build_config(ai, [
+        {"type": "reddit_subreddit", "config": {"subreddit": "python", "sort": sort, "time_filter": period}}
+        for sort, period in listings
+    ])
+    merged = wizard.merge_configs(built, wizard.build_config(ai, []))
+
+    assert [(sub.sort, sub.time_filter) for sub in merged.sources.reddit.subreddits] == [
+        ("hot", "day"), ("new", "day"), ("top", "day"), ("top", "week"),
+    ]
 
 
 def test_source_count_excludes_empty_and_disabled_targets():

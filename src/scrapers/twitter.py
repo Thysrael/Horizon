@@ -176,19 +176,6 @@ class TwitterScraper(BaseScraper):
         except Exception as exc:
             raise RuntimeError("Failed to start Apify run") from exc
 
-    async def _start_run(
-        self, token: str, users: List[str]
-    ) -> tuple[Optional[str], Optional[str]]:
-        return await self._start_run_with_payload(
-            token,
-            {
-                "source_mode": "profiles",
-                "profile_urls": users,
-                "search_sort": "Latest",
-                "max_items": max(100, self.config.fetch_limit),
-            },
-        )
-
     async def _wait_for_run(self, token: str, run_id: str) -> bool:
         url = f"{_APIFY_BASE}/actor-runs/{run_id}"
         headers = self._apify_headers(token)

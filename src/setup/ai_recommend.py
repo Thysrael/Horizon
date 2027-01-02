@@ -7,7 +7,7 @@ from ..ai.client import create_ai_client
 from ..ai.utils import parse_json_response
 from ..models import AIConfig
 from .prompts import RECOMMEND_SYSTEM, RECOMMEND_USER
-from .sources import SETUP_SOURCE_TYPES, build_source_config
+from .sources import SETUP_SOURCE_TYPES, build_source_config, source_key
 
 
 # The wizard accepts user feeds from presets, but the AI prompt only asks for communities.
@@ -61,6 +61,7 @@ async def get_ai_recommendations(
 
     # Keep malformed model output from breaking the optional setup step.
     recommendations = []
+    seen = {source_key(src) for src in existing_sources}
     for src in sources:
         if not isinstance(src, dict):
             continue
@@ -73,9 +74,13 @@ async def get_ai_recommendations(
         if not isinstance(src.get("description", ""), str):
             continue
         try:
-            build_source_config(source_type, config)
+            model = build_source_config(source_type, config)
         except ValueError:
             continue
+        key = source_key(model)
+        if key in seen:
+            continue
+        seen.add(key)
         recommendations.append({**src, "origin": "ai"})
 
     return recommendations

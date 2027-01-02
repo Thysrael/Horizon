@@ -12,6 +12,7 @@ from typing import Dict, List, Optional, Tuple
 
 import httpx
 
+from .sources import source_key, unique_sources
 from .tag_aliases import get_tag_aliases, resolve_tag_alias
 from ..common.keywords import keyword_pattern
 
@@ -194,17 +195,11 @@ def collect_sources_from_domains(
     Returns:
         List of source dicts (each with type, description, config, origin="preset").
     """
-    seen = set()
-    sources = []
-
-    for domain, _score in matched_domains:
-        for src in domain.get("sources", []):
-            key = _source_unique_key(src)
-            if key not in seen:
-                seen.add(key)
-                sources.append({**src, "origin": "preset"})
-
-    return sources
+    return unique_sources(
+        {**src, "origin": "preset"}
+        for domain, _score in matched_domains
+        for src in domain.get("sources", [])
+    )
 
 
 def _tag_matches_input(tag: str, text: str) -> bool:
@@ -238,8 +233,7 @@ def match_sources(
     tokens = set(text.split())
     total_tokens = len(tokens) or 1
 
-    seen = set()
-    results = []
+    matches = {}
 
     for domain in presets.get("domains", []):
         category_score = sum(
@@ -247,11 +241,6 @@ def match_sources(
         )
 
         for src in domain.get("sources", []):
-            key = _source_unique_key(src)
-            if key in seen:
-                continue
-            seen.add(key)
-
             tag_score = sum(
                 0.5 for tag in src.get("tags", [])
                 if _tag_matches_input(tag, text)
@@ -268,28 +257,6 @@ def match_sources(
             normalized = min(raw_score / total_tokens, 1.0)
 
             if normalized >= threshold:
-                results.append(({**src, "origin": "preset"}, normalized))
+                matches.setdefault(source_key(src), ({**src, "origin": "preset"}, normalized))
 
-    results.sort(key=lambda x: x[1], reverse=True)
-    return results
-
-
-def _source_unique_key(source: Dict) -> str:
-    """Generate a unique key for a source to enable deduplication."""
-    src_type = source.get("type", "")
-    cfg = source.get("config", {})
-
-    if src_type == "rss":
-        return f"rss:{cfg.get('url', '')}"
-    elif src_type == "reddit_subreddit":
-        return f"reddit:{cfg.get('subreddit', '')}"
-    elif src_type == "reddit_user":
-        return f"reddit_user:{cfg.get('username', '')}"
-    elif src_type == "github_user":
-        return f"github_user:{cfg.get('username', '')}"
-    elif src_type == "github_repo":
-        return f"github_repo:{cfg.get('owner', '')}/{cfg.get('repo', '')}"
-    elif src_type == "telegram":
-        return f"telegram:{cfg.get('channel', '')}"
-    else:
-        return f"{src_type}:{json.dumps(cfg, sort_keys=True)}"
+    return sorted(matches.values(), key=lambda x: x[1], reverse=True)

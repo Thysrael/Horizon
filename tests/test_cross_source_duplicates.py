@@ -5,8 +5,8 @@ import httpx
 import pytest
 
 from src.models import Comment, ContentItem, RSSSourceConfig, SourceType
-from src.orchestrator import HorizonOrchestrator
 from src.processing.content import render_comments
+from src.processing.deduplication import merge_cross_source_duplicates as merge
 from src.scrapers.base import URL_IS_FALLBACK_KEY
 from src.scrapers.rss import RSSScraper
 
@@ -35,11 +35,6 @@ def item(
         metadata=metadata or {},
         profile=profile,
     )
-
-
-def merge(items: list[ContentItem]) -> list[ContentItem]:
-    orchestrator = object.__new__(HorizonOrchestrator)
-    return orchestrator.merge_cross_source_duplicates(items)
 
 
 def test_normalizes_host_case_default_ports_path_trailing_slash_and_fragment() -> None:

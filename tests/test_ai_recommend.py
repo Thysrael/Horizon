@@ -15,12 +15,12 @@ class _FakeClient:
         return self.response
 
 
-def _recommend(monkeypatch, response: str):
+def _recommend(monkeypatch, response: str, existing=None):
     monkeypatch.setattr(
         ai_recommend, "create_ai_client", lambda _config: _FakeClient(response)
     )
     config = AIConfig(provider=AIProvider.OLLAMA, model="llama3.1", api_key_env="")
-    return asyncio.run(ai_recommend.get_ai_recommendations(config, "AI tools", []))
+    return asyncio.run(ai_recommend.get_ai_recommendations(config, "AI tools", existing or []))
 
 
 @pytest.mark.parametrize(
@@ -33,6 +33,16 @@ def _recommend(monkeypatch, response: str):
 )
 def test_malformed_ai_recommendations_are_ignored(monkeypatch, response):
     assert _recommend(monkeypatch, response) == []
+
+
+def test_recommendations_only_count_additional_routes(monkeypatch):
+    url = "https://example.com/feed"
+    preset = {"type": "rss", "config": {"name": "Blog", "url": url}}
+    alias = {"type": "rss", "config": {"name": "Alias", "url": url}}
+    routed = {"type": "rss", "config": {**alias["config"], "profile": ["tech-news", "tech-blog"]}}
+    response = json.dumps({"sources": [alias, routed, routed]})
+
+    assert _recommend(monkeypatch, response, [preset]) == [{**routed, "origin": "ai"}]
 
 
 def test_valid_recommendations_survive_malformed_entries(monkeypatch):
