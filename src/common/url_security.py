@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 from contextvars import ContextVar
 import ipaddress
 import socket
+from collections.abc import Iterator
 from urllib.parse import urlsplit
 
 import httpcore
@@ -175,47 +177,108 @@ class _PinnedNetworkBackend(httpcore.AsyncNetworkBackend):
         await self._inner.sleep(seconds)
 
 
-async def _prepare_pinned_pool(
-    client: httpx.AsyncClient,
-    url: httpx.URL,
-    port: int,
-    allowed_ips: tuple[str, ...],
-) -> None:
-    transport_for_url = getattr(client, "_transport_for_url", None)
-    if transport_for_url is None:
-        return
-    transport = transport_for_url(url)
-    if not isinstance(transport, httpx.AsyncHTTPTransport):
-        return
-    pool = getattr(transport, "_pool", None)
-    if type(pool) is not httpcore.AsyncConnectionPool:
-        return
+class _HttpxPinnedPoolAdapter:
+    """Isolates the private httpx/httpcore hooks needed to pin resolved IPs.
 
-    if not isinstance(pool._network_backend, _PinnedNetworkBackend):
-        pool._network_backend = _PinnedNetworkBackend(pool._network_backend)
+    httpx and httpcore do not expose a public API to substitute a per-request
+    network backend or inspect the remote peer IP of pooled keep-alive sockets
+    on a caller-owned ``httpx.AsyncClient``. All version-specific private
+    attribute accesses are confined to this adapter so upgrades only need to
+    re-verify one place.
 
-    # Evict idle keep-alive sockets for this origin if they were opened to a
-    # peer address outside the validated public IP set (for example by an
-    # earlier unvalidated request on a shared AsyncClient).
-    origin = httpcore.Origin(
-        url.scheme.encode("ascii"),
-        url.raw_host,
-        port,
-    )
-    allowed_set = set(allowed_ips)
-    for conn in list(pool.connections):
-        if not conn.is_idle() or not conn.can_handle_request(origin):
-            continue
+    Tested against:
+    - ``httpx==0.28.1`` (project constraint ``httpx>=0.27.0``)
+    - ``httpcore==1.0.9``
+
+    Private internals touched:
+    - ``httpx.AsyncClient._transport_for_url(url)``
+    - ``httpx.AsyncHTTPTransport._pool``
+    - ``httpcore.AsyncConnectionPool._network_backend``
+    - ``httpcore.AsyncHTTPConnection._connection._network_stream``
+    """
+
+    TESTED_VERSIONS: dict[str, str] = {
+        "httpx": "0.28.1",
+        "httpcore": "1.0.9",
+    }
+
+    @staticmethod
+    def _direct_pool(
+        client: httpx.AsyncClient,
+        url: httpx.URL,
+    ) -> httpcore.AsyncConnectionPool | None:
+        transport_for_url = getattr(client, "_transport_for_url", None)
+        if transport_for_url is None:
+            return None
+        transport = transport_for_url(url)
+        if not isinstance(transport, httpx.AsyncHTTPTransport):
+            return None
+        pool = getattr(transport, "_pool", None)
+        # Only wrap direct connection pools; proxy pools dial the configured
+        # proxy rather than the target hostname.
+        if type(pool) is not httpcore.AsyncConnectionPool:
+            return None
+        return pool
+
+    @staticmethod
+    def _peer_ip(conn: object) -> str | None:
         inner = getattr(conn, "_connection", None)
         stream = getattr(inner, "_network_stream", None)
         server_addr = stream.get_extra_info("server_addr") if stream is not None else None
-        peer_ip = (
-            str(server_addr[0]).split("%", 1)[0]
-            if isinstance(server_addr, tuple) and server_addr
-            else None
+        if isinstance(server_addr, tuple) and server_addr:
+            return str(server_addr[0]).split("%", 1)[0]
+        return None
+
+    async def prepare(
+        self,
+        client: httpx.AsyncClient,
+        url: httpx.URL,
+        port: int,
+        allowed_ips: tuple[str, ...],
+    ) -> None:
+        pool = self._direct_pool(client, url)
+        if pool is None:
+            return
+
+        backend = getattr(pool, "_network_backend", None)
+        if backend is None:
+            raise RuntimeError(
+                "Unsupported httpcore AsyncConnectionPool layout: missing _network_backend"
+            )
+        if not isinstance(backend, _PinnedNetworkBackend):
+            pool._network_backend = _PinnedNetworkBackend(backend)
+
+        # Evict idle keep-alive sockets for this origin if they were opened to a
+        # peer address outside the validated public IP set (for example by an
+        # earlier unvalidated request on a shared AsyncClient). Validated
+        # keep-alive sockets and sockets for other origins stay pooled.
+        origin = httpcore.Origin(
+            url.scheme.encode("ascii"),
+            url.raw_host,
+            port,
         )
-        if peer_ip not in allowed_set:
-            await conn.aclose()
+        allowed_set = set(allowed_ips)
+        for conn in list(pool.connections):
+            if not conn.is_idle() or not conn.can_handle_request(origin):
+                continue
+            if self._peer_ip(conn) not in allowed_set:
+                await conn.aclose()
+
+    @staticmethod
+    @contextmanager
+    def pin_scope(
+        hostname: str,
+        port: int,
+        allowed_ips: tuple[str, ...],
+    ) -> Iterator[None]:
+        token = _PINNED_HOST_IPS.set({(hostname, port): allowed_ips})
+        try:
+            yield
+        finally:
+            _PINNED_HOST_IPS.reset(token)
+
+
+_PINNED_POOL_ADAPTER = _HttpxPinnedPoolAdapter()
 
 
 def _content_length(headers: httpx.Headers) -> int | None:
@@ -274,7 +337,7 @@ async def safe_request(
 
     for redirect_count in range(max_redirects + 1):
         hostname, port, validated_ips = await _resolve_and_validate_public_http_url(str(request.url))
-        await _prepare_pinned_pool(client, request.url, port, validated_ips)
+        await _PINNED_POOL_ADAPTER.prepare(client, request.url, port, validated_ips)
         # Automatic redirect following stays off; httpx exposes the fully prepared
         # redirect request (method, body and header handling, including stripping
         # credentials on cross-origin hops) as response.next_request.
@@ -283,14 +346,11 @@ async def safe_request(
             # The prepared redirect request already carries any headers it should
             # keep, so client-level auth must not be applied again to later hops.
             send_kwargs["auth"] = None
-        token = _PINNED_HOST_IPS.set({(hostname, port): validated_ips})
-        try:
+        with _PINNED_POOL_ADAPTER.pin_scope(hostname, port, validated_ips):
             if max_bytes is not None:
                 response = await client.send(request, stream=True, **send_kwargs)
             else:
                 response = await client.send(request, **send_kwargs)
-        finally:
-            _PINNED_HOST_IPS.reset(token)
 
         if max_bytes is not None:
             try:
