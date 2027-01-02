@@ -16,6 +16,7 @@ from src.models import (
     ContentAnalysis,
     ContentItem,
     ProcessingResult,
+    ProfileSettingsConfig,
     SourceType,
 )
 from src.orchestrator import HorizonOrchestrator
@@ -102,6 +103,46 @@ def test_brackets_in_a_dedup_error_are_printed_as_text(monkeypatch) -> None:
 
     assert asyncio.run(orchestrator.merge_topic_duplicates(items)) == items
     assert "bad reply [/json]" in orchestrator.console.export_text()
+
+
+@pytest.mark.parametrize("concurrency, expected_peak", [(1, 1), (2, 2), (5, 3)])
+def test_profiles_are_deduplicated_within_the_analysis_concurrency(
+    monkeypatch, concurrency, expected_peak
+) -> None:
+    active = peak = 0
+
+    async def complete(**kwargs):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        # The first profile answers last, so completion order differs from profile order.
+        for _ in range(20 if "title tech-news" in kwargs["user"] else 5):
+            await asyncio.sleep(0)
+        active -= 1
+        return json.dumps({"duplicates": [[0, 1]]})
+
+    monkeypatch.setattr(
+        orchestrator_module, "create_ai_client", lambda config: SimpleNamespace(complete=complete)
+    )
+    items = []
+    for score in (9.0, 8.0, 7.0):
+        for profile in ("tech-news", "finance-news", "science-news", "tech-blog"):
+            item = make_item(f"{profile} {score}", score)
+            item.processing.classification.profile = profile
+            items.append(item)
+    orchestrator = make_orchestrator()
+    orchestrator.config.ai.analysis_concurrency = concurrency
+    orchestrator.config.processing.profile_settings = {
+        "tech-blog": ProfileSettingsConfig(topic_dedup=False)
+    }
+
+    result = asyncio.run(orchestrator.filter_items(items, log=False))
+
+    assert [item.id for item in result.items] == [
+        "tech-news 9.0", "finance-news 9.0", "science-news 9.0", "tech-blog 9.0", "tech-blog 8.0",
+        "tech-news 7.0", "finance-news 7.0", "science-news 7.0", "tech-blog 7.0",
+    ]
+    assert peak == expected_peak
 
 
 def test_invalid_indices_are_ignored(monkeypatch) -> None:
