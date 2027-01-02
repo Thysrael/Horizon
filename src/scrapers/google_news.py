@@ -186,9 +186,25 @@ class GoogleNewsScraper(BaseScraper):
         """Extract text content from a Google News entry, if any."""
         for field in ("summary", "description"):
             if field in entry:
-                return feed_field(entry, field) or None
+                text = feed_field(entry, field)
+                if text.strip():
+                    return text
         content = entry.get("content")
-        if isinstance(content, list) and content and isinstance(content[0], dict):
-            part = content[0]
-            return feed_text(part.get("value"), part.get("type")) or None
+        if isinstance(content, (list, tuple)):
+            for part in content:
+                if not isinstance(part, dict):
+                    continue
+                media_type = part.get("type")
+                if media_type is not None:
+                    if not isinstance(media_type, str):
+                        continue
+                    normalized_type = media_type.split(";", 1)[0].strip().lower()
+                    if normalized_type and not (
+                        normalized_type.startswith("text/")
+                        or normalized_type in ("html", "xhtml", "application/xhtml+xml")
+                    ):
+                        continue
+                text = feed_text(part.get("value"), media_type)
+                if text.strip():
+                    return text
         return None

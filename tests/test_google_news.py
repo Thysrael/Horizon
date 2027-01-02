@@ -199,3 +199,59 @@ def test_entry_dates_are_normalized_to_utc(dates):
     scraper = GoogleNewsScraper(GoogleNewsConfig(enabled=True, query="ai"), AsyncMock())
     item = scraper._entry_to_item({"title": "Update", "link": "https://example.com/news", **dates})
     assert item.published_at.isoformat() == "2026-06-27T12:00:00+00:00"
+@pytest.mark.parametrize(
+    "entry, expected",
+    [
+        (
+            {"summary": "", "description": "Fallback description"},
+            "Fallback description",
+        ),
+        (
+            {
+                "summary": "<p><br/></p>",
+                "summary_detail": {"type": "text/html"},
+                "description": "Fallback description",
+            },
+            "Fallback description",
+        ),
+        (
+            {
+                "summary": "   ",
+                "description": "",
+                "content": [
+                    {"type": "image/png", "value": "not-text"},
+                    {"type": "text/html", "value": "<p></p>"},
+                    {"type": "text/html; charset=utf-8", "value": "<p>Body text</p>"},
+                ],
+            },
+            "Body text",
+        ),
+        (
+            {"summary": "   "},
+            None,
+        ),
+    ],
+)
+def test_extract_content_falls_back_past_blank_or_non_text_fields(entry, expected):
+    assert GoogleNewsScraper._extract_content(entry) == expected
+
+
+def test_empty_description_falls_back_to_content_encoded() -> None:
+    xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+      <channel>
+        <title>Google News</title>
+        <item>
+          <title>Encoded Body - Publisher</title>
+          <link>https://example.com/encoded</link>
+          <guid>https://example.com/encoded</guid>
+          <pubDate>Sat, 27 Jun 2026 12:00:00 GMT</pubDate>
+          <description></description>
+          <content:encoded><![CDATA[<p>Full article body</p>]]></content:encoded>
+        </item>
+      </channel>
+    </rss>"""
+    scraper = GoogleNewsScraper(GoogleNewsConfig(enabled=True, query="ai"), _mock_client(xml))
+    items = asyncio.run(scraper.fetch(datetime(2026, 6, 26, tzinfo=timezone.utc))).items
+    assert len(items) == 1
+    assert items[0].content == "Full article body"
