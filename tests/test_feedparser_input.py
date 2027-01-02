@@ -17,9 +17,8 @@ import feedparser
 import httpx
 import pytest
 
-from src.models import GoogleNewsConfig, RedditConfig, RedditSubredditConfig, RSSSourceConfig
+from src.models import GoogleNewsConfig, RSSSourceConfig
 from src.scrapers.google_news import GoogleNewsScraper
-from src.scrapers.reddit import RedditScraper
 from src.scrapers.rss import RSSScraper
 
 _SINCE = datetime(2026, 4, 24, tzinfo=timezone.utc)
@@ -34,10 +33,6 @@ _FEED = """<?xml version="1.0" encoding="UTF-8" ?>
 
 def _feed_transport(body, content_type):
     def handler(request):
-        if request.url.host == "old.reddit.com":
-            return httpx.Response(500)
-        if request.url.path.endswith("/hot.json"):
-            return httpx.Response(403)
         return httpx.Response(200, text=body, headers={"Content-Type": content_type})
 
     return httpx.MockTransport(handler)
@@ -54,13 +49,11 @@ def _feed_transport(body, content_type):
 def test_empty_feeds_vs_invalid_responses(body, content_type, status):
     async def run():
         async with httpx.AsyncClient(transport=_feed_transport(body, content_type)) as client:
-            reddit = RedditConfig(enabled=True, subreddits=[RedditSubredditConfig(subreddit="news")])
             cases = [
                 (RSSScraper([RSSSourceConfig(name="Test", url="https://example.com/feed")], client),
                  "Test", "Invalid RSS/Atom feed"),
                 (GoogleNewsScraper(GoogleNewsConfig(enabled=True, query="ai"), client),
                  "search", "Invalid Google News RSS feed"),
-                (RedditScraper(reddit, client), "r/news", "HTML: HTTP 500; JSON: HTTP 403; RSS: invalid feed"),
             ]
             for scraper, target, diagnostic in cases:
                 result = await scraper.fetch(_SINCE)
@@ -117,8 +110,7 @@ def test_google_news_short_body_is_not_opened_as_file(tmp_path) -> None:
 @pytest.mark.parametrize("scraper, config", [
     (RSSScraper, [RSSSourceConfig(name="Test", url="https://example.com/feed.xml")]),
     (GoogleNewsScraper, GoogleNewsConfig(enabled=True, query="ai")),
-    (RedditScraper, RedditConfig(subreddits=[RedditSubredditConfig(subreddit="news")], fetch_comments=0)),
-], ids=["rss", "google-news", "reddit"])
+], ids=["rss", "google-news"])
 def test_scrapers_parse_bytesio_off_event_loop(scraper, config, monkeypatch) -> None:
     seen = []
     real_parse = feedparser.parse

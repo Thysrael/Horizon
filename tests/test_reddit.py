@@ -6,14 +6,21 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
+from src.common.environment import workspace_environment
 from src.models import (
     Comment,
     RedditConfig,
     RedditSubredditConfig,
     RedditUserConfig,
     SourceType,
+    SourcesConfig,
 )
 from src.scrapers.reddit import REDDIT_HEADERS, RedditScraper
+
+
+@pytest.fixture(autouse=True)
+def clear_redlisten_key(monkeypatch):
+    monkeypatch.delenv("REDLISTEN_KEY", raising=False)
 
 
 def _make_config(fetch_comments=1, profile=None, *, subreddits=("LocalLLaMA",)):
@@ -263,11 +270,12 @@ def test_login_redirect_is_not_an_empty_listing():
     config.users = [RedditUserConfig(username="tester")]
     result = _fetch(handler, config, datetime.now(timezone.utc))
     assert result.status == "failure"
-    assert "HTML: redirected to login; JSON: HTTP 403; RSS: HTTP 404" in result.failures["r/LocalLLaMA"]
+    assert "HTML: redirected to login; JSON: HTTP 403" in result.failures["r/LocalLLaMA"]
     assert "JSON: HTTP 403; HTML: redirected to login" in result.failures["u/tester"]
 
 
-def test_reddit_listing_old_failure_falls_back_to_json_then_rss():
+@pytest.mark.parametrize("status,reason", [(403, "HTTP 403"), (200, "invalid JSON response")])
+def test_reddit_failed_anonymous_listing_stops_after_json(status, reason):
     requests = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -275,58 +283,7 @@ def test_reddit_listing_old_failure_falls_back_to_json_then_rss():
         if request.url.host == "old.reddit.com":
             return httpx.Response(500, text="old reddit unavailable")
         if request.url.path.endswith("/hot.json"):
-            return httpx.Response(403, text="blocked")
-        if request.url.path.endswith("/hot/.rss"):
-            return httpx.Response(
-                200,
-                text="""
-                <?xml version="1.0" encoding="UTF-8"?>
-                <feed xmlns="http://www.w3.org/2005/Atom">
-                  <entry>
-                    <id>t3_rss123</id>
-                    <title>RSS fallback post</title>
-                    <author><name>rss_author</name></author>
-                    <link href="https://www.reddit.com/r/LocalLLaMA/comments/rss123/test/" />
-                    <updated>2030-01-01T00:00:00+00:00</updated>
-                    <summary type="html">&lt;p&gt;RSS body&lt;/p&gt;</summary>
-                  </entry>
-                </feed>
-                """,
-            )
-        if "/comments/" in request.url.path:
-            return httpx.Response(403, text="blocked")
-        raise AssertionError(f"unexpected url: {request.url}")
-
-    config = _make_config(fetch_comments=3, profile="rss-profile")
-    items = _fetch(handler, config, datetime(2029, 12, 31, tzinfo=timezone.utc)).items
-
-    assert [request.url.path for request in requests] == [
-        "/r/LocalLLaMA/hot/",
-        "/r/LocalLLaMA/hot.json",
-        "/r/LocalLLaMA/hot/.rss",
-        "/r/LocalLLaMA/comments/rss123/",
-        "/r/LocalLLaMA/comments/rss123.json",
-    ]
-    assert len(items) == 1
-    assert items[0].title == "RSS fallback post"
-    assert items[0].content == "RSS body"
-    assert items[0].author == "rss_author"
-    assert items[0].metadata["subreddit"] == "LocalLLaMA"
-    assert items[0].metadata["fallback"] == "rss"
-    assert items[0].profile == "rss-profile"
-
-
-def test_reddit_non_json_listing_body_falls_back_to_rss():
-    requests = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        if request.url.host == "old.reddit.com":
-            return httpx.Response(500, text="old reddit unavailable")
-        if request.url.path.endswith("/hot.json"):
-            return httpx.Response(200, text="<html>blocked</html>", headers={"Content-Type": "text/html"})
-        if request.url.path.endswith("/hot/.rss"):
-            return httpx.Response(200, text=_RSS_FEED)
+            return httpx.Response(status, text="<html>blocked</html>", headers={"Content-Type": "text/html"})
         raise AssertionError(f"unexpected url: {request.url}")
 
     result = _fetch(handler, _make_config(fetch_comments=0), datetime(2029, 12, 31, tzinfo=timezone.utc))
@@ -334,10 +291,9 @@ def test_reddit_non_json_listing_body_falls_back_to_rss():
     assert [request.url.path for request in requests] == [
         "/r/LocalLLaMA/hot/",
         "/r/LocalLLaMA/hot.json",
-        "/r/LocalLLaMA/hot/.rss",
     ]
-    assert result.status == "success"
-    assert [item.title for item in result.items] == ["RSS post"]
+    assert result.status == "failure"
+    assert f"HTML: HTTP 500; JSON: {reason}" in result.failures["r/LocalLLaMA"]
 
 
 def test_reddit_user_profile_propagates() -> None:
@@ -481,18 +437,10 @@ def test_reddit_subreddits_are_fetched_sequentially():
     ]
 
 
-_RSS_FEED = """<feed xmlns="http://www.w3.org/2005/Atom">
-  <entry>
-    <id>t3_rss123</id><title>RSS post</title>
-    <link href="https://www.reddit.com/r/LocalLLaMA/comments/rss123/test/" />
-    <updated>2030-01-01T00:00:00+00:00</updated>
-    <summary type="html">RSS body</summary>
-  </entry>
-</feed>"""
-
-
-@pytest.mark.parametrize("mode", ["html", "json", "blocked", "timeout", "disabled", "cancelled"])
-def test_rss_fallback_fetches_comments_best_effort(mode):
+@pytest.mark.parametrize("mode", ["json", "blocked", "malformed", "timeout", "disabled", "cancelled", "zero"])
+def test_redlisten_fetches_comments_best_effort(mode, monkeypatch):
+    monkeypatch.setenv("REDLISTEN_KEY", "only-for-redlisten")
+    monkeypatch.setattr("src.scrapers.reddit.sleep", AsyncMock())
     requests = []
 
     def handler(request):
@@ -504,37 +452,37 @@ def test_rss_fallback_fetches_comments_best_effort(mode):
                 raise asyncio.CancelledError()
             if mode == "timeout":
                 raise httpx.ReadTimeout("comments unavailable", request=request)
-            if mode == "html":
-                return httpx.Response(200, text=_old_comments_html())
-            if mode == "json" and request.url.host == "www.reddit.com":
+            if mode == "malformed":
+                return httpx.Response(200, json=[{}, {"data": None}])
+            if mode == "json":
                 return httpx.Response(200, json=[{}, {"data": {"children": [
+                    {"kind": "t1", "data": {"body": "mod", "score": 99, "distinguished": "moderator"}},
+                    {"kind": "t1", "data": {"body": "[removed]", "score": 50}},
                     {"kind": "t1", "data": {"author": "bob", "body": "lower comment", "score": 2}},
                     {"kind": "t1", "data": {"author": "alice", "body": "top comment", "score": 10}},
                 ]}}])
             return httpx.Response(403)
-        if request.url.path.endswith("/.rss"):
-            return httpx.Response(200, text=_RSS_FEED)
-        return httpx.Response(403)
+        listing = _listing_payload()
+        if mode == "zero":
+            listing["data"]["children"][0]["data"]["num_comments"] = 0
+        return httpx.Response(200, json=listing)
 
     config = _make_config(fetch_comments=0 if mode == "disabled" else 1)
-    since = datetime(2029, 12, 31, tzinfo=timezone.utc)
     if mode == "cancelled":
         with pytest.raises(asyncio.CancelledError):
-            _fetch(handler, config, since)
+            _fetch(handler, config)
         return
-    result = _fetch(handler, config, since)
+    result = _fetch(handler, config)
     assert result.status == "success"
-    assert len(result.items) == 1
-    item = result.items[0]
-    assert item.content == "RSS body"
-    assert item.metadata["score"] is None
-    assert item.metadata["num_comments"] is None
-    assert item.metadata["fallback"] == "rss"
-    if mode in {"html", "json"}:
-        expected_text = "first old comment" if mode == "html" else "top comment"
+    [item] = result.items
+    assert item.content == "post body"
+    assert item.metadata["provider"] == "redlisten"
+    assert item.metadata["score"] == 42
+    assert item.id == "reddit:subreddit:abc123"
+    if mode == "json":
         assert item.comments == [
             Comment(
-                text=expected_text,
+                text="top comment",
                 author="alice",
                 score=10,
                 source_type=SourceType.REDDIT,
@@ -542,105 +490,223 @@ def test_rss_fallback_fetches_comments_best_effort(mode):
         ]
     else:
         assert item.comments == []
-    comment_requests = [r for r in requests if "/comments/" in r.url.path]
-    assert len(comment_requests) == (0 if mode == "disabled" else 1 if mode == "html" else 2)
+    count = {"disabled": 0, "zero": 0, "timeout": 2}.get(mode, 1)
+    assert [r.url.path for r in requests] == ["/r/LocalLLaMA/hot.json"] + ["/comments/abc123"] * count
+    for request in requests:
+        assert request.url.host == "api.redlisten.com"
+        assert request.headers["authorization"] == "Bearer only-for-redlisten"
+        assert "only-for-redlisten" not in str(request.url)
 
 
-@pytest.mark.parametrize("entry_id,link,date,expected", [
-    ("t3_rss123", "https://example.com/article", "2030-01-01", "rss123"),
-    ("opaque-id", "https://www.reddit.com/r/LocalLLaMA/comments/url123/title/", "2030-01-01", "url123"),
-    ("opaque-id", "https://www.reddit.com/r/LocalLLaMA/", "2030-01-01", None),
-    ("opaque-id", "https://example.com/r/LocalLLaMA/comments/url123/", "2030-01-01", None),
-    ("t3_rss123", "https://www.reddit.com/r/LocalLLaMA/comments/rss123/", "2029-01-01", None),
-])
-def test_rss_only_fetches_comments_for_recent_identifiable_posts(entry_id, link, date, expected):
-    feed = _RSS_FEED.replace("t3_rss123", entry_id).replace(
-        "https://www.reddit.com/r/LocalLLaMA/comments/rss123/test/", link,
-    ).replace("2030-01-01", date)
-
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, text=feed))) as client:
-            config = _make_config()
-            scraper = RedditScraper(config, client)
-            scraper._fetch_comments = AsyncMock(return_value=[])
-            items = await scraper._fetch_subreddit_rss(config.subreddits[0], datetime(2029, 12, 31, tzinfo=timezone.utc))
-            if expected:
-                scraper._fetch_comments.assert_awaited_once_with("LocalLLaMA", expected)
-            else:
-                scraper._fetch_comments.assert_not_awaited()
-            assert len(items) == (0 if date == "2029-01-01" else 1)
-
-    asyncio.run(run())
-
-
-def test_rss_fallback_retries_once_after_429(scraper_sleep):
-    rss_requests = []
+@pytest.mark.parametrize("mode", ["empty", "low_score", "old", "removed", "deleted"])
+def test_redlisten_filtered_posts_do_not_trigger_comments_or_fallback(mode, monkeypatch):
+    monkeypatch.setenv("REDLISTEN_KEY", "test")
+    requests = []
 
     def handler(request):
-        if request.url.path.endswith("/.rss"):
-            rss_requests.append(request)
-            if len(rss_requests) == 1:
-                return httpx.Response(429, headers={"Retry-After": "7"})
-            return httpx.Response(200, text=_RSS_FEED)
-        return httpx.Response(403)
+        requests.append(request)
+        listing = _listing_payload()
+        post = listing["data"]["children"][0]["data"]
+        if mode == "empty":
+            listing["data"]["children"].clear()
+        elif mode == "low_score":
+            post["score"] = 0
+        elif mode == "old":
+            post["created_utc"] = 1
+        else:
+            post["selftext"] = f"[{mode}]"
+        return httpx.Response(200, json=listing)
 
-    result = _fetch(handler, _make_config(fetch_comments=0), datetime(2029, 12, 31, tzinfo=timezone.utc))
-
-    assert result.status == "success"
-    assert [item.title for item in result.items] == ["RSS post"]
-    assert len(rss_requests) == 2
-    scraper_sleep.assert_awaited_once_with(7)
+    result = _fetch(handler, _make_config())
+    assert result.status == "empty"
+    assert [r.url.host for r in requests] == ["api.redlisten.com"]
 
 
 @pytest.mark.parametrize(
     ("sort", "expected"),
     [("top", "week"), ("controversial", "week"), ("hot", None), ("new", None)],
 )
-def test_rss_fallback_passes_time_filter(sort, expected):
+def test_redlisten_passes_time_filter(sort, expected, monkeypatch):
+    monkeypatch.setenv("REDLISTEN_KEY", "test")
     requests = []
 
     def handler(request):
         requests.append(request)
-        return httpx.Response(200, text=_RSS_FEED)
+        return httpx.Response(200, json=_listing_payload())
 
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            cfg = RedditSubredditConfig(
-                subreddit="LocalLLaMA", sort=sort, time_filter="week"
-            )
-            scraper = RedditScraper(_make_config(fetch_comments=0), client)
-            await scraper._fetch_subreddit_rss(
-                cfg, datetime(2029, 12, 31, tzinfo=timezone.utc)
-            )
-
-    asyncio.run(run())
-
+    config = _make_config(fetch_comments=0)
+    config.subreddits[0].sort = sort
+    config.subreddits[0].time_filter = "week"
+    assert _fetch(handler, config).status == "success"
     assert requests[0].url.params.get("t") == expected
+    assert requests[0].url.params["limit"] == "1"
 
 
-@pytest.mark.parametrize("kind, body, expected", [
-    (
-        "html",
-        "&lt;div&gt;I&amp;#39;m on R&amp;amp;D: &amp;quot;a &amp;lt;b&amp;gt; c&amp;quot;"
-        "&lt;/div&gt; &amp;#32; submitted by &amp;#32; /u/alice",
-        'I\'m on R&D: "a <b> c" submitted by /u/alice',
-    ),
-    ("text", "Literal &lt;b&gt; &amp;amp;", "Literal <b> &amp;"),
-])
-def test_rss_fallback_decodes_only_html(kind, body, expected):
-    feed = _RSS_FEED.replace('type="html"', f'type="{kind}"').replace("RSS body", body)
+def test_redlisten_user_and_keyword_posts_respect_target_routing():
+    sources = SourcesConfig(reddit=RedditConfig(
+        users=[RedditUserConfig(username="alice", sort="new", profile="other", fetch_limit=3)],
+        keywords=[
+            {"query": " AI Agent ", "profile": "news", "category": "ml", "fetch_limit": 4},
+            {"query": "unused", "enabled": False},
+        ],
+        fetch_comments=0,
+    ))
+    assert sources.for_profile("news").enabled_target_counts() == {"reddit": 1}
+    requests = []
 
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(200, text=feed))) as client:
-            config = _make_config(fetch_comments=0)
-            scraper = RedditScraper(config, client)
-            return await scraper._fetch_subreddit_rss(
-                config.subreddits[0], datetime(2029, 12, 31, tzinfo=timezone.utc)
-            )
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(200, json=_listing_payload())
 
-    items = asyncio.run(run())
+    with workspace_environment({"REDLISTEN_KEY": "workspace-key"}):
+        result = _fetch(handler, sources.reddit)
+    assert result.successful == 2
+    user, keyword = result.items
+    assert user.profile == "other" and keyword.profile == "news"
+    assert keyword.metadata["query"] == "AI Agent" and keyword.metadata["category"] == "ml"
+    assert [r.url.path for r in requests] == ["/user/alice/submitted.json", "/search"]
+    assert dict(requests[0].url.params) == {"limit": "3", "sort": "new"}
+    assert dict(requests[1].url.params) == {"q": "AI Agent", "limit": "4", "type": "link", "sort": "new"}
+    assert all(r.headers["authorization"] == "Bearer workspace-key" for r in requests)
 
-    assert items[0].content == expected
+
+def test_redlisten_process_environment_precedes_workspace_and_anonymous_opts_out(monkeypatch):
+    requests = []
+
+    def handler(request):
+        requests.append((request.url.host, request.headers.get("authorization")))
+        if request.url.host == "old.reddit.com":
+            return httpx.Response(200, text=_old_listing_html())
+        return httpx.Response(200, json=_listing_payload())
+
+    config = _make_config(fetch_comments=0)
+    monkeypatch.setenv("REDLISTEN_KEY", "env")
+    with workspace_environment({"REDLISTEN_KEY": "workspace"}):
+        assert _fetch(handler, config).status == "success"
+    config.provider = "anonymous"
+    assert _fetch(handler, config).status == "success"
+    assert requests == [
+        ("api.redlisten.com", "Bearer env"), ("old.reddit.com", None),
+    ]
+
+
+@pytest.mark.parametrize("key", [None, "", "   "])
+def test_missing_redlisten_key_fails_for_required_targets(monkeypatch, key):
+    if key is not None:
+        monkeypatch.setenv("REDLISTEN_KEY", key)
+    config = _make_config()
+    config.provider = "redlisten"
+    result = _fetch(lambda _: pytest.fail("network"), config)
+    assert result.status == "failure"
+    assert "REDLISTEN_KEY" in result.failures["credentials"]
+    search = RedditConfig(keywords=[{"query": "AI"}])
+    result = _fetch(lambda _: pytest.fail("network"), search)
+    assert "REDLISTEN_KEY" in result.failures["search:AI"]
+
+
+@pytest.mark.parametrize("provider", ["auto", "redlisten"])
+@pytest.mark.parametrize("failure", ["timeout", "server"])
+def test_redlisten_unavailable_retries_then_only_auto_tries_anonymous(monkeypatch, provider, failure):
+    monkeypatch.setenv("REDLISTEN_KEY", "test-key")
+    wait = AsyncMock()
+    monkeypatch.setattr("src.scrapers.reddit.sleep", wait)
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.url.host == "api.redlisten.com":
+            if failure == "timeout":
+                raise httpx.ConnectTimeout("test-key")
+            return httpx.Response(503, headers={"Retry-After": "3"})
+        assert "authorization" not in request.headers
+        return httpx.Response(200, text=_old_listing_html())
+
+    config = _make_config(fetch_comments=0)
+    config.provider = provider
+    result = _fetch(handler, config)
+    wait.assert_awaited_once_with(1 if failure == "timeout" else 3)
+    hosts = ["api.redlisten.com"] * 2
+    if provider == "auto":
+        assert result.status == "success"
+        hosts.append("old.reddit.com")
+    else:
+        assert result.status == "failure"
+        assert "test-key" not in str(result.failures)
+    assert [r.url.host for r in requests] == hosts
+
+
+def test_redlisten_fallback_is_local_to_one_listing_and_its_comments(monkeypatch):
+    monkeypatch.setenv("REDLISTEN_KEY", "test-key")
+    monkeypatch.setattr("src.scrapers.reddit.sleep", AsyncMock())
+    requests = []
+
+    def handler(request):
+        requests.append((request.url.host, request.url.path))
+        if request.url.host == "old.reddit.com":
+            assert "authorization" not in request.headers
+            html = _old_comments_html() if "/comments/" in request.url.path else _old_listing_html()
+            return httpx.Response(200, text=html)
+        if request.url.path == "/r/one/hot.json":
+            return httpx.Response(503)
+        if request.url.path == "/comments/abc123":
+            return httpx.Response(200, json=[{}, {"data": {"children": []}}])
+        return httpx.Response(200, json=_listing_payload())
+
+    result = _fetch(handler, _make_config(subreddits=("one", "two")))
+    assert result.status == "success"
+    first, second = result.items
+    assert first.id == "reddit:subreddit-html:old123"
+    assert first.comments[0].text == "first old comment"
+    assert second.metadata["provider"] == "redlisten"
+    assert requests == [
+        ("api.redlisten.com", "/r/one/hot.json"),
+        ("api.redlisten.com", "/r/one/hot.json"),
+        ("old.reddit.com", "/r/one/hot/"),
+        ("old.reddit.com", "/r/LocalLLaMA/comments/old123/"),
+        ("api.redlisten.com", "/r/two/hot.json"),
+        ("api.redlisten.com", "/comments/abc123"),
+    ]
+
+
+@pytest.mark.parametrize("status", [302, 401, 403, 429, 200])
+def test_redlisten_denial_or_malformed_data_does_not_fall_back_or_leak(monkeypatch, status, caplog):
+    monkeypatch.setenv("REDLISTEN_KEY", "private-value")
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(status, headers={"Location": "https://example.com"},
+                              json={"error": {"code": "quota_exceeded", "message": "private-value"}})
+
+    result = _fetch(handler, _make_config())
+    assert result.status == "failure"
+    assert len(requests) == 1
+    assert "private-value" not in str(result.failures) + caplog.text
+
+
+@pytest.mark.parametrize("code", ["quota_exceeded", "items_quota_exceeded"])
+def test_redlisten_monthly_quota_stops_remaining_targets(monkeypatch, code):
+    monkeypatch.setenv("REDLISTEN_KEY", "test")
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(429, json={"error": {"code": code}})
+
+    result = _fetch(handler, _make_config(subreddits=("one", "two")))
+    assert len(requests) == 1
+    assert set(result.failures) == {"r/one", "r/two"}
+    assert "Monthly quota" in result.failures["r/one"]
+
+
+def test_redlisten_short_rate_limit_recovers(monkeypatch):
+    monkeypatch.setenv("REDLISTEN_KEY", "test")
+    wait = AsyncMock()
+    monkeypatch.setattr("src.scrapers.reddit.sleep", wait)
+    responses = iter([httpx.Response(429, headers={"Retry-After": "2"}), httpx.Response(200, json=_listing_payload())])
+    result = _fetch(lambda _: next(responses), _make_config(fetch_comments=0))
+    assert result.status == "success"
+    wait.assert_awaited_once_with(2)
 
 
 def test_old_reddit_crosspost_relative_url_keeps_the_listing():

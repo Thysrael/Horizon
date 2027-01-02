@@ -40,7 +40,7 @@ SOURCE_REGISTRY = {
     SourceType.GITHUB.value: SourceDefinition("github", config_is_list=True),
     SourceType.HACKERNEWS.value: SourceDefinition("hackernews"),
     SourceType.RSS.value: SourceDefinition("rss", config_is_list=True),
-    SourceType.REDDIT.value: SourceDefinition("reddit", item_fields=("subreddits", "users")),
+    SourceType.REDDIT.value: SourceDefinition("reddit", item_fields=("subreddits", "users", "keywords")),
     SourceType.TELEGRAM.value: SourceDefinition("telegram", item_fields=("channels",)),
     SourceType.TWITTER.value: SourceDefinition("twitter", item_fields=("users", "keywords")),
     SourceType.BLUESKY.value: SourceDefinition("bluesky", item_fields=("users", "keywords")),
@@ -456,13 +456,26 @@ class RedditUserConfig(BaseModel):
     profile: ProfileRoute = None
 
 
+class RedditKeywordConfig(BaseModel):
+    """Redlisten post search, newest first."""
+
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    enabled: bool = True
+    fetch_limit: int = Field(default=10, gt=0)
+    min_score: int = 0
+    category: Optional[str] = None
+    profile: ProfileRoute = None
+
+
 class RedditConfig(BaseModel):
     """Reddit source configuration."""
 
     enabled: bool = True
+    provider: Literal["auto", "redlisten", "anonymous"] = "auto"
     subreddits: List[RedditSubredditConfig] = Field(default_factory=list)
     users: List[RedditUserConfig] = Field(default_factory=list)
-    fetch_comments: int = 5  # top comments per post, 0 to disable
+    keywords: List[RedditKeywordConfig] = Field(default_factory=list)
+    fetch_comments: int = Field(default=5, ge=0)  # top comments per post, 0 to disable
 
 
 class TelegramChannelConfig(BaseModel):

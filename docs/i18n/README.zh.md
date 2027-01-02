@@ -125,7 +125,7 @@
 |--------|---------|---------|
 | **Hacker News** | 按分数排序的热门文章 | 支持（前 N 条评论） |
 | **RSS / Atom** | 任意 RSS 或 Atom 订阅源（支持全文提取） | — |
-| **Reddit** | Subreddit 帖子 + 用户动态 | 支持（前 N 条评论） |
+| **[Reddit](#reddit-配置)** | 社区帖子、用户动态、关键词搜索（需 Redlisten） | 支持（前 N 条顶层评论） |
 | **Telegram** | 公开频道消息 | — |
 | **Twitter / X** | 用户推文（Apify 或 [Playwright](../twitter-cookies.md)）；关键词搜索（仅 Apify） | 前 N 条回复（仅 Apify） |
 | **GitHub** | 用户动态 & 仓库 Release | — |
@@ -189,6 +189,28 @@ uv run horizon [OPTIONS]
 | `-l`, `--log-level LEVEL` | `WARNING` | 日志级别（`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`） |
 
 生成的日报默认保存在 `data/summaries/`（或 `<data-dir>/summaries/`），路径组合说明见[配置路径](../configuration.md#configuration-paths)。如需通过 **GitHub Actions** 定时运行，配置并将 [`.github/workflows/daily-summary.yml.disabled`](../../.github/workflows/daily-summary.yml.disabled) 重命名为 `daily-summary.yml` 即可启用。
+
+### Reddit 配置
+
+在 [Redlisten 控制台](https://app.redlisten.com/) 获取 API Key，在项目根目录的 `.env` 中添加 `REDLISTEN_KEY=你的密钥`，或在服务器上设置同名环境变量。下次采集会自动优先使用 Redlisten，不用安装浏览器，也不用改已有订阅。Redlisten 是第三方公开数据服务，不提供私人社区或个人首页。
+
+在 `data/config.json` 的 `sources` 下配置 `reddit`，例如：
+
+```json
+{
+  "reddit": {
+    "enabled": true,
+    "provider": "auto",
+    "subreddits": [{"subreddit": "LocalLLaMA", "sort": "hot", "fetch_limit": 5, "min_score": 10}],
+    "keywords": [{"query": "AI Agent", "fetch_limit": 5, "min_score": 0}],
+    "fetch_comments": 3
+  }
+}
+```
+
+- `auto`（默认）：有 `REDLISTEN_KEY` 时优先使用 Redlisten，系统环境变量优先于 `.env`。没有密钥或网络、服务端错误重试后仍失败时，社区和用户订阅尝试匿名访问。关键词搜索必须有 Redlisten 密钥。
+- `redlisten`：只用 Redlisten。`anonymous`：只用匿名访问。授权失败、限流、额度耗尽或筛选后没有新帖都不会触发切换。
+- `fetch_comments` 表示每帖最多保留几条高分顶层评论，默认 `5`。设为 `0` 可关闭评论。每个订阅通常请求一次列表，通过筛选且可能有评论的帖子各多请求一次。上例每天运行一次，最多 10 帖，每月按 30 天约 360 次请求（不含重试）。[套餐额度](https://redlisten.com/docs)同时限制请求数和返回条数。
 
 <details>
 <summary><strong>Docker 部署与可选依赖（OpenBB、pip、开发测试）</strong></summary>

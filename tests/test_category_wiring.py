@@ -124,48 +124,22 @@ def _reddit_post(subreddit: str = "LocalLLaMA") -> dict:
     }
 
 
+@pytest.mark.parametrize("provider", ["anonymous", "redlisten"])
 @pytest.mark.parametrize("source", ["subreddit", "user"])
-def test_reddit_listing_propagates_route(route, source):
-    config = RedditConfig(enabled=True, fetch_comments=0)
+def test_reddit_listing_propagates_route(route, source, provider, monkeypatch):
+    monkeypatch.setenv("REDLISTEN_KEY", "test-only")
+    config = RedditConfig(provider=provider, fetch_comments=0)
+    if source == "user":
+        config.users = [RedditUserConfig(username="alice", **route)]
+    else:
+        config.subreddits = [RedditSubredditConfig(subreddit="LocalLLaMA", **route)]
     client = AsyncMock()
     client.get.return_value = httpx.Response(
         200, json={"data": {"children": [{"kind": "t3", "data": _reddit_post()}]}},
         request=httpx.Request("GET", "https://www.reddit.com/"),
     )
-    scraper = RedditScraper(config, client)
-    if source == "user":
-        cfg = RedditUserConfig(username="alice", **route)
-        items = asyncio.run(scraper._fetch_user(cfg, _SINCE))
-    else:
-        cfg = RedditSubredditConfig(subreddit="LocalLLaMA", min_score=1, **route)
-        scraper._fetch_subreddit_html = AsyncMock(return_value=None)
-        items = asyncio.run(scraper._fetch_subreddit(cfg, _SINCE))
-    [item] = items
-    assert_route(item, route)
-
-
-def test_reddit_rss_fallback_category_in_metadata(route):
-    cfg = RedditSubredditConfig(subreddit="LocalLLaMA", sort="hot", **route)
-    config = RedditConfig(enabled=True, subreddits=[cfg], fetch_comments=0)
-
-    rss_xml = f"""<?xml version="1.0"?>
-    <feed xmlns="http://www.w3.org/2005/Atom">
-      <entry>
-        <id>https://www.reddit.com/r/LocalLLaMA/comments/abc/test/</id>
-        <title>RSS post</title>
-        <link href="https://www.reddit.com/r/LocalLLaMA/comments/abc/test/"/>
-        <updated>{_NOW.strftime('%Y-%m-%dT%H:%M:%S+00:00')}</updated>
-        <author><name>rssuser</name></author>
-        <summary>body text</summary>
-      </entry>
-    </feed>"""
-
-    client = AsyncMock()
-    client.get.return_value = httpx.Response(
-        200, text=rss_xml, request=httpx.Request("GET", "https://www.reddit.com/"),
-    )
-    [item] = asyncio.run(RedditScraper(config, client)._fetch_subreddit_rss(cfg, _SINCE))
-    assert item.metadata["fallback"] == "rss"
+    [item] = asyncio.run(RedditScraper(config, client).fetch(_SINCE)).items
+    assert item.metadata.get("provider", "anonymous") == provider
     assert_route(item, route)
 
 

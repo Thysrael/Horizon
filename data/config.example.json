@@ -125,6 +125,7 @@
     ],
     "reddit": {
       "enabled": true,
+      "provider": "auto",
       "subreddits": [
         {
           "subreddit": "MachineLearning",
@@ -142,6 +143,15 @@
           "enabled": true,
           "sort": "new",
           "fetch_limit": 10,
+          "profile": "tech-news"
+        }
+      ],
+      "keywords": [
+        {
+          "query": "AI Agent",
+          "enabled": false,
+          "fetch_limit": 5,
+          "min_score": 0,
           "profile": "tech-news"
         }
       ],

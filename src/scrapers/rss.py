@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 RSS_USER_AGENT = f"Horizon/{__version__} (+https://github.com/Thysrael/Horizon)"
 MAX_CONCURRENT_FEEDS = 3
 
-# Rate-limited feeds (e.g. Reddit RSS answers bursts with 429) are retried with
+# Rate-limited feeds (HTTP 429) are retried with
 # linear backoff, honouring numeric or HTTP-date Retry-After values. A longer
 # wait than the cap is not retried.
 RATE_LIMIT_RETRIES = 3
