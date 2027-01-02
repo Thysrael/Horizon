@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 from datetime import datetime, timezone
 from time import perf_counter
 from typing import Any, Awaitable, Callable
@@ -144,7 +145,8 @@ def _metrics_snapshot() -> dict[str, Any]:
         datetime.now(timezone.utc) - datetime.fromisoformat(METRICS["started_at"])
     ).total_seconds()
     return {
-        **METRICS,
+        # The tool wrapper records this call before the response is serialized.
+        **deepcopy(METRICS),
         "uptime_seconds": round(uptime_seconds, 2),
     }
 
