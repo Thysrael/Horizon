@@ -75,10 +75,34 @@ def test_reference_link_with_brackets_survives_markdown_cleanup():
     ("https://:443/a", "Source"),
     ("mailto:news@example.org", "[Source](mailto:news@example.org)"),
     ("mailto:", "Source"),
+    ("https://en.wikipedia.org/wiki/Python_(programming_language)", "[Source](https://en.wikipedia.org/wiki/Python_(programming_language))"),
+    ("https://example.com/a(b(c)d)e", "[Source](https://example.com/a(b(c)d)e)"),
+    ("https://example.com/a(b", "Source"),
+    ("https://example.com/a)b", "Source"),
+    ("https://example.com/a)b(c", "Source"),
+    ("https://example.com/a)**bold**(b", "Source"),
+    ("https://example.com/a(b)c)d(e", "Source"),
+    ("mailto:a)b(c@example.com", "Source"),
 ])
 def test_markdown_references_require_valid_http_links_or_mail_addresses(url, expected):
     details = f'<details><summary>References</summary><ul><li><a href="{url}">Source</a></li></ul></details>'
     assert clean_app_summary_markdown(details) == f"**References**\n\n- {expected}"
+
+
+def test_markdown_references_prevent_link_breakout_from_inverted_parentheses():
+    import markdown
+
+    details = (
+        '<details><summary>References</summary><ul>'
+        '<li><a href="https://example.com/a)**bold**(b">Source</a></li>'
+        '</ul></details>'
+    )
+    cleaned = clean_app_summary_markdown(details)
+    rendered = markdown.markdown(cleaned)
+
+    assert cleaned == "**References**\n\n- Source"
+    assert "<a " not in rendered
+    assert "<strong>bold</strong>" not in rendered
 
 
 def test_clean_app_summary_markdown_unescapes_safe_url_entities_for_non_html_delivery():
