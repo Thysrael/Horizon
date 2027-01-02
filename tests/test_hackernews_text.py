@@ -1,5 +1,7 @@
 from unittest.mock import AsyncMock
 
+import pytest
+
 from src.models import Comment, HackerNewsConfig, SourceType
 from src.scrapers.hackernews import HackerNewsScraper
 
@@ -92,3 +94,25 @@ def test_hackernews_ellipsis_that_is_not_a_shortened_link_is_kept():
         [],
     )
     assert item.content == "Read more... and ..."
+
+
+@pytest.mark.parametrize(
+    ("raw_url", "expected_url"),
+    [
+        ("", "https://news.ycombinator.com/item?id=55"),
+        (None, "https://news.ycombinator.com/item?id=55"),
+        ("   ", "https://news.ycombinator.com/item?id=55"),
+        ("item?id=99999", "https://news.ycombinator.com/item?id=99999"),
+        ("ftp://files.example.org/archive.tar.gz", "https://news.ycombinator.com/item?id=55"),
+        ("http://exa mple.org/bad", "https://news.ycombinator.com/item?id=55"),
+        ("https://example.org/post", "https://example.org/post"),
+    ],
+)
+def test_hackernews_story_url_resolves_relative_and_falls_back_on_invalid(raw_url, expected_url):
+    scraper = HackerNewsScraper(HackerNewsConfig(), AsyncMock())
+    item = scraper._parse_story(
+        {"id": 55, "time": 1793534400, "title": "Ask HN", "url": raw_url, "by": None},
+        [],
+    )
+    assert str(item.url) == expected_url
+    assert item.author == "unknown"

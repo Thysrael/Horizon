@@ -3,10 +3,13 @@
 from html import unescape
 from datetime import datetime, timezone
 from typing import List, Optional
+from urllib.parse import urljoin
 import asyncio
 import httpx
+from pydantic import HttpUrl, ValidationError
 
 from .base import BaseScraper, FetchResult
+from ..common.datetime import ensure_utc
 from ..common.html import html_to_text
 from ..models import Comment, ContentItem, SourceType, HackerNewsConfig
 
@@ -25,6 +28,7 @@ class HackerNewsScraper(BaseScraper):
         result = FetchResult()
         if not self.config.get("enabled", True):
             return result
+        since = ensure_utc(since)
 
         try:
             response = await self.client.get(f"{self.base_url}/topstories.json")
@@ -44,8 +48,9 @@ class HackerNewsScraper(BaseScraper):
         return result
 
     async def _fetch_story_item(self, story_id: int, since: datetime) -> List[ContentItem]:
+        since = ensure_utc(since)
         story = await self._fetch_story(story_id)
-        if not story or story.get("score", 0) < self.config.get("min_score", 100):
+        if not story or (story.get("score") or 0) < self.config.get("min_score", 100):
             return []
         if story.get("dead") or story.get("deleted") or story.get("type", "story") != "story":
             return []
@@ -75,9 +80,18 @@ class HackerNewsScraper(BaseScraper):
 
     def _parse_story(self, story: dict, comments: List[dict]) -> ContentItem:
         story_id = story["id"]
-        title = unescape(story.get("title", ""))
-        url = story.get("url", f"https://news.ycombinator.com/item?id={story_id}")
-        author = story.get("by", "unknown")
+        title = unescape(story.get("title") or "")
+        hn_discussion_url = f"https://news.ycombinator.com/item?id={story_id}"
+        raw_url = story.get("url")
+        url = hn_discussion_url
+        if isinstance(raw_url, str) and (stripped := raw_url.strip()):
+            candidate = urljoin("https://news.ycombinator.com/", stripped)
+            try:
+                HttpUrl(candidate)
+                url = candidate
+            except ValidationError:
+                url = hn_discussion_url
+        author = story.get("by") or "unknown"
         published_at = datetime.fromtimestamp(story["time"], tz=timezone.utc)
 
         content = html_to_text(story.get("text") or "", expand_shortened_links=True)
@@ -95,7 +109,6 @@ class HackerNewsScraper(BaseScraper):
                     source_type=SourceType.HACKERNEWS,
                 )
             )
-        hn_discussion_url = f"https://news.ycombinator.com/item?id={story_id}"
 
         return ContentItem(
             id=self._generate_id("hackernews", "story", str(story_id)),
