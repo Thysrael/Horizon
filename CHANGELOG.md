@@ -2,6 +2,140 @@
 
 Notable changes for Horizon users and contributors.
 
+## 2.2.0 - 2027-01-02
+
+### Breaking Changes
+
+- Docker Compose now requires a `.env` file next to `docker-compose.yml` (#509).
+  Keep your existing file. If you supply credentials elsewhere, an empty file is enough.
+
+### Added
+
+- feat(zhihu): fetch hot lists and keyword results with quota checks
+- feat(reddit): prefer Redlisten for posts, comments and keyword searches
+- feat(filters): apply profile exclusions before merging or immediately after automatic routing
+- feat(collection): filter muted sources before merging stories
+- feat(cli): run one profile with pre-fetch filtering and local-only output
+- feat(github): show starring users in the digest and count them for scoring
+- feat(i18n): add Punjabi (Gurmukhi) digest labels and section headings (#545)
+- feat(profiles): add a science news profile (#431)
+- feat(localization): add Sinhala (si) fixed interface labels
+- feat(mastodon): add public REST API source scraper (#420)
+- feat(collection): exclude stories by keyword, domain or author before AI scoring
+
+### Fixed
+
+- fix(wechat): preserve Markdown link destinations when stripping CJK italics
+- fix(hackernews): resolve relative story URLs and fall back on invalid URLs (#599)
+- fix(twitter): normalize handles consistently for profiles, tweets and replies
+- fix(twitter): strip leading @ from scweet handles in _parse_item (#598)
+- fix(security): pin resolved public IPs in safe_request against DNS rebinding (#595)
+- fix(bluesky): keep facet links that are prefixes of longer URLs (#573)
+- fix(filters): match internationalized domains in social cards and article links (#596)
+- fix(dedup): match arXiv HTML links with the same abstract and PDF version (#597)
+- fix(filters): match Twitter handles in exclude_authors (#593)
+- fix(dedup): merge feed links that carry publisher tracking parameters (#589)
+- fix(mcp): bind server workspace and config at startup and redact expanded settings
+- fix(rss): keep distinct stories when the feed homepage uses a relative base
+- fix(delivery): keep link parameters intact in webhook, Feishu, and WeChat messages (#591)
+- fix(filters): match Bluesky and Mastodon handles in exclude_authors (#588)
+- fix(pages): keep the dashes of command-line options on the site (#586)
+- fix(enricher): keep a story in the languages that succeeded (#587)
+- fix(tools): isolate web_search in killable child processes (#560)
+- fix(rss): return <invalid-url> when redacting malformed URLs (#585)
+- fix(setup): validate AI source recommendations with a shared source builder (#584)
+- fix(scrapers): do not end short post titles at a short first word or an ellipsis (#580)
+- fix(setup): skip short preset terms inside unrelated words (#582)
+- fix(extractors): keep code blocks that a page wraps in a figure (#583)
+- fix(deps): keep unlocked installs on httpx-compatible provider SDKs
+- fix(setup): show the command for the saved config location (#581)
+- fix(i18n): use localized profile headings for regional tags (#579)
+- fix(scrapers): name the author of quoted posts and keep Mastodon quotes (#576)
+- fix(history): keep searching when a malformed archive link has a fragment (#575)
+- fix(history): match Hebrew words with and without niqqud (#574)
+- fix(bluesky): keep image descriptions from gallery posts (#571)
+- fix(cli): exit with status 130 on Ctrl+C (#570)
+- fix(bluesky): keep the category of users and queries (#565)
+- fix(mastodon): honor exclude_replies for boosted replies (#563)
+- fix(setup): report failed preset and AI requests in the wizard (#568)
+- fix(feeds): separate adjacent terms and values in USGS-style Atom summaries (#566)
+- fix(history): keep Devanagari and Bengali vowel signs in search terms (#564)
+- fix(rss): keep entries that link to the feed's homepage separate (#557)
+- fix(email): keep link parameters intact in the plain-text part (#556)
+- fix(pages): resolve contents links in the feeds against the post (#555)
+- fix(ai): avoid extracting standalone answers from JSON arrays (#551)
+- fix(email): retry unsubscribe requests after subscriber storage failures (#567)
+- fix(email): stop waiting for mail servers that do not respond (#558)
+- fix(scrapers): apply social post title limits to fallback text (#554)
+- fix(i18n): restart RTL digest isolation at single paragraph breaks (#552)
+- fix(webhook): escape placeholder values in JSON string bodies (#550)
+- fix(reddit): retry the subreddit HTML listing after Retry-After (#494)
+- fix(ai): match fallback HTTP statuses as whole tokens (#459)
+- fix(rss): fall back to article link for blank GUIDs (#542)
+- fix(bluesky): use the author DID for posts with handle.invalid (#498)
+- fix(dedup): merge arXiv abstract and PDF links for the same revision (#548)
+- fix(datetime): skip timestamps that overflow when converting to UTC (#451)
+- fix(scrapers): keep Bluesky and Mastodon posts that only have image descriptions (#442)
+- fix(mcp): isolate workspace settings across concurrent pipeline calls
+- fix: preserve send-only email and refine feed pagination, links and digest rendering
+- fix(twitter): read uppercase proxy variables in Playwright mode (#496)
+- fix(reddit): fall back when a listing answers with a non-JSON body (#493)
+- fix(pages): style the source line of Bluesky and Mastodon items (#461)
+- fix(email): remove the stray backslash before "<" in reference titles (#426)
+- fix(history): keep words containing dotted İ intact in digest search (#527)
+- fix(wechat): avoid an extra reply when the reminder already fits (#501)
+- fix(mcp): report missing Azure endpoint variables during config validation (#465)
+- fix(hackernews): keep full URLs for shortened links (#529)
+- fix(config): allow disabling email without SMTP/IMAP settings (#539)
+- fix(docker): 支持按宿主属主构建并限制容器写权限 (#530)
+- fix(digest): keep multiline titles on a single heading line (#519)
+- fix(i18n): keep digest language consistent on Back and in notification filters (#510)
+- fix(ai): include Bluesky and Mastodon engagement in analysis (#469)
+- fix(telegram): fetch older preview pages up to fetch_limit (#468)
+- fix(common): strip script and style tags in html_to_text (#546)
+- fix(i18n): resolve regional language tags to available digest labels (#512)
+- fix(i18n): honor explicit Arabic and Hebrew scripts in digest layout
+- fix(scrapers): count returned Bluesky posts and restore RSS retries only on success
+- fix(scrapers): read Bluesky pages past 100 and stop repeated RSS rate-limit waits (#531)
+- fix(i18n): normalize locale lookups and validate digest translations
+- fix(ai): negotiate only explicitly rejected parameters and cache successful retries
+- fix(telegram): keep posts with a shared link separate (#499)
+- fix(webhook): preserve form fields when substituting placeholder values (#528)
+- fix(ai): ignore consecutive reasoning drafts and reject partial JSON objects (#513)
+- fix(cli): keep the collection date when a digest runs past midnight UTC (#522)
+- fix(mcp): apply pipeline language overrides to enrichment (#520)
+- fix(ai): name required fields when requesting a complete JSON response
+- fix(ai): omit provider error bodies from fallback diagnostics (#514)
+- fix(twitter): send Apify token in Authorization header instead of URL (#541)
+- fix(email): avoid expunging unrelated mail during subscription checks (#521)
+- fix(config): reject non-positive fetch_limit for Reddit, Twitter and OpenBB sources
+- fix(github): keep every starring username when stars of the same repo merge
+- fix(logging): omit raw Apify polling exceptions and streamline redaction tests
+- fix(twitter): keep the Apify token out of polling error logs (#495)
+- fix(webhook): redact Feishu/Lark hook tokens and URL credentials (#458)
+- fix(ai): drop temperature only when that parameter is rejected (#457)
+- fix(ai): switch token parameters only when the sent name is rejected (#456)
+- fix(scrapers): keep Unicode letters when shortening social titles (#455)
+- fix(links): require a hostname in display HTTP links (#453)
+- fix(github): distinguish empty Trending charts from error pages (#450)
+- fix(ai): accept JSON fence tags with different case or spacing (#449)
+- fix(pages): keep Norwegian posts in the language menu (#446)
+- fix(mastodon): find remote accounts through the selected instance (#444)
+- fix(scrapers): do not retry Bluesky and RSS before Retry-After allows it (#443)
+- fix(scrapers): preserve original and repost timestamps for Bluesky and Mastodon
+- fix(bluesky): use the repost time for the collection window (#440)
+- fix(github): 分别保留各张热榜的采集错误 (#439)
+- fix(scrapers): 区分采集失败与合法的空订阅 (#438)
+- fix(history): match fullwidth and ASCII text in archived headlines (#436)
+- fix(localization): reword two Sinhala empty-digest lines per review
+
+### Performance
+
+- perf(scrapers): keep feed parsing off the event loop (#518)
+- perf(history): reuse BM25 matches when ranking past digests (#525)
+- perf(ai): defer provider SDK imports until first use
+- perf(ai): load the Gemini SDK only when Gemini is used (#507)
+
 ## 2.1.0 - 2026-12-28
 
 ### Added
