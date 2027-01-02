@@ -214,6 +214,7 @@ class ILinkClient:
 
 _IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _TOC_LINK_RE = re.compile(r"\[([^\]]+)\]\(#[^)]*\)")
+_LINK_DESTINATION_RE = re.compile(r"(?<=\]\()(?:[^()\s\\]|\\[^\n]|\([^()\s]*\))+(?=\))")
 _H5_H6_RE = re.compile(r"^#{5,6}[ \t]+", re.MULTILINE)
 _CJK_RE = re.compile(r"[⺀-鿿가-힯豈-﫿]")
 _STAR_ITALIC_RE = re.compile(r"(?<![*\w\\])\*(?!\*)([^*\n]+?)(?<!\\)\*(?![*\w])")
@@ -226,10 +227,16 @@ def format_markdown_for_wechat(value: str) -> str:
     value = _IMAGE_RE.sub("", value)
     value = _TOC_LINK_RE.sub(r"\1", value)
     value = _H5_H6_RE.sub("", value)
+    # Match emphasis on a same-length copy so URL punctuation is never a
+    # delimiter. Remove only matched markers from the original text.
+    visible = _LINK_DESTINATION_RE.sub(lambda m: "x" * len(m[0]), value)
+    markers = set()
     for pattern in (_STAR_ITALIC_RE, _UNDERSCORE_ITALIC_RE):
-        value = pattern.sub(
-            lambda m: m.group(1) if _CJK_RE.search(m.group(1)) else m.group(0), value,
-        )
+        for match in pattern.finditer(visible):
+            if _CJK_RE.search(match[1]):
+                markers.update((match.start(), match.end() - 1))
+    if markers:
+        value = "".join(char for i, char in enumerate(value) if i not in markers)
     return re.sub(r"\n{3,}", "\n\n", value).strip()
 
 
