@@ -165,7 +165,7 @@ When there is no exact locale, an explicit `Arab` or `Hebr` script selects
 right-to-left layout (for example, `pa-Arab`), while `Latn` selects left-to-right.
 
 Fixed interface text (headings, labels, dates, message titles) is built in for
-`en`, `zh`, `ru`, `ar`, `fr`, `pa` (Punjabi, Gurmukhi), and `si` (Sinhala).
+`en`, `zh`, `ru`, `ar`, `fr`, `ko`, `pa` (Punjabi, Gurmukhi), and `si` (Sinhala).
 An exact locale match takes priority. A base
 locale can opt in to sharing its labels with regional variants by setting
 `"inherit_regions": true` alongside `"direction"` in its JSON file. This defaults

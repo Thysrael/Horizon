@@ -615,6 +615,7 @@ def two_profiles():
 class TestSendDailySummary:
     @pytest.mark.parametrize("lang, title", [
         ("en", "Horizon 2026-04-24 Daily"),
+        ("ko", "Horizon 2026-04-24 일일 브리핑"),
         ("zh", "Horizon 2026-04-24 日报"),
         ("ru", "Horizon 2026-04-24: ежедневный дайджест"),
     ])
