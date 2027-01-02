@@ -59,8 +59,8 @@
 <img src="../assets/terminal_log.png" alt="Journal d’exécution d’Horizon dans le terminal" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>Notification Feishu</strong></p>
-<img src="../assets/feishu_en.png" alt="Notification Feishu" />
+<p align="center"><strong>Envoi par WeChat</strong></p>
+<img src="../assets/wechat.jpg" alt="Aperçu de la revue de presse et détail des articles dans WeChat" />
 </td>
 </tr>
 <tr>
@@ -69,8 +69,8 @@
 <img src="../assets/email.png" alt="Envoi par e-mail" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>Envoi par WeChat</strong></p>
-<img src="../assets/wechat.jpg" alt="Aperçu de la revue de presse et détail des articles dans WeChat" />
+<p align="center"><strong>Notification Feishu</strong></p>
+<img src="../assets/feishu_en.png" alt="Notification Feishu" />
 </td>
 </tr>
 </table>

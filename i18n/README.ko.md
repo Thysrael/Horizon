@@ -59,8 +59,8 @@
 <img src="../assets/terminal_log.png" alt="터미널에 표시된 실행 결과" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>Feishu 알림</strong></p>
-<img src="../assets/feishu_en.png" alt="Feishu 알림 화면" />
+<p align="center"><strong>WeChat으로 받은 브리핑</strong></p>
+<img src="../assets/wechat.jpg" alt="WeChat에 표시된 Horizon 브리핑의 제목, 개요, 상세 내용" />
 </td>
 </tr>
 <tr>
@@ -69,8 +69,8 @@
 <img src="../assets/email.png" alt="이메일로 받은 브리핑" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>WeChat으로 받은 브리핑</strong></p>
-<img src="../assets/wechat.jpg" alt="WeChat에 표시된 Horizon 브리핑의 제목, 개요, 상세 내용" />
+<p align="center"><strong>Feishu 알림</strong></p>
+<img src="../assets/feishu_en.png" alt="Feishu 알림 화면" />
 </td>
 </tr>
 </table>

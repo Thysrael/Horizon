@@ -58,8 +58,8 @@
 <img src="../assets/terminal_log.png" alt="Terminal Çıktısı" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>Feishu Bildirimi</strong></p>
-<img src="../assets/feishu_en.png" alt="Feishu Bildirimi" />
+<p align="center"><strong>WeChat Gönderimi</strong></p>
+<img src="../assets/wechat.jpg" alt="WeChat'te Horizon özet başlığı, genel bakış ve detaylar" />
 </td>
 </tr>
 <tr>
@@ -68,8 +68,8 @@
 <img src="../assets/email.png" alt="E-posta Gönderimi" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>WeChat Gönderimi</strong></p>
-<img src="../assets/wechat.jpg" alt="WeChat'te Horizon özet başlığı, genel bakış ve detaylar" />
+<p align="center"><strong>Feishu Bildirimi</strong></p>
+<img src="../assets/feishu_en.png" alt="Feishu Bildirimi" />
 </td>
 </tr>
 </table>

@@ -58,8 +58,8 @@
 <img src="../assets/terminal_log.png" alt="終端機輸出" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>飛書通知</strong></p>
-<img src="../assets/feishu_en.png" alt="飛書通知" />
+<p align="center"><strong>微信推播</strong></p>
+<img src="../assets/wechat.jpg" alt="微信中的 Horizon 簡報標頭、總覽與詳細內容" />
 </td>
 </tr>
 <tr>
@@ -68,8 +68,8 @@
 <img src="../assets/email.png" alt="電子郵件寄送" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>微信推播</strong></p>
-<img src="../assets/wechat.jpg" alt="微信中的 Horizon 簡報標頭、總覽與詳細內容" />
+<p align="center"><strong>飛書通知</strong></p>
+<img src="../assets/feishu_en.png" alt="飛書通知" />
 </td>
 </tr>
 </table>

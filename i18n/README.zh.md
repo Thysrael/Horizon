@@ -60,8 +60,8 @@
 <img src="../assets/terminal_log.png" alt="终端输出" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>飞书通知</strong></p>
-<img src="../assets/feishu_zh.png" alt="飞书通知" />
+<p align="center"><strong>微信推送</strong></p>
+<img src="../assets/wechat.jpg" alt="微信中的日报头部、总览和正文" />
 </td>
 </tr>
 <tr>
@@ -70,8 +70,8 @@
 <img src="../assets/email.png" alt="邮件推送" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>微信推送</strong></p>
-<img src="../assets/wechat.jpg" alt="微信中的日报头部、总览和正文" />
+<p align="center"><strong>飞书通知</strong></p>
+<img src="../assets/feishu_zh.png" alt="飞书通知" />
 </td>
 </tr>
 </table>
