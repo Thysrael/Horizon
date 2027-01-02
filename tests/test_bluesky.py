@@ -277,14 +277,15 @@ def test_gallery_descriptions_keep_image_only_posts_and_follow_quoted_text():
     ]
 
 
+def facet(url):
+    return {"features": [{"$type": "app.bsky.richtext.facet#link", "uri": url}]}
+
+
 def test_facet_links_append_after_original_text():
     # Labels and shortened stubs stay as written; the complete URI is
     # appended only when it is not already in the text or the link card.
     uri = "https://example.com/very/long/path/to/the/full-article?ref=bluesky"
     card_uri = "https://example.com/card"
-
-    def facet(url):
-        return {"features": [{"$type": "app.bsky.richtext.facet#link", "uri": url}]}
 
     label = post("label", "Read Now", embed={"external": {"uri": card_uri, "title": "Card"}})
     label["record"]["facets"] = [
@@ -317,10 +318,7 @@ def test_facet_link_must_match_a_complete_url(suffix, append):
     uri = "https://example.com/issues/12"
     text = f"Compare #12 with {uri}{suffix}"
     item = post("compare", text)
-    item["record"]["facets"] = [{
-        "index": {"byteStart": 8, "byteEnd": 11},
-        "features": [{"$type": "app.bsky.richtext.facet#link", "uri": uri}],
-    }]
+    item["record"]["facets"] = [facet(uri)]
 
     result = fetch(lambda _: httpx.Response(200, json={"posts": [item]}), keywords=[SEARCH])
 

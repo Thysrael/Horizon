@@ -225,12 +225,14 @@ def test_iso_date_fallback(fetch_dataset):
 
 def test_url_constructed_when_missing(fetch_dataset):
     tweet = _tweet("55", screen_name="testuser")
+    tweet["user"]["name"] = "Display Name"
     tweet.pop("url", None)
-    result = fetch_dataset([tweet]).items
+    item, = fetch_dataset([tweet]).items
 
-    assert len(result) == 1
-    assert "testuser" in str(result[0].url)
-    assert "55" in str(result[0].url)
+    assert item.author == "Display Name"
+    assert item.metadata["screen_name"] == "testuser"
+    assert "testuser" in str(item.url)
+    assert "55" in str(item.url)
 
 
 # ---------------------------------------------------------------------------

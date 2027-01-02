@@ -10,11 +10,10 @@ import pytest
 from pydantic import ValidationError
 from rich.console import Console
 
-from src.models import CollectionConfig, Config, ContentFilterConfig, ContentItem, SourceType, TwitterConfig
+from src.models import CollectionConfig, Config, ContentFilterConfig, ContentItem, SourceType
 from src.orchestrator import HorizonOrchestrator
 from src.processing.content_filters import Exclusions
 from src.scrapers.collector import FetchReport, SourceFetchOutcome
-from src.scrapers.twitter import TwitterScraper
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -91,24 +90,6 @@ def test_author_matches_the_display_name_or_the_handle(source, metadata, muted, 
     assert rules.reason(item) == ("author" if matches else None)
 
 
-def test_twitter_apify_tweet_matches_exclude_authors_by_screen_name():
-    scraper = TwitterScraper(TwitterConfig(enabled=True, users=["karpathy"]), http_client=None)
-    item = scraper._parse_item(
-        {
-            "id_str": "123456",
-            "created_at": "Thu Jan 01 12:00:00 +0000 2026",
-            "full_text": "New post on LLMs",
-            "user": {"screen_name": "karpathy", "name": "Andrej Karpathy"},
-        },
-        since=NOW,
-    )
-    assert item is not None
-    assert item.author == "Andrej Karpathy"
-    assert Exclusions(ContentFilterConfig(exclude_authors=["@karpathy"])).reason(item) == "author"
-    assert Exclusions(ContentFilterConfig(exclude_authors=["Andrej Karpathy"])).reason(item) == "author"
-    assert Exclusions(ContentFilterConfig(exclude_authors=["@someone_else"])).reason(item) is None
-
-
 @pytest.mark.parametrize(
     ("url", "should_drop"),
     [
@@ -155,16 +136,14 @@ def test_international_domain_matches_article_and_social_links(configured):
         assert rules.reason(make_item(metadata={key: "https://bücher.example.net/"})) is None
 
 
-def test_domain_case_mapping_matches_article_urls():
-    rules = Exclusions(ContentFilterConfig(exclude_domains=["www.ΟΣ.123test.gr:443"]))
-    assert rules.reason(make_item(url="https://ΟΣ.123test.gr/")) == "domain"
-    assert rules.reason(make_item(url="https://ος.123test.gr/")) is None
-
-
-def test_domain_matching_keeps_sharp_s_distinct_from_double_s():
-    rules = Exclusions(ContentFilterConfig(exclude_domains=["faß.example"]))
-    assert rules.reason(make_item(url="https://faß.example/")) == "domain"
-    assert rules.reason(make_item(url="https://fass.example/")) is None
+@pytest.mark.parametrize("configured, matching, distinct", [
+    ("www.ΟΣ.123test.gr:443", "ΟΣ.123test.gr", "ος.123test.gr"),
+    ("faß.example", "faß.example", "fass.example"),
+])
+def test_domain_case_mapping_matches_article_urls(configured, matching, distinct):
+    rules = Exclusions(ContentFilterConfig(exclude_domains=[configured]))
+    assert rules.reason(make_item(url=f"https://{matching}/")) == "domain"
+    assert rules.reason(make_item(url=f"https://{distinct}/")) is None
 
 
 @pytest.mark.parametrize("domain", [r"bücher.example\path", "a\u200d.example"])

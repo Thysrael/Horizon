@@ -1,6 +1,5 @@
 import asyncio
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock
 
 import httpx
 import pytest
@@ -368,53 +367,36 @@ def test_items_with_fallback_urls_are_never_merged() -> None:
     assert [merged.id for merged in merge(result)] == [merged.id for merged in result]
 
 
-_LINKLESS_FEED = """<?xml version="1.0" encoding="UTF-8" ?>
-<rss version="2.0"><channel><title>Notes</title>
-  <item>
-    <guid isPermaLink="false">a</guid>
-    <title>First note</title>
-    <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
-    <description>One</description>
-  </item>
-  <item>
-    <guid isPermaLink="false">b</guid>
-    <title>Second note</title>
-    <pubDate>Fri, 24 Apr 2026 12:30:00 GMT</pubDate>
-    <description>Two</description>
-  </item>
-  <item>
-    <title>Third note</title>
-    <pubDate>Fri, 24 Apr 2026 13:00:00 GMT</pubDate>
-  </item>
-  <item>
-    <title>Fourth note</title>
-    <pubDate>Fri, 24 Apr 2026 14:00:00 GMT</pubDate>
-  </item>
-</channel></rss>
-"""
+async def _fetch_rss(entries, *, homepage="", base="", headers=None):
+    items = "".join(
+        f"<item><title>{title}</title>{fields}"
+        "<pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate></item>"
+        for title, fields in entries.items()
+    )
+    feed = f"<rss version='2.0'><channel{base}><title>News</title>{homepage}{items}</channel></rss>"
+    source = RSSSourceConfig(name="News", url="https://example.org/daily/feed.xml")
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, text=feed, headers=headers))
+    async with httpx.AsyncClient(transport=transport) as client:
+        return (await RSSScraper([source], client).fetch(NOW)).items
 
 
 def test_linkless_rss_entries_stay_separate_through_the_merge() -> None:
-    response = MagicMock()
-    response.content = _LINKLESS_FEED.encode("utf-8")
-    response.headers = {}
-    response.raise_for_status.return_value = None
-    client = AsyncMock()
-    client.get.return_value = response
-    source = RSSSourceConfig(name="Notes", url="https://example.com/notes.xml")
-    since = datetime(2026, 4, 24, tzinfo=timezone.utc)
-
-    fetched = asyncio.run(RSSScraper([source], client).fetch(since)).items
-    merged = merge(fetched)
-
-    assert len(fetched) == 4
-    assert [entry.title for entry in merged] == [
-        "First note",
-        "Second note",
-        "Third note",
-        "Fourth note",
-    ]
+    entries = {
+        "First note": "<guid isPermaLink='false'>a</guid>",
+        "Second note": "<guid isPermaLink='false'>b</guid>",
+        "Third note": "",
+        "Fourth note": "",
+    }
+    merged = merge(asyncio.run(_fetch_rss(entries)))
+    assert [entry.title for entry in merged] == list(entries)
     assert len({entry.id for entry in merged}) == 4
+
+
+def _releases(links):
+    return {
+        title: f"<link>{link}</link><guid isPermaLink='false'>{title}</guid>"
+        for title, link in links.items()
+    }
 
 
 @pytest.mark.parametrize("homepage, titles", [
@@ -422,22 +404,10 @@ def test_linkless_rss_entries_stay_separate_through_the_merge() -> None:
     ("http://[broken", ["6.12", "6.1"]),
 ])
 def test_rss_entries_linking_to_the_homepage_stay_separate(homepage, titles) -> None:
-    links = {"6.12": "https://www.kernel.org/", "6.6": "https://www.kernel.org/", "6.1": "https://www.kernel.org/news",
-             "6.1 again": "https://www.kernel.org/news"}
-    entries = "".join(
-        f"<item><title>{title}</title><link>{link}</link><guid isPermaLink='false'>{title}</guid>"
-        "<pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate></item>"
-        for title, link in links.items()
-    )
-    feed = f"<rss version='2.0'><channel><title>Kernel</title><link>{homepage}</link>{entries}</channel></rss>"
-    source = RSSSourceConfig(name="Kernel", url="https://www.kernel.org/feeds/kdist.xml")
-
-    async def fetch():
-        transport = httpx.MockTransport(lambda request: httpx.Response(200, text=feed))
-        async with httpx.AsyncClient(transport=transport) as client:
-            return await RSSScraper([source], client).fetch(datetime(2026, 4, 24, tzinfo=timezone.utc))
-
-    assert [entry.title for entry in merge(asyncio.run(fetch()).items)] == titles
+    root = "https://www.kernel.org/"
+    entries = _releases({"6.12": root, "6.6": root, "6.1": root + "news", "6.1 again": root + "news"})
+    items = asyncio.run(_fetch_rss(entries, homepage=f"<link>{homepage}</link>"))
+    assert [entry.title for entry in merge(items)] == titles
 
 
 @pytest.mark.parametrize("base,headers", [
@@ -445,19 +415,7 @@ def test_rss_entries_linking_to_the_homepage_stay_separate(homepage, titles) -> 
     ("", {"Content-Location": "../archive/feed.xml"}),
 ])
 def test_relative_feed_homepage_does_not_merge_distinct_releases(base, headers) -> None:
-    entries = "".join(
-        f"<item><title>{version}</title><link>releases</link><guid isPermaLink='false'>{version}</guid>"
-        "<pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate></item>"
-        for version in ("6.12", "6.6")
-    )
-    feed = f"<rss version='2.0'><channel{base}><title>Kernel</title><link>releases</link>{entries}</channel></rss>"
-    source = RSSSourceConfig(name="Kernel", url="https://example.org/daily/feed.xml")
-
-    async def fetch():
-        transport = httpx.MockTransport(lambda request: httpx.Response(200, text=feed, headers=headers))
-        async with httpx.AsyncClient(transport=transport) as client:
-            return await RSSScraper([source], client).fetch(NOW)
-
-    items = asyncio.run(fetch()).items
+    entries = _releases({"6.12": "releases", "6.6": "releases"})
+    items = asyncio.run(_fetch_rss(entries, homepage="<link>releases</link>", base=base, headers=headers))
     assert [str(entry.url) for entry in items] == ["https://example.org/archive/releases"] * 2
     assert [entry.title for entry in merge(items)] == ["6.12", "6.6"]
