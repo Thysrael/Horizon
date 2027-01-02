@@ -25,6 +25,13 @@ def make_item(item_id="one", *, title="A post", url="https://example.com/post", 
     )
 
 
+def test_domain_exclusions_check_parent_labels_on_card_urls():
+    rules = Exclusions(ContentFilterConfig(exclude_domains=["example.org", "ads.example.net"]))
+    blocked = make_item(metadata={"card_url": "https://a.b.ads.example.net/post"})
+    kept = make_item(metadata={"card_url": "https://a.b.noads.example.net/post"})
+    assert rules.apply([blocked, kept]) == ([kept], {"domain": 1})
+
+
 def test_filters_default_to_off():
     items = [make_item()]
     for config in (CollectionConfig(time_window_hours=36), CollectionConfig(filters={})):

@@ -39,8 +39,11 @@ class Exclusions:
         if self.domains:
             for url in (str(item.url), item.metadata.get("external_url"), item.metadata.get("card_url")):
                 host = filter_domain(url)
-                if host and any(host == domain or host.endswith("." + domain) for domain in self.domains):
-                    return "domain"
+                # Probe only complete label suffixes, regardless of the size of the blocklist.
+                while host:
+                    if host in self.domains:
+                        return "domain"
+                    host = host.partition(".")[2]
         if self.authors and not self.authors.isdisjoint(_author_names(item)):
             return "author"
         if self.keywords:
