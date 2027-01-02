@@ -47,13 +47,26 @@ def _escape_markdown_text(value: str, *, html_entities: bool = False) -> str:
     return _MARKDOWN_SPECIAL_RE.sub(r"\\\1", clean_value)
 
 
+def _has_balanced_parentheses(value: str) -> bool:
+    """Return True when every '(' and ')' is properly nested."""
+    depth = 0
+    for char in value:
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0
+
+
 def _is_safe_markdown_link_url(value: str) -> bool:
     """Return True when a URL can be emitted as an active Markdown link."""
     if _CONTROL_CHAR_RE.search(value):
         return False
     if _UNSAFE_MARKDOWN_URL_CHAR_RE.search(value):
         return False
-    if value.count("(") != value.count(")"):
+    if not _has_balanced_parentheses(value):
         return False
 
     if value.lower().startswith("mailto:"):
