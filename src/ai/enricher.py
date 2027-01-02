@@ -1,6 +1,5 @@
 """Profile-driven content enrichment."""
 
-import asyncio
 import json
 import logging
 from dataclasses import dataclass, field
@@ -13,7 +12,6 @@ from rich.progress import (
     MofNCompleteColumn,
     Progress,
     SpinnerColumn,
-    TaskID,
     TextColumn,
 )
 
@@ -152,19 +150,16 @@ class ContentEnricher:
         raise ValueError(error_message) from validation_error
 
     async def enrich_batch(self, items: list[ContentItem]) -> EnrichmentBatchResult:
-        semaphore = asyncio.Semaphore(self.concurrency)
-
-        async def process(item: ContentItem, task_id: TaskID) -> str | None:
-            async with semaphore:
-                try:
-                    await self._enrich_item(item)
-                except AIProviderUnavailableError:
-                    raise
-                except Exception as exc:
-                    logger.error("Error enriching item %s: %s", item.id, exc)
-                    return f"{type(exc).__name__}: {exc}"
-                finally:
-                    progress.advance(task_id)
+        async def process(item: ContentItem) -> str | None:
+            try:
+                await self._enrich_item(item)
+            except AIProviderUnavailableError:
+                raise
+            except Exception as exc:
+                logger.error("Error enriching item %s: %s", item.id, exc)
+                return f"{type(exc).__name__}: {exc}"
+            finally:
+                progress.advance(task_id)
             return None
 
         with Progress(
@@ -176,7 +171,7 @@ class ContentEnricher:
             console=self.console,
         ) as progress:
             task_id = progress.add_task("Enriching", total=len(items))
-            outcomes = await gather_ai_tasks([process(item, task_id) for item in items])
+            outcomes = await gather_ai_tasks(items, process, concurrency=self.concurrency)
 
         result = EnrichmentBatchResult()
         for item, error in zip(items, outcomes, strict=True):

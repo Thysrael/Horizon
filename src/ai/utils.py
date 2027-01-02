@@ -3,19 +3,37 @@
 import asyncio
 import json
 import re
+from collections import deque
 from typing import Optional
 
 
-async def gather_ai_tasks(coros):
-    """Drain cancelled siblings when a batch cannot continue."""
-    tasks = [asyncio.create_task(coro) for coro in coros]
+async def gather_ai_tasks(items, process, *, concurrency: int):
+    """Run a bounded batch in input order, stopping queued work on fatal errors."""
+    if concurrency <= 1:
+        return [await process(item) for item in items]
+
+    pending = deque(enumerate(items))
+    results = [None] * len(pending)
+
+    async def worker():
+        try:
+            while pending:
+                index, item = pending.popleft()
+                results[index] = await process(item)
+        except BaseException:
+            # Stop dispatch immediately, before gather wakes up to cancel siblings.
+            pending.clear()
+            raise
+
+    tasks = [asyncio.create_task(worker()) for _ in range(min(concurrency, len(pending)))]
     try:
-        return await asyncio.gather(*tasks)
+        await asyncio.gather(*tasks)
     except BaseException:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         raise
+    return results
 
 
 def parse_json_response(response: str) -> Optional[dict]:

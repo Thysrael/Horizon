@@ -105,43 +105,38 @@ def test_brackets_in_a_dedup_error_are_printed_as_text(monkeypatch) -> None:
     assert "bad reply [/json]" in orchestrator.console.export_text()
 
 
+def profile_batch(concurrency):
+    orchestrator = make_orchestrator()
+    orchestrator.config.ai.analysis_concurrency = concurrency
+    orchestrator.config.processing.profile_settings = {"tech-blog": ProfileSettingsConfig(topic_dedup=False)}
+    items = []
+    for score in (9, 8, 7):
+        for profile in ("tech-news", "finance-news", "science-news", "tech-blog"):
+            item = make_item(f"{profile}-{score}", score)
+            item.processing.classification.profile = profile
+            items.append(item)
+    return orchestrator, items
+
+
 @pytest.mark.parametrize("concurrency, expected_peak", [(1, 1), (2, 2), (5, 3)])
-def test_profiles_are_deduplicated_within_the_analysis_concurrency(
-    monkeypatch, concurrency, expected_peak
-) -> None:
+def test_profile_dedup_concurrency_and_order(concurrency, expected_peak):
+    orchestrator, items = profile_batch(concurrency)
     active = peak = 0
 
     async def complete(**kwargs):
         nonlocal active, peak
         active += 1
         peak = max(peak, active)
-        # The first profile answers last, so completion order differs from profile order.
-        for _ in range(20 if "title tech-news" in kwargs["user"] else 5):
-            await asyncio.sleep(0)
+        await asyncio.sleep(0)
+        if "title tech-news" in kwargs["user"]:
+            await asyncio.sleep(0)  # Finish after finance-news when running concurrently.
         active -= 1
         return json.dumps({"duplicates": [[0, 1]]})
 
-    monkeypatch.setattr(
-        orchestrator_module, "create_ai_client", lambda config: SimpleNamespace(complete=complete)
-    )
-    items = []
-    for score in (9.0, 8.0, 7.0):
-        for profile in ("tech-news", "finance-news", "science-news", "tech-blog"):
-            item = make_item(f"{profile} {score}", score)
-            item.processing.classification.profile = profile
-            items.append(item)
-    orchestrator = make_orchestrator()
-    orchestrator.config.ai.analysis_concurrency = concurrency
-    orchestrator.config.processing.profile_settings = {
-        "tech-blog": ProfileSettingsConfig(topic_dedup=False)
-    }
-
+    orchestrator.ai_client = SimpleNamespace(complete=complete)
     result = asyncio.run(orchestrator.filter_items(items, log=False))
-
-    assert [item.id for item in result.items] == [
-        "tech-news 9.0", "finance-news 9.0", "science-news 9.0", "tech-blog 9.0", "tech-blog 8.0",
-        "tech-news 7.0", "finance-news 7.0", "science-news 7.0", "tech-blog 7.0",
-    ]
+    removed = {"tech-news-8", "finance-news-8", "science-news-8"}
+    assert result.items == [item for item in items if item.id not in removed]
     assert peak == expected_peak
 
 
@@ -365,11 +360,28 @@ def test_recoverable_dedup_failure_preserves_candidates(response) -> None:
     assert result.topic_dedup_removed == 0
 
 
-def test_account_failure_stops_dedup_instead_of_continuing_pipeline(monkeypatch):
-    async def complete(**kwargs):
-        raise AIProviderUnavailableError("ChatGPT plan usage limit reached")
+@pytest.mark.parametrize("concurrency", [1, 2])
+def test_account_failure_stops_queued_profiles_and_cancels_inflight(concurrency):
+    orchestrator, items = profile_batch(concurrency)
+    started = []
+    cancelled = []
 
-    monkeypatch.setattr(orchestrator_module, "create_ai_client", lambda _: SimpleNamespace(complete=complete))
-    orchestrator = make_orchestrator()
-    with pytest.raises(AIProviderUnavailableError):
-        asyncio.run(orchestrator.merge_topic_duplicates([make_item("one", 9), make_item("two", 8)], log=False))
+    async def complete(**kwargs):
+        started.append(asyncio.current_task())
+        if len(started) == 1:
+            await asyncio.sleep(0)  # Let the other profiles start or queue.
+            raise AIProviderUnavailableError("Provider unavailable")
+        try:
+            await asyncio.Future()
+        except asyncio.CancelledError:
+            cancelled.append(asyncio.current_task())
+            raise
+
+    async def run():
+        orchestrator.ai_client = SimpleNamespace(complete=complete)
+        with pytest.raises(AIProviderUnavailableError):
+            await asyncio.wait_for(orchestrator.filter_items(items, log=False), timeout=2)
+        assert len(started) == concurrency
+        assert cancelled == started[1:]
+
+    asyncio.run(run())

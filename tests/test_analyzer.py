@@ -78,47 +78,19 @@ def test_tracked_stargazers_are_distinct_from_total_stars():
     assert "Tracked users who starred this repo: 2" in prompt
 
 
-def test_analyze_batch_does_not_sleep_by_default(monkeypatch):
-    analyzer = ContentAnalyzer(SimpleNamespace(), PROFILES)
-    items = [_make_item("rss:test:1"), _make_item("rss:test:2")]
-    sleep_calls = []
+@pytest.mark.parametrize("options, delays", [({}, []), ({"throttle_sec": 1.5}, [1.5, 1.5])])
+def test_analysis_throttles_only_between_items(monkeypatch, options, delays):
+    analyzer = ContentAnalyzer(SimpleNamespace(), PROFILES, **options)
+    items = [_make_item(f"rss:test:{i}") for i in range(3)]
+    sleep = AsyncMock()
+    monkeypatch.setattr(analyzer, "_analyze_item", AsyncMock(return_value=None))
+    monkeypatch.setattr(analyzer_module.asyncio, "sleep", sleep)
 
-    async def fake_analyze_item(item):
-        return None
-
-    async def fake_sleep(seconds):
-        sleep_calls.append(seconds)
-
-    monkeypatch.setattr(analyzer, "_analyze_item", fake_analyze_item)
-    monkeypatch.setattr(analyzer_module.asyncio, "sleep", fake_sleep)
-
-    result = asyncio.run(analyzer.analyze_batch(items))
-
-    assert len(result) == 2
-    assert sleep_calls == []
+    assert asyncio.run(analyzer.analyze_batch(items)) == items
+    assert [call.args[0] for call in sleep.await_args_list] == delays
 
 
-def test_analyze_batch_sleeps_between_items_when_throttle_configured(monkeypatch):
-    analyzer = ContentAnalyzer(SimpleNamespace(), PROFILES, throttle_sec=1.5)
-    items = [_make_item("rss:test:1"), _make_item("rss:test:2"), _make_item("rss:test:3")]
-    sleep_calls = []
-
-    async def fake_analyze_item(item):
-        return None
-
-    async def fake_sleep(seconds):
-        sleep_calls.append(seconds)
-
-    monkeypatch.setattr(analyzer, "_analyze_item", fake_analyze_item)
-    monkeypatch.setattr(analyzer_module.asyncio, "sleep", fake_sleep)
-
-    asyncio.run(analyzer.analyze_batch(items))
-
-    assert sleep_calls == [1.5, 1.5]
-
-
-def test_analyze_batch_concurrent_processing(monkeypatch):
-    """Verify that higher concurrency allows overlapping item processing."""
+def test_analyze_batch_concurrent_processing_preserves_order(monkeypatch):
     analyzer = ContentAnalyzer(SimpleNamespace(), PROFILES, concurrency=3)
     items = [_make_item(f"rss:test:{i}") for i in range(5)]
     active_count = 0
@@ -128,30 +100,16 @@ def test_analyze_batch_concurrent_processing(monkeypatch):
         nonlocal active_count, max_active
         active_count += 1
         max_active = max(max_active, active_count)
-        await asyncio.sleep(0.05)  # Small delay to allow overlap
+        await asyncio.sleep(0)
+        if item is items[0]:
+            await asyncio.sleep(0)  # The first result arrives after the second.
         active_count -= 1
 
     monkeypatch.setattr(analyzer, "_analyze_item", fake_analyze_item)
 
-    asyncio.run(analyzer.analyze_batch(items))
-
+    assert asyncio.run(analyzer.analyze_batch(items)) == items
     assert max_active == 3
     assert all(item.processing is None for item in items)
-
-
-def test_analyze_batch_concurrent_preserves_order(monkeypatch):
-    """Verify that analyze_batch preserves input order in results."""
-    analyzer = ContentAnalyzer(SimpleNamespace(), PROFILES, concurrency=3)
-    items = [_make_item(f"rss:test:{i}") for i in range(5)]
-
-    async def fake_analyze_item(item):
-        return None
-
-    monkeypatch.setattr(analyzer, "_analyze_item", fake_analyze_item)
-
-    result = asyncio.run(analyzer.analyze_batch(items))
-
-    assert [item.id for item in result] == [item.id for item in items]
 
 
 def test_analyze_batch_handles_resolution_failure_without_processing():

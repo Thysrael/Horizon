@@ -68,26 +68,24 @@ class ContentAnalyzer:
         self.profile_filters = profile_filters or {}
 
     async def analyze_batch(self, items: List[ContentItem]) -> List[ContentItem]:
-        semaphore = asyncio.Semaphore(self.concurrency)
-
-        async def _process(item: ContentItem, index: int, progress_task) -> ContentItem | None:
+        async def process(entry: tuple[int, ContentItem]) -> ContentItem | None:
+            index, item = entry
             skip_reason = None
-            async with semaphore:
-                try:
-                    skip_reason = await self._analyze_item(item)
-                except AIProviderUnavailableError:
-                    raise
-                except Exception as e:
-                    logger.error("Error analyzing item %s: %s", item.id, e)
-                    if item.processing:
-                        item.processing.analysis = ContentAnalysis(
-                            score=None,
-                            reason="Analysis failed",
-                            summary=item.title,
-                        )
-                if self.throttle_sec > 0 and index < len(items) - 1:
-                    await asyncio.sleep(self.throttle_sec)
-            progress.advance(progress_task)
+            try:
+                skip_reason = await self._analyze_item(item)
+            except AIProviderUnavailableError:
+                raise
+            except Exception as e:
+                logger.error("Error analyzing item %s: %s", item.id, e)
+                if item.processing:
+                    item.processing.analysis = ContentAnalysis(
+                        score=None,
+                        reason="Analysis failed",
+                        summary=item.title,
+                    )
+            if self.throttle_sec > 0 and index < len(items) - 1:
+                await asyncio.sleep(self.throttle_sec)
+            progress.advance(task)
             if skip_reason:
                 logger.debug("Skipping %s before scoring: %s", item.id, skip_reason)
                 return None
@@ -102,10 +100,7 @@ class ContentAnalyzer:
             console=self.console,
         ) as progress:
             task = progress.add_task("Analyzing", total=len(items))
-            coros = [
-                _process(item, i, task) for i, item in enumerate(items)
-            ]
-            analyzed_items = await gather_ai_tasks(coros)
+            analyzed_items = await gather_ai_tasks(enumerate(items), process, concurrency=self.concurrency)
 
         # A failed analysis is still an item. Only explicit exclusions leave the batch.
         return [item for item in analyzed_items if item is not None]

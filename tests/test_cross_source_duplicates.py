@@ -62,22 +62,16 @@ def test_twitter_and_x_status_links_merge_without_rewriting_the_link():
     assert merged.metadata["merged_sources"] == ["twitter", "rss"]
 
 
-@pytest.mark.parametrize(
-    ("twitter_path", "x_path"),
-    [
-        ("/dev_1/status/42", "/dev_1/status/43"),
-        ("/dev_1/status/42", "/dev_1/status/42?lang=en"),
-        ("/dev_1", "/dev_1"),
-        ("/dev_1/status/draft", "/dev_1/status/draft"),
-        ("/dev_1/status/42/photo/1", "/dev_1/status/42/photo/1"),
-        (":8443/dev_1/status/42", ":8443/dev_1/status/42"),
-    ],
-)
-def test_other_twitter_and_x_urls_stay_separate(twitter_path, x_path):
-    tweet = item("tweet", f"https://twitter.com{twitter_path}")
-    feed = item("feed", f"https://x.com{x_path}")
-
-    assert len(merge([tweet, feed])) == 2
+def test_other_twitter_and_x_urls_stay_separate():
+    urls = [
+        "https://twitter.com/dev_1/status/42",
+        "https://x.com/dev_1/status/43",
+        "https://x.com/dev_1/status/42?lang=en",
+    ]
+    for host in ("twitter.com", "x.com"):
+        for path in ("/dev_1", "/dev_1/status/draft", "/dev_1/status/42/photo/1", ":8443/dev_1/status/42"):
+            urls.append(f"https://{host}{path}")
+    assert len(merge([item(str(i), url) for i, url in enumerate(urls)])) == len(urls)
 
 
 @pytest.mark.parametrize(

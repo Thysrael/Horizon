@@ -1,6 +1,5 @@
 """Select scored items for a digest, before enrichment and publication."""
 
-import asyncio
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -129,16 +128,14 @@ class DigestSelector:
         for item in items:
             groups[item.processing.classification.profile].append(item)
 
-        semaphore = asyncio.Semaphore(max(self.config.ai.analysis_concurrency, 1))
-
-        async def deduplicate(profile: str, group: list[ContentItem]) -> list[ContentItem]:
+        async def deduplicate(entry: tuple[str, list[ContentItem]]) -> list[ContentItem]:
+            profile, group = entry
             settings = self.config.processing.profile_settings.get(profile)
             if settings is not None and not settings.topic_dedup:
                 return group
-            async with semaphore:
-                return await self.merge_topic_duplicates(group, log=log)
+            return await self.merge_topic_duplicates(group, log=log)
 
-        results = await gather_ai_tasks([deduplicate(*entry) for entry in groups.items()])
+        results = await gather_ai_tasks(groups.items(), deduplicate, concurrency=self.config.ai.analysis_concurrency)
         # Merges retain the original objects; item.id can be shared across profiles.
         kept = {id(item) for group in results for item in group}
         return [item for item in items if id(item) in kept]
