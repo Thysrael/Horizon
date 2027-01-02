@@ -139,7 +139,25 @@ source configuration.
 
 **File**: `src/scrapers/reddit.py`
 
-Anonymous access is best-effort. Subreddit listings try HTML, then JSON, then RSS if JSON is blocked. User listings try JSON, then HTML if blocked. A redirect to `/login` is not an empty listing, even if the login page returns HTTP 200. If the last fallback fails, the error includes the earlier attempts. Posts filtered out by age or score still count as a successful empty result.
+Default `provider: "auto"` prefers [Redlisten](configuration.md#reddit) when
+`REDLISTEN_KEY` is set in `.env` or the environment. Requests send a
+Bearer header only to `https://api.redlisten.com` and do not follow redirects.
+
+- `GET /r/{subreddit}/{sort}.json` — community posts
+- `GET /user/{username}/submitted.json` — user posts
+- `GET /search` — keyword search for posts, newest first
+- `GET /comments/{post_id}` — top-level comments
+
+Transient connection errors and 5xx responses are retried once. In `auto`
+mode, only unavailable subreddit or user listings fall back to anonymous
+access. No key also selects anonymous access. Set `provider` to `redlisten`
+or `anonymous` to pin the transport. An authentication error, exhausted
+quota, or a valid empty listing never triggers another provider.
+
+Anonymous access is best-effort. Subreddit listings try HTML then JSON. User
+listings try JSON then HTML if blocked. A redirect to `/login` is not an
+empty listing, even if the login page returns HTTP 200. Reddit's retired
+RSS endpoint is no longer requested.
 
 - `GET https://old.reddit.com/r/{subreddit}/{sort}/` — subreddit posts
 - `GET https://old.reddit.com/r/{subreddit}/comments/{post_id}/` — post comments
@@ -147,15 +165,20 @@ Anonymous access is best-effort. Subreddit listings try HTML, then JSON, then RS
 - `GET /user/{username}/submitted.json` — user submissions
 - `GET https://old.reddit.com/user/{username}/submitted/` — user submissions fallback when JSON is blocked
 - `GET /r/{subreddit}/comments/{post_id}.json` — post comments fallback
-- `GET /r/{subreddit}/{sort}/.rss` — subreddit posts fallback when JSON is blocked
 
-Subreddits and users are fetched sequentially. Comments are sorted by score, limited to the configured count, and exclude moderator-distinguished comments. Self-text is stored in `content` and truncated at 1500 chars. Each selected comment is stored in `comments` as a `Comment` with author, text, score and `source_type=reddit`, and is truncated at 500 chars. Comments fetched through the RSS fallback use the same structure.
+Targets are fetched sequentially. Up to two comment requests run concurrently
+after the time and score filters. Comments come from the same provider as
+the post. An unavailable thread does not discard the post. Top-level
+comments are sorted by score and exclude moderator-distinguished comments.
+Self-text is truncated at 1,500 characters. Each selected comment is stored
+separately with author, text (up to 500 characters), score and `source_type=reddit`.
 
 **Config** (`sources.reddit`):
 
 ```json
 {
   "enabled": true,
+  "provider": "auto",
   "fetch_comments": 5,
   "subreddits": [
     {
@@ -165,6 +188,9 @@ Subreddits and users are fetched sequentially. Comments are sorted by score, lim
       "min_score": 10,
       "category": "ai-ml"
     }
+  ],
+  "keywords": [
+    {"query": "AI Agent", "fetch_limit": 5, "min_score": 0, "enabled": false}
   ],
   "users": [
     {
@@ -179,10 +205,12 @@ Subreddits and users are fetched sequentially. Comments are sorted by score, lim
 
 - `sort` — `hot`, `new`, `top`, `rising`, or `controversial` (subreddits); `hot` or `new` (users)
 - `time_filter` — for `top` and `controversial` sorts: `hour`, `day`, `week`, `month`, `year`, `all`
-- `min_score` — minimum post score (subreddits only)
-- `category` — optional tag for balanced digest grouping; set per subreddit or per user entry
+- `min_score` — minimum post score for subreddits (default `10`) and keywords (default `0`)
+- `keywords[].query` — Redlisten-only; optional `profile`, `category`, `fetch_limit` (default `10`)
+- `fetch_comments` — maximum comments per post, `0` to disable
+- `category` — optional tag for balanced digest grouping per target
 
-**Rate limiting**: Reddit JSON and RSS requests, Telegram channel requests, and GDELT requests retry once on HTTP 429. Horizon honors `Retry-After` up to 60 seconds per request (default: 5 seconds). If the server asks for a longer delay, Horizon skips that retry rather than sending it early. Telegram can still try its next endpoint.
+**Rate limiting**: Redlisten, anonymous Reddit listings, Telegram channel requests, and GDELT requests retry once on HTTP 429. Horizon honors `Retry-After` up to 60 seconds per request (default: 5 seconds). If the server asks for a longer delay, Horizon skips that retry rather than sending it early. Monthly Redlisten quota errors stop further Redlisten calls for the run. Telegram can still try its next endpoint.
 
 **Extracted data**: title, URL, author, score, upvote ratio, comment count, subreddit, flair, self-text in `content`, typed top comments in `comments`, and category.
 

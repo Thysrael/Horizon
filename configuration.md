@@ -596,19 +596,30 @@ Trending items are snapshots of the live chart: item ids are date-scoped (`githu
 
 ### Reddit
 
-Horizon requests Reddit listings without signing in. Reddit may redirect visitors to login or block requests even for public communities. If a listing fails, check the reported `r/` or `u/` entry: a login redirect followed by JSON 403 and RSS 404 indicates that anonymous access failed, not necessarily that the subreddit is missing. Check the name and public visibility, or disable the affected source if access remains unavailable.
+[Redlisten](https://redlisten.com/docs) is an optional third-party data service
+for public Reddit posts and comments. No browser or personal Reddit login is
+required. With a key, existing subscriptions use Redlisten first, without
+changing the editorial scoring or profile rules.
+
+1. Get a key at [app.redlisten.com](https://app.redlisten.com/).
+2. Add `REDLISTEN_KEY=your_key` to `.env` (or the server environment). For the
+   example GitHub Actions workflow, add a repository secret named `REDLISTEN_KEY`.
+3. Configure `sources.reddit` in `data/config.json`. Each target can specify
+   `enabled`, `category`, `profile` and `fetch_limit`. Use bare community and
+   user names without `r/` or `u/`.
 
 ```json
 {
   "sources": {
     "reddit": {
       "enabled": true,
-      "fetch_comments": 5,
+      "provider": "auto",
+      "fetch_comments": 3,
       "subreddits": [
         {
           "subreddit": "MachineLearning",
           "sort": "hot",
-          "fetch_limit": 25,
+          "fetch_limit": 5,
           "min_score": 10,
           "category": "ai-ml"
         }
@@ -617,14 +628,39 @@ Horizon requests Reddit listings without signing in. Reddit may redirect visitor
         {
           "username": "spez",
           "sort": "new",
-          "fetch_limit": 10,
+          "fetch_limit": 5,
           "category": "social"
         }
+      ],
+      "keywords": [
+        {"query": "AI Agent", "fetch_limit": 5, "min_score": 0, "profile": "tech-news"}
       ]
     }
   }
 }
 ```
+
+`provider` selects the transport:
+
+- `auto` (default): prefer Redlisten. With no key, or after a transient network
+  or server error persists through one retry, try anonymous access for that
+  subreddit or user. Keyword searches require Redlisten and have no fallback.
+- `redlisten`: never contact Reddit directly. Missing credentials are reported
+  as a source failure.
+- `anonymous`: ignore Redlisten credentials. Public HTML/JSON access is best
+  effort; a login redirect or 403 is not evidence that the community is missing.
+
+Empty listings and posts filtered by time or score do not trigger another
+provider. Neither do credential errors, redirects, or exhausted rate limits.
+For a 401, check `REDLISTEN_KEY`. An exported value takes precedence over `.env`.
+
+`fetch_comments` keeps up to this many top-level comments per post (default
+`5`, `0` disables). Budget one request per listing plus one per qualifying
+post unless its comment count is zero. The example uses up to 18 requests per
+run before retries, or 540 over 30 daily runs. The provider also meters posts
+and comments returned, including those later filtered locally. Lower
+`fetch_limit` or turn off comments to conserve quota. The scraper takes one
+page per target; plan limits may shorten it.
 
 ### Telegram
 
