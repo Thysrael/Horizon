@@ -2,6 +2,7 @@
 
 from html import unescape
 from datetime import datetime, timezone
+import re
 from typing import List, Optional
 from urllib.parse import urljoin
 import asyncio
@@ -15,6 +16,7 @@ from ..models import Comment, ContentItem, SourceType, HackerNewsConfig
 
 # Max top-level comments to fetch per story
 TOP_COMMENTS_LIMIT = 5
+HN_ITEM_PATH_RE = re.compile(r"^/?item\?id=\d+(?:[&#][^\s]*)?$")
 
 
 class HackerNewsScraper(BaseScraper):
@@ -48,7 +50,6 @@ class HackerNewsScraper(BaseScraper):
         return result
 
     async def _fetch_story_item(self, story_id: int, since: datetime) -> List[ContentItem]:
-        since = ensure_utc(since)
         story = await self._fetch_story(story_id)
         if not story or (story.get("score") or 0) < self.config.get("min_score", 100):
             return []
@@ -78,19 +79,30 @@ class HackerNewsScraper(BaseScraper):
                 comments.append(r)
         return comments
 
+    @staticmethod
+    def _resolve_story_url(raw_url: object, fallback_url: str) -> str:
+        if not isinstance(raw_url, str):
+            return fallback_url
+        stripped = raw_url.strip()
+        if not stripped:
+            return fallback_url
+        if HN_ITEM_PATH_RE.match(stripped):
+            candidate = urljoin("https://news.ycombinator.com/", stripped)
+        elif stripped.lower().startswith(("http://", "https://")):
+            candidate = stripped
+        else:
+            return fallback_url
+        try:
+            HttpUrl(candidate)
+            return candidate
+        except (ValidationError, ValueError):
+            return fallback_url
+
     def _parse_story(self, story: dict, comments: List[dict]) -> ContentItem:
         story_id = story["id"]
         title = unescape(story.get("title") or "")
         hn_discussion_url = f"https://news.ycombinator.com/item?id={story_id}"
-        raw_url = story.get("url")
-        url = hn_discussion_url
-        if isinstance(raw_url, str) and (stripped := raw_url.strip()):
-            candidate = urljoin("https://news.ycombinator.com/", stripped)
-            try:
-                HttpUrl(candidate)
-                url = candidate
-            except ValidationError:
-                url = hn_discussion_url
+        url = self._resolve_story_url(story.get("url"), hn_discussion_url)
         author = story.get("by") or "unknown"
         published_at = datetime.fromtimestamp(story["time"], tz=timezone.utc)
 
