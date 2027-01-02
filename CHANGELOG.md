@@ -6,7 +6,8 @@ Notable changes for Horizon users and contributors.
 
 ### Breaking Changes
 
-- fix(docker)!: stop Compose from creating a directory for a missing .env (#509)
+- Docker Compose now requires a `.env` file next to `docker-compose.yml` (#509).
+  Keep your existing file. If you supply credentials elsewhere, an empty file is enough.
 
 ### Added
 
@@ -20,7 +21,7 @@ Notable changes for Horizon users and contributors.
 - feat(profiles): add a science news profile (#431)
 - feat(localization): add Sinhala (si) fixed interface labels
 - feat(mastodon): add public REST API source scraper (#420)
-- feat(collection): add pre-scoring content mute and allowlist filters
+- feat(collection): exclude stories by keyword, domain or author before AI scoring
 
 ### Fixed
 
