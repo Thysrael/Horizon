@@ -26,6 +26,15 @@ _POLL_INTERVAL = 3.0
 _MAX_WAIT = 180
 
 
+def _first_handle(*values: object) -> str:
+    """Skip empty handles after removing whitespace and leading @ signs."""
+    for value in values:
+        handle = str(value or "").strip().lstrip("@").strip()
+        if handle:
+            return handle
+    return ""
+
+
 async def expand_twitter_discussions(
     items: list[ContentItem],
     config: TwitterConfig | None,
@@ -81,7 +90,7 @@ class TwitterScraper(BaseScraper):
         if not self.config.enabled:
             return result
 
-        users = [u.strip().lstrip("@") for u in self.config.users if u.strip()]
+        users = [handle for user in self.config.users if (handle := _first_handle(user))]
         keywords = [k.strip() for k in self.config.keywords if k.strip()]
         if not users and not keywords:
             logger.debug("No Twitter users or keywords configured, skipping.")
@@ -265,7 +274,7 @@ class TwitterScraper(BaseScraper):
         """Convert scweet rows into ranked, typed reply comments."""
         min_likes = max(self.config.reply_min_likes, 0)
         tweet_id = str(item.metadata.get("tweet_id") or "")
-        own_author = (item.metadata.get("screen_name") or item.author or "").lstrip("@")
+        own_author = _first_handle(item.metadata.get("screen_name"), item.author).lower()
         candidates = []
 
         for row in rows:
@@ -279,14 +288,8 @@ class TwitterScraper(BaseScraper):
                 continue
 
             user = row.get("user") or {}
-            handle = (
-                user.get("handle")
-                or row.get("handle")
-                or user.get("username")
-                or "unknown"
-            )
-            handle = str(handle).lstrip("@") or "unknown"
-            if handle and own_author and handle.lstrip("@").lower() == own_author.lower():
+            handle = _first_handle(user.get("handle"), row.get("handle"), user.get("username")) or "unknown"
+            if handle.lower() == own_author:
                 continue
 
             text = unescape((row.get("text") or "").strip())
@@ -365,17 +368,13 @@ class TwitterScraper(BaseScraper):
             )
 
             user = item.get("user") or {}
-            candidates = (
+            screen_name = _first_handle(
                 user.get("screen_name"),
                 user.get("username"),
                 user.get("handle"),
                 item.get("handle"),
                 item.get("username"),
-            )
-            screen_name = next(
-                (cleaned for raw in candidates if raw and (cleaned := str(raw).strip().lstrip("@"))),
-                "unknown",
-            )
+            ) or "unknown"
             author = user.get("name") or screen_name
 
             text = item.get("full_text") or item.get("text") or ""
