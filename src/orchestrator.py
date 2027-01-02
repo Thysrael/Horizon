@@ -133,7 +133,7 @@ class HorizonOrchestrator:
             summary.add("Selection", f"{len(selected.items):,} selected")
             self._print_selection(selected.items)
             enrichment = await self.enrich_items(selected.items)
-            summary.batch("Enrichment", enrichment.succeeded_count, len(selected.items))
+            summary.batch("Enrichment", enrichment.succeeded_count, len(selected.items), partial=enrichment.partial_count)
             if enrichment.status == "failure":
                 raise RuntimeError(
                     f"Enrichment failed for all {len(selected.items)} selected items: "
@@ -272,12 +272,13 @@ class HorizonOrchestrator:
         )
         result = await enricher.enrich_batch(items)
         self.console.print(
-            f"   Enriched {result.succeeded_count}/{len(items)} items"
+            f"   Enriched {result.succeeded_count + result.partial_count}/{len(items)} items in at least one language"
         )
-        if result.failed_count:
+        incomplete = result.partial + result.failures
+        if incomplete:
             self.console.print(
-                f"   Enrichment failed in one or more languages for {result.failed_count} items: "
-                f"{', '.join(result.failed_ids)}",
+                f"   Enrichment failed in one or more languages for {len(incomplete)} items: "
+                f"{', '.join(item_id for item_id, _ in incomplete)}",
                 style="yellow", markup=False,
             )
         self.console.print("")

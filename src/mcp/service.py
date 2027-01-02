@@ -595,6 +595,7 @@ class HorizonPipelineService:
             {
                 "enrichment_status": enrichment_result.status,
                 "enriched_count": enrichment_result.succeeded_count,
+                "enrichment_partial_count": enrichment_result.partial_count,
                 "enrichment_failed_count": enrichment_result.failed_count,
                 "enrichment_failed_ids": enrichment_result.failed_ids,
                 "citation_count": citation_count,
@@ -606,6 +607,7 @@ class HorizonPipelineService:
             "run_id": run_id,
             "status": enrichment_result.status,
             "enriched": enrichment_result.succeeded_count,
+            "partial": enrichment_result.partial_count,
             "failed": enrichment_result.failed_count,
             "failed_ids": enrichment_result.failed_ids,
             "citation_count": citation_count,
@@ -768,6 +770,7 @@ class HorizonPipelineService:
                 storage=orchestrator.storage if save_to_horizon_data else None,
             )
             for lang in orchestrator.config.ai.languages
+            if stage != "enriched" or localized_items(items, lang)
         ]
         result["meta"] = self.run_store.load_meta(run_id)
         return result

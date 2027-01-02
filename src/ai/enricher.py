@@ -64,7 +64,9 @@ class GeneratedArtifact(BaseModel):
 @dataclass
 class EnrichmentBatchResult:
     succeeded_ids: list[str] = field(default_factory=list)
-    failures: dict[str, str] = field(default_factory=dict)
+    # One entry per input, even when several profiles share a source ID.
+    failures: list[tuple[str, str]] = field(default_factory=list)
+    partial: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def succeeded_count(self) -> int:
@@ -75,16 +77,18 @@ class EnrichmentBatchResult:
         return len(self.failures)
 
     @property
+    def partial_count(self) -> int:
+        return len(self.partial)
+
+    @property
     def failed_ids(self) -> list[str]:
-        return list(self.failures)
+        return [item_id for item_id, _ in self.failures]
 
     @property
     def status(self) -> str:
-        if not self.failures:
-            return "success"
-        if self.succeeded_ids:
+        if self.partial or (self.succeeded_ids and self.failures):
             return "partial_failure"
-        return "failure"
+        return "failure" if self.failures else "success"
 
 
 class ContentEnricher:
@@ -163,9 +167,7 @@ class ContentEnricher:
     async def enrich_batch(self, items: list[ContentItem]) -> EnrichmentBatchResult:
         semaphore = asyncio.Semaphore(self.concurrency)
 
-        async def process(
-            item: ContentItem, task_id: TaskID
-        ) -> tuple[str, Optional[Exception]]:
+        async def process(item: ContentItem, task_id: TaskID) -> str | None:
             async with semaphore:
                 try:
                     await self._enrich_item(item)
@@ -173,10 +175,10 @@ class ContentEnricher:
                     raise
                 except Exception as exc:
                     logger.error("Error enriching item %s: %s", item.id, exc)
-                    return item.id, exc
+                    return f"{type(exc).__name__}: {exc}"
                 finally:
                     progress.advance(task_id)
-            return item.id, None
+            return None
 
         with Progress(
             SpinnerColumn(),
@@ -189,21 +191,23 @@ class ContentEnricher:
             task_id = progress.add_task("Enriching", total=len(items))
             outcomes = await gather_ai_tasks([process(item, task_id) for item in items])
 
-        return EnrichmentBatchResult(
-            succeeded_ids=[item_id for item_id, exc in outcomes if exc is None],
-            failures={
-                item_id: f"{type(exc).__name__}: {exc}"
-                for item_id, exc in outcomes
-                if exc is not None
-            },
-        )
+        result = EnrichmentBatchResult()
+        for item, error in zip(items, outcomes, strict=True):
+            if error is None:
+                result.succeeded_ids.append(item.id)
+            elif item.processing and any(lang in item.processing.artifacts for lang in self.languages):
+                result.partial.append((item.id, error))
+            else:
+                result.failures.append((item.id, error))
+        return result
 
     async def _enrich_item(self, item: ContentItem) -> None:
+        if item.processing:
+            for language in self.languages:
+                item.processing.artifacts.pop(language, None)
         if not item.processing or not item.processing.analysis:
             raise ValueError("Item must be analyzed before enrichment")
         profile = self.profiles.get(item.processing.classification.profile)
-        for language in self.languages:
-            item.processing.artifacts.pop(language, None)
         context = item_context(item, profile, include_content=True)
         tool_results = await self._plan_and_execute_tools(item, profile, context)
         sources = self._sources_from_tool_results(tool_results)
@@ -227,15 +231,14 @@ class ContentEnricher:
                     error_message="Invalid enrichment artifact",
                     validator=validate,
                 )
+                item.processing.artifacts[language] = self._localized_artifact(
+                    generated, profile, language, sources
+                )
             except AIProviderUnavailableError:
                 raise
             except Exception as exc:
                 # The story can still appear in the digests of the other languages.
                 errors[language] = exc
-                continue
-            item.processing.artifacts[language] = self._localized_artifact(
-                generated, profile, language, sources
-            )
         if errors:
             details = "; ".join(f"{language}: {exc}" for language, exc in errors.items())
             raise ValueError(details) from next(iter(errors.values()))

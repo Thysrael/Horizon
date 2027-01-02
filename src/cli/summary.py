@@ -42,10 +42,11 @@ class RunSummary:
             detail += f"; errors: {', '.join(errors)}"
         self.add("Collection", detail, warning=bool(errors))
 
-    def batch(self, stage: str, succeeded: int, total: int) -> None:
-        failed = total - succeeded
-        detail = f"{succeeded:,} succeeded, {failed:,} failed" if total else "Skipped"
-        self.add(stage, detail, warning=failed > 0)
+    def batch(self, stage: str, succeeded: int, total: int, *, partial: int = 0) -> None:
+        failed = total - succeeded - partial
+        middle = f"{partial:,} partial, " if partial else ""
+        detail = f"{succeeded:,} succeeded, {middle}{failed:,} failed" if total else "Skipped"
+        self.add(stage, detail, warning=succeeded < total)
 
     def publication(self, digests: list["PublishedDigest"]) -> None:
         if not digests:
@@ -61,10 +62,15 @@ class RunSummary:
             if not digest.deliveries:
                 continue
             results = []
+            incomplete = False
             for channel, count in digest.deliveries.items():
-                status = f"{count.sent}/{count.expected}" if count.expected else "skipped"
+                if count is None:
+                    status = "failed"
+                    incomplete = True
+                else:
+                    status = f"{count.sent}/{count.expected}" if count.expected else "skipped"
+                    incomplete |= count.sent < count.expected
                 results.append(f"{channel} {status}")
-            incomplete = any(c.sent < c.expected for c in digest.deliveries.values())
             self.add(f"Delivery {digest.language.upper()}", ", ".join(results), warning=incomplete)
 
     def finish(self, error: Exception | None = None) -> None:

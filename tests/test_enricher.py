@@ -477,31 +477,19 @@ def test_enrichment_rejects_empty_required_block():
         )
 
 
-def test_enrichment_batch_reports_failure_without_discarding_successes():
-    async def complete(**kwargs):
-        raise RuntimeError("AI unavailable")
+def test_enrichment_counts_each_profile_even_with_shared_ids():
+    items = [make_item() for _ in range(3)]
+    items[0].id = "successful"
+    items[2].processing.classification.profile = "tech-blog"
+    enricher = ContentEnricher(SimpleNamespace(), PROFILES, ["zh"], tools=FakeTools())
+    enricher._enrich_item = AsyncMock(side_effect=[None, ValueError("first"), ValueError("second")])
 
-    successful_item = make_item()
-    failed_item = make_item().model_copy(update={"id": "rss:test:failed"})
-    enricher = ContentEnricher(
-        SimpleNamespace(complete=complete),
-        PROFILES,
-        ["zh"],
-        tools=FakeTools(),
-    )
-
-    async def enrich_item(item):  # type: ignore[no-untyped-def]
-        if item.id == failed_item.id:
-            raise RuntimeError("AI unavailable")
-
-    enricher._enrich_item = enrich_item  # type: ignore[method-assign]
-
-    result = asyncio.run(enricher.enrich_batch([successful_item, failed_item]))
-
+    result = asyncio.run(enricher.enrich_batch(items))
     assert result.status == "partial_failure"
-    assert result.succeeded_ids == [successful_item.id]
-    assert result.failed_ids == [failed_item.id]
-    assert result.failures[failed_item.id] == "RuntimeError: AI unavailable"
+    assert result.succeeded_ids == ["successful"]
+    assert result.failed_count == 2
+    assert result.failed_ids == [items[1].id, items[2].id]
+    assert [error for _, error in result.failures] == ["ValueError: first", "ValueError: second"]
 
 
 @pytest.mark.parametrize("failing", ["en", "hi", "fr"])
@@ -526,7 +514,10 @@ def test_enrichment_keeps_the_languages_that_succeeded(failing):
     assert {language: artifact.title for language, artifact in item.processing.artifacts.items()} == {
         language: "Release" for language in ("en", "hi", "fr") if language != failing
     }
-    assert result.failures == {item.id: f"ValueError: {failing}: Invalid enrichment artifact"}
+    assert result.status == "partial_failure"
+    assert result.partial_count == 1
+    assert not result.failures
+    assert result.partial == [(item.id, f"ValueError: {failing}: Invalid enrichment artifact")]
 
 
 def test_history_search_reuses_one_call_for_both_languages(tmp_path, monkeypatch):
