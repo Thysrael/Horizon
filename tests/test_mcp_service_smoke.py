@@ -584,7 +584,7 @@ def test_pipeline_reuses_setup_only_within_one_run(tmp_path, monkeypatch, pipeli
     assert [s["language"] for s in result["summaries"]] == (["en"] if partial else ["en", "zh"])
     assert all(Path(s["published_path"]).is_file() for s in result["summaries"])
     for summary in result["summaries"]:
-        assert "  \n> ⏱ " in summary["preview"]
+        assert "  \n> ⏱\ufe0e " in summary["preview"]
         assert " tokens · " not in summary["preview"]
     run_id = result["run_id"]
     assert service.run_store.latest_stage(run_id) == "enriched"

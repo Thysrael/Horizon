@@ -17,7 +17,7 @@ def test_generation_info_counts_child_tasks_but_not_parallel_runs(monkeypatch):
     async def both():
         return await asyncio.gather(run(63400), run(0))
 
-    assert asyncio.run(both()) == ["⚡ 126.8k tokens · ⏱ 2m 36s", "⏱ 2m 36s"]
+    assert asyncio.run(both()) == ["◈ 126.8k tokens · ⏱\ufe0e 2m 36s", "⏱\ufe0e 2m 36s"]
 
 
 def test_usage_snapshot_stays_consistent_after_more_requests():

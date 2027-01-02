@@ -118,7 +118,7 @@ def test_run_counts_current_tokens_and_skips_filtered_languages(pipeline, reques
     assert "Tokens 1,230 (in: 1,200, out: 30) via openai" in output
     assert "previous-run" not in output
     summary = publisher.webhook.send_daily_summary.await_args.kwargs["summary"]
-    assert "  \n> ⚡ 1.2k tokens · ⏱ " in summary
+    assert "  \n> ◈ 1.2k tokens · ⏱\ufe0e " in summary
 
 
 @pytest.mark.parametrize("channel, raises, expected", [
@@ -366,7 +366,7 @@ def test_publisher_reuses_one_view_per_language_for_multipart_delivery(pipeline,
             blocks=[ContentBlock(id="summary", title="Summary", content="Text", primary=True)],
         )
 
-    info = "⚡ 126.8k tokens · ⏱ 2m 36s"
+    info = "◈ 126.8k tokens · ⏱\ufe0e 2m 36s"
     asyncio.run(publisher.publish(items, total_fetched=5, date="2026-04-01", generation_info=info))
 
     assert [call.args for call in build.call_args_list] == [([items[0]], "zh"), ([items[1]], "en")]

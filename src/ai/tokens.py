@@ -81,9 +81,10 @@ def reset_usage() -> None:
 def generation_info(started: float) -> str:
     """Capture one line for all languages before delivery starts."""
     minutes, seconds = divmod(round(monotonic() - started), 60)
-    duration = f"⏱ {minutes}m {seconds}s" if minutes else f"⏱ {seconds}s"
+    elapsed = f"{minutes}m {seconds}s" if minutes else f"{seconds}s"
+    duration = f"⏱\ufe0e {elapsed}"  # Request a monochrome text glyph.
     tokens = get_usage_snapshot().total_tokens
     if not tokens:
         return duration
     count = f"{tokens / 1000:.1f}k" if tokens >= 1000 else str(tokens)
-    return f"⚡ {count} tokens · {duration}"
+    return f"◈ {count} tokens · {duration}"
