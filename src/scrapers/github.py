@@ -236,6 +236,10 @@ class GitHubScraper(BaseScraper):
         # Generate title and content based on event type
         if event_type == "PushEvent":
             payload = event["payload"]
+            # A shared repository URL would merge pushes to distinct commits.
+            head = payload.get("head")
+            if head and head != "0" * 40:
+                repo_url = f"{repo_url}/commit/{head}"
             commits = payload.get("commits") or []
             if commits:
                 title = f"{username} pushed {len(commits)} commit(s) to {repo_name}"
