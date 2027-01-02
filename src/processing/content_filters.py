@@ -14,7 +14,7 @@ def pinned_profile(item: ContentItem) -> str | None:
 
 
 def _author_names(item: ContentItem) -> set[str]:
-    """Bluesky and Mastodon items keep the handle apart from the display name."""
+    """Bluesky, Mastodon, and Twitter items can keep the handle apart from the display name."""
     names = [item.author]
     # Merging can copy metadata from another source, so read only the item's own keys.
     if item.source_type == SourceType.BLUESKY:
@@ -22,7 +22,9 @@ def _author_names(item: ContentItem) -> set[str]:
     elif item.source_type == SourceType.MASTODON and (acct := item.metadata.get("acct")):
         # The API leaves the domain out for accounts on the queried instance.
         names += [acct, acct if "@" in acct else f"{acct}@{item.metadata.get('instance')}"]
-    return {name.strip().lstrip("@").casefold() for name in names if name}
+    elif item.source_type == SourceType.TWITTER:
+        names.append(item.metadata.get("screen_name"))
+    return {name.strip().lstrip("@").casefold() for name in names if isinstance(name, str) and name}
 
 
 class Exclusions:
