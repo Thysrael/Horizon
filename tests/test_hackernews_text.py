@@ -96,26 +96,22 @@ def test_hackernews_ellipsis_that_is_not_a_shortened_link_is_kept():
     assert item.content == "Read more... and ..."
 
 
-@pytest.mark.parametrize(
-    ("raw_url", "expected_url"),
-    [
-        ("", "https://news.ycombinator.com/item?id=55"),
-        (None, "https://news.ycombinator.com/item?id=55"),
-        ("   ", "https://news.ycombinator.com/item?id=55"),
-        ("item?id=99999", "https://news.ycombinator.com/item?id=99999"),
-        ("/item?id=99999", "https://news.ycombinator.com/item?id=99999"),
-        ("not a url", "https://news.ycombinator.com/item?id=55"),
-        ("https://[broken", "https://news.ycombinator.com/item?id=55"),
-        ("ftp://files.example.org/archive.tar.gz", "https://news.ycombinator.com/item?id=55"),
-        ("http://exa mple.org/bad", "https://news.ycombinator.com/item?id=55"),
-        ("https://example.org/post", "https://example.org/post"),
-    ],
-)
-def test_hackernews_story_url_resolves_relative_and_falls_back_on_invalid(raw_url, expected_url):
+@pytest.mark.parametrize("raw_url", [
+    "", None, "   ", "not a url", "https://[broken", "ftp://files.example.org/a", "http://exa mple.org/bad",
+])
+def test_invalid_story_url_falls_back_to_discussion(raw_url):
     scraper = HackerNewsScraper(HackerNewsConfig(), AsyncMock())
-    item = scraper._parse_story(
-        {"id": 55, "time": 1793534400, "title": "Ask HN", "url": raw_url, "by": None},
-        [],
-    )
-    assert str(item.url) == expected_url
+    item = scraper._parse_story({"id": 55, "time": 1793534400, "url": raw_url, "by": None}, [])
+    assert str(item.url) == item.metadata["discussion_url"] == "https://news.ycombinator.com/item?id=55"
     assert item.author == "unknown"
+
+
+@pytest.mark.parametrize("raw_url, expected", [
+    ("item?id=99999", "https://news.ycombinator.com/item?id=99999"),
+    ("/item?id=99999", "https://news.ycombinator.com/item?id=99999"),
+    ("https://example.org/post", "https://example.org/post"),
+])
+def test_story_url_keeps_the_link_target(raw_url, expected):
+    scraper = HackerNewsScraper(HackerNewsConfig(), AsyncMock())
+    item = scraper._parse_story({"id": 55, "time": 1793534400, "url": raw_url}, [])
+    assert str(item.url) == expected
