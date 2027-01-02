@@ -27,17 +27,15 @@ Design notes:
 from __future__ import annotations
 
 import hashlib
-import io
 import logging
 import math
 from datetime import datetime, timezone
 from typing import Any, List, Optional
 
-import feedparser
 import httpx
 
 from .base import BaseScraper, FetchResult
-from .feed import parse_feed_date, validate_feed
+from .feed import parse_feed, parse_feed_date, validate_feed
 from ..common.html import feed_field, feed_text
 from ..common.datetime import ensure_utc
 from ..models import ContentItem, GoogleNewsConfig, SourceType
@@ -95,7 +93,7 @@ class GoogleNewsScraper(BaseScraper):
             self.BASE_URL, params=params, follow_redirects=True
         )
         response.raise_for_status()
-        feed = feedparser.parse(io.BytesIO(response.content))
+        feed = await parse_feed(response.content)
         if not validate_feed(feed):
             raise ValueError("Invalid Google News RSS feed")
 

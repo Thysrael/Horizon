@@ -1,10 +1,22 @@
 """Shared helpers for scrapers that consume RSS or Atom."""
 
+import asyncio
 import calendar
+import io
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 import feedparser
+
+
+async def parse_feed(
+    content: bytes, *, response_headers: dict[str, str] | None = None
+) -> feedparser.FeedParserDict:
+    """Parse a downloaded feed without blocking other sources on the event loop."""
+    # Pass a stream so feedparser never treats the body as a path or URL.
+    return await asyncio.to_thread(
+        feedparser.parse, io.BytesIO(content), response_headers=response_headers
+    )
 
 
 def parse_feed_date(entry: dict) -> datetime | None:

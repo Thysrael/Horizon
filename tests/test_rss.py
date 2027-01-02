@@ -156,7 +156,7 @@ def test_invalid_entry_url_keeps_siblings_and_reports_warning(caplog) -> None:
 def test_invalid_entry_tags_keep_siblings(monkeypatch, caplog) -> None:
     parsed = feedparser.parse(_THREE_ENTRIES)
     parsed.entries[1]["tags"] = [object()]
-    monkeypatch.setattr("src.scrapers.rss.feedparser.parse", lambda _, **kwargs: parsed)
+    monkeypatch.setattr(feedparser, "parse", lambda _, **kwargs: parsed)
     client = _make_feed_client(_THREE_ENTRIES)
     source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
 
@@ -224,7 +224,7 @@ def test_parser_error_remains_a_feed_failure(monkeypatch, parse_raises) -> None:
     if parse_raises:
         def parse(_, **kwargs):
             raise ValueError("Parser failed")
-        monkeypatch.setattr("src.scrapers.rss.feedparser.parse", parse)
+        monkeypatch.setattr(feedparser, "parse", parse)
     client = _make_feed_client("not an RSS feed")
     source = RSSSourceConfig(name="Test", url="https://example.com/feed.xml")
 
