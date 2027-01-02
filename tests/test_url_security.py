@@ -747,8 +747,10 @@ def test_safe_request_https_with_cert_verification_and_tls_connection_reuse(tmp_
                     assert second.text == "tls:/two"
 
                     # Certificate hostname verification must still fail for a wrong hostname
-                    # pinned to the same server IP.
-                    with pytest.raises(httpx.ConnectError):
+                    # pinned to the same server IP (httpcore 1.0.0 surfaces
+                    # ssl.SSLCertVerificationError directly; newer httpcore wraps it in
+                    # httpx.ConnectError).
+                    with pytest.raises((httpx.ConnectError, ssl.SSLCertVerificationError)):
                         await safe_request(
                             client, "GET", f"https://wrong.example:{port}/denied"
                         )

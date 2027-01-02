@@ -187,8 +187,8 @@ class _HttpxPinnedPoolAdapter:
     re-verify one place.
 
     Tested against:
-    - ``httpx==0.28.1`` (project constraint ``httpx>=0.27.0``)
-    - ``httpcore==1.0.9``
+    - ``httpx`` ``0.27.0`` and ``0.28.1`` (project constraint ``httpx>=0.27.0``)
+    - ``httpcore`` ``1.0.0`` and ``1.0.9`` (project constraint ``httpcore>=1.0.0``)
 
     Private internals touched:
     - ``httpx.AsyncClient._transport_for_url(url)``
