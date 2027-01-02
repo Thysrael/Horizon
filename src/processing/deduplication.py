@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Callable
+from copy import deepcopy
 import re
 from urllib.parse import urlsplit
 
@@ -80,31 +81,33 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
 
     merged = []
     for group in url_groups.values():
-        copies = [item.model_copy(deep=True) for item in group]
-        if len(copies) == 1:
-            merged.append(copies[0])
+        if len(group) == 1:
+            merged.append(group[0].model_copy(deep=True))
             continue
 
-        primary = max(
-            copies,
-            key=lambda item: len(item.content or "")
-            + sum(len(comment.text) for comment in item.comments),
+        # Pick the winner before copying. Only retained metadata and comments
+        # from other sources need to be isolated from the input objects.
+        primary_idx = max(
+            range(len(group)),
+            key=lambda i: len(group[i].content or "")
+            + sum(len(comment.text) for comment in group[i].comments),
         )
-        for item in copies:
-            if item is primary:
+        primary = group[primary_idx].model_copy(deep=True)
+        for idx, item in enumerate(group):
+            if idx == primary_idx:
                 continue
             for key, value in item.metadata.items():
                 # A score on one platform says nothing about votes on another.
                 if key == "score" and item.source_type != primary.source_type:
                     continue
                 if primary.metadata.get(key) is None:
-                    primary.metadata[key] = value
+                    primary.metadata[key] = deepcopy(value)
             merge_content(primary, item)
 
         if names := github_stargazers(*group):
             primary.metadata["github_starred_by"] = names
         primary.metadata["merged_sources"] = list(
-            dict.fromkeys(item.source_type.value for item in copies)
+            dict.fromkeys(item.source_type.value for item in group)
         )
         merged.append(primary)
 

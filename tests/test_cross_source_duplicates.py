@@ -215,6 +215,27 @@ def test_same_source_only_fills_missing_values():
     assert merged.metadata["is_self"] is False
 
 
+def test_later_winner_keeps_an_isolated_copy_of_borrowed_fields() -> None:
+    url = "https://example.com/story"
+    discussion = item(
+        "discussion", url, source_type=SourceType.REDDIT,
+        comments=[Comment(text="hello", author="reader")],
+        metadata={"thread": {"tags": ["release"]}, "score": 42},
+    )
+    article = item("article", url, content="Longer article body")
+
+    result, = merge([discussion, article])
+
+    assert result.id == "article"
+    assert result.metadata["merged_sources"] == ["reddit", "rss"]
+    assert "score" not in result.metadata
+    result.metadata["thread"]["tags"].append("new")
+    result.comments[0].text = "edited"
+    assert discussion.metadata["thread"]["tags"] == ["release"]
+    assert discussion.comments[0].text == "hello"
+    assert not article.comments and not article.metadata
+
+
 def test_returns_deep_copies_without_mutation_and_is_idempotent() -> None:
     singleton = item("single", "https://single.example/item", metadata={"nested": {"value": 1}})
     duplicate = item(
