@@ -21,22 +21,17 @@
     });
   }
 
-  /** Add semantic classes to tag lines, source lines, and background paragraphs */
-  function markSemanticElements() {
-    var paragraphs = document.querySelectorAll('.main-content p');
-    paragraphs.forEach(function (p) {
-      var text = p.textContent.trim();
+  /** Older archived digests predate the paragraph classes emitted by kramdown. */
+  function styleLegacyDigest() {
+    var main = document.querySelector('.main-content');
+    if (!main || main.querySelector('.source-line, .tag-line') || !main.querySelector('.score-badge')) return;
 
-      // Tag line: starts with the tags label of any output language (bold prefix rendered by Markdown)
-      if (/^(Tags|标签|Теги|الوسوم|Étiquettes)\s*:/.test(text)) {
+    main.querySelectorAll('p').forEach(function (p) {
+      var code = p.querySelector('strong:first-child + code');
+      if (code && code.textContent.startsWith('#')) {
         p.classList.add('tag-line');
-        return;
-      }
-
-      // Source line: pattern like "source · site · date"
-      if (/^(rss|reddit|github|hackernews|hn|telegram|twitter|openbb|ossinsight|gdelt|google_news)\s*·/i.test(text)) {
+      } else if (/^[a-z][\w-]* · .+ · /i.test(p.textContent.trim())) {
         p.classList.add('source-line');
-        return;
       }
     });
   }
@@ -131,11 +126,17 @@
     });
 
     apply(current);
+    if (!sections.length) {
+      // A cached digest can still show the language selected just before navigation.
+      window.addEventListener('pageshow', function (event) {
+        if (event.persisted) apply(current);
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', function () {
     processScoreBadges();
-    markSemanticElements();
+    styleLegacyDigest();
     setupLanguageSwitcher();
   });
 })();

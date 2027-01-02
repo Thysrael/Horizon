@@ -2,7 +2,7 @@
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
 <svg xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xl="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 1200 836" width="1200" height="836" role="img" aria-labelledby="architecture-title architecture-desc" xml:lang="en">
   <title id="architecture-title">Horizon architecture</title>
-  <desc id="architecture-desc">Ten source types feed a shared pipeline: collect and merge, route to one profile, analyze and select, enrich selected items, and render a briefing. Profiles define matching, scoring, content blocks, and per-block permissions for history_search and web_search. Thick blue arrows show content flow; dashed orange arrows show profile rules. Runtime configuration controls sources, models, filtering, languages, and delivery. Outputs include Markdown files, GitHub Pages, email, WeChat through iLink Bot, and webhooks for Feishu, Lark, DingTalk, Slack, Discord, or custom endpoints. CLI and MCP tools invoke the pipeline.</desc>
+  <desc id="architecture-desc">Horizon fetches sources concurrently and merges duplicate URLs. Each item follows a fixed profile or an AI match across all profiles or a candidate list. Selection applies score thresholds, topic deduplication and quotas. Enrichment builds content blocks with optional tools such as history_search and web_search. Briefings are grouped by profile and rendered in each configured language. Blue arrows show content flow and dashed orange arrows show profile rules. CLI and MCP tools invoke the pipeline. Delivery includes Markdown files, GitHub Pages, email, WeChat and webhooks for WeCom, Feishu, Lark, DingTalk, Slack, Discord and custom endpoints.</desc>
   <defs>
     <marker orient="auto" overflow="visible" markerUnits="strokeWidth" id="FilledArrow_Marker" stroke-linejoin="miter" stroke-miterlimit="10" viewBox="-1 -3 7 6" markerWidth="7" markerHeight="6" color="#676a70">
       <g>
@@ -17,11 +17,6 @@
     <marker orient="auto" overflow="visible" markerUnits="strokeWidth" id="FilledArrow_Marker_3" stroke-linejoin="miter" stroke-miterlimit="10" viewBox="-1 -3 6 6" markerWidth="6" markerHeight="6" color="#eb542b">
       <g>
         <path d="M 3.4133333 0 L 0 -1.28 L 0 1.28 Z" fill="currentColor" stroke="currentColor" stroke-width="1"/>
-      </g>
-    </marker>
-    <marker orient="auto" overflow="visible" markerUnits="strokeWidth" id="FilledArrow_Marker_4" stroke-linejoin="miter" stroke-miterlimit="10" viewBox="-1 -3 6 6" markerWidth="6" markerHeight="6" color="#2852e6">
-      <g>
-        <path d="M 3.2492308 0 L 0 -1.2184615 L 0 1.2184615 Z" fill="currentColor" stroke="currentColor" stroke-width="1"/>
       </g>
     </marker>
   </defs>
@@ -57,10 +52,11 @@
       <g id="Graphic_7">
         <title>brand-note</title>
         <clipPath id="clip_path_2">
-          <rect x="0" y="0" width="294" height="25"/>
+          <rect x="0" y="0" width="294" height="44"/>
         </clipPath>
-        <text clip-path="url(#clip_path_2)" transform="translate(35 83.79)" fill="#676a70">
-          <tspan font-family="Helvetica Neue" font-size="15" fill="#676a70" x="0" y="14" xml:space="preserve">Profile-driven news aggregation</tspan>
+        <text clip-path="url(#clip_path_2)" transform="translate(35 81.71)" fill="#676a70">
+          <tspan font-family="Helvetica Neue" font-size="15" fill="#676a70" x="0" y="14" xml:space="preserve">Enjoy the news.</tspan>
+          <tspan font-family="Helvetica Neue" font-size="15" fill="#676a70" x="0" y="32.29" xml:space="preserve">Leave the rest to Horizon.</tspan>
         </text>
       </g>
       <g id="Group_75">
@@ -79,19 +75,6 @@
             <tspan font-family="Helvetica Neue" font-weight="bold" font-size="24" fill="#20242b" x="0" y="23" xml:space="preserve">Sources</tspan>
           </text>
         </g>
-        <g id="Graphic_10">
-          <title>sources/count-bg</title>
-          <path d="M 241 177 L 265 177 C 266.65685 177 268 178.34315 268 180 L 268 198 C 268 199.65685 266.65685 201 265 201 L 241 201 C 239.34315 201 238 199.65685 238 198 L 238 180 C 238 178.34315 239.34315 177 241 177 Z" fill="#eb542b"/>
-        </g>
-        <g id="Graphic_11">
-          <title>sources/count</title>
-          <clipPath id="clip_path_4">
-            <rect x="0" y="0" width="30" height="24"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_4)" transform="translate(238 179.29695)" fill="white">
-            <tspan font-family="Helvetica Neue" font-weight="bold" font-size="14" fill="white" x="7.216" y="14" xml:space="preserve">10</tspan>
-          </text>
-        </g>
         <g id="Graphic_12">
           <title>sources/subtitle</title>
           <clipPath id="clip_path_5">
@@ -105,21 +88,22 @@
           <title>sources/divider</title>
           <line x1="52" y1="239" x2="268" y2="239" stroke="#d7d4cc" stroke-linecap="round" stroke-linejoin="round" stroke-width="1"/>
         </g>
+        <!-- Source marks adapted from Simple Icons v16.42.0 (CC0); OpenBB and GDELT drawn separately. -->
         <g id="Group_19">
           <title>source/RSS / Atom</title>
-          <g id="Group_17">
+          <g id="Group_300">
             <title>source/RSS / Atom/icon</title>
-            <g id="Graphic_14">
-              <title>source/RSS / Atom/icon/dot</title>
-              <circle cx="58.66667" cy="271.33333" r="2.10833670224316" fill="#eb542b"/>
+            <g id="Line_301">
+              <title>source/RSS / Atom/icon/shape</title>
+              <path d="M 71.6992 273.5 C 71.6992 265.1614 64.8386 258.3 56.5 258.3 L 56.5 254.5 C 66.9223 254.5 75.5 263.0777 75.5 273.5 L 71.6992 273.5 L 71.6992 273.5 Z" fill="#20242b"/>
             </g>
-            <g id="Line_15">
-              <title>source/RSS / Atom/icon/stroke</title>
-              <path d="M 57.75 263.08333 L 60.34181 263.7313 C 61.04514 263.90712 61.68746 264.2708 62.200096 264.78343 L 63.498966 266.0823 C 63.938065 266.5214 64.2689 267.0567 64.46527 267.6458 L 66 272.25" stroke="#eb542b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_302">
+              <title>source/RSS / Atom/icon/shape</title>
+              <path d="M 69.0946 273.5 L 65.4015 273.5 C 65.4015 268.6162 61.3838 264.5977 56.5 264.5977 L 56.5 260.9046 C 63.4089 260.9046 69.0946 266.5919 69.0946 273.5 Z" fill="#20242b"/>
             </g>
-            <g id="Line_16">
-              <title>source/RSS / Atom/icon/stroke</title>
-              <path d="M 57.75 255.75 L 63.35406 257.35116 C 63.88988 257.50425 64.38781 257.76762 64.81591 258.12437 L 69.221 261.79528 C 69.516565 262.04158 69.77505 262.32924 69.98846 262.64936 L 72.8944 267.00826 C 73.18421 267.443 73.386055 267.93028 73.48852 268.4426 L 74.25 272.25" stroke="#eb542b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_303">
+              <title>source/RSS / Atom/icon/shape</title>
+              <path d="M 59.1054 268.2869 C 60.5415 268.2869 61.7123 269.4577 61.7123 270.8954 C 61.7123 272.3307 60.5367 273.5 59.099 273.5 C 57.6638 273.5 56.5 272.3331 56.5 270.8954 C 56.5 269.4577 57.6677 268.2877 59.1054 268.2869 Z" fill="#20242b"/>
             </g>
           </g>
           <g id="Graphic_18">
@@ -132,22 +116,17 @@
             </text>
           </g>
         </g>
-        <g id="Group_24">
+        <g id="Group_24" transform="translate(0 -5)">
           <title>source/Hacker News</title>
-          <g id="Group_22">
+          <g id="Group_304">
             <title>source/Hacker News/icon</title>
-            <g id="Graphic_20">
-              <title>hn-mark</title>
-              <rect x="55" y="292" width="22" height="22" fill="#eb542b"/>
+            <g id="Line_305">
+              <title>source/Hacker News/icon/shape</title>
+              <path d="M 56 313 L 56 293 L 76 293 L 76 313 L 56 313 Z" fill="#20242b"/>
             </g>
-            <g id="Graphic_21">
-              <title>hn-letter</title>
-              <clipPath id="clip_path_7">
-                <rect x="0" y="0" width="22" height="23"/>
-              </clipPath>
-              <text clip-path="url(#clip_path_7)" transform="translate(55 293.276)" fill="white">
-                <tspan font-family="Helvetica Neue" font-size="16" fill="white" x="5.816" y="15" xml:space="preserve">Y</tspan>
-              </text>
+            <g id="Line_306">
+              <title>source/Hacker News/icon/shape</title>
+              <path d="M 61.7925 297.9133 L 65.2192 304.3367 L 65.2192 308.5567 L 66.5383 308.5567 L 66.5383 304.4133 L 69.995 297.9142 L 68.5375 297.9142 L 66.49 301.9767 C 66.18 302.5975 65.9167 303.1717 65.9167 303.1717 C 65.9167 303.1717 65.6692 302.5817 65.3742 301.9767 L 63.3592 297.9133 L 61.7925 297.9133 Z" fill="#ffffff"/>
             </g>
           </g>
           <g id="Graphic_23">
@@ -160,25 +139,29 @@
             </text>
           </g>
         </g>
-        <g id="Group_31">
+        <g id="Group_31" transform="translate(0 -10)">
           <title>source/Reddit</title>
-          <g id="Group_29">
+          <g id="Group_307">
             <title>source/Reddit/icon</title>
-            <g id="Line_25">
-              <title>source/Reddit/icon/stroke</title>
-              <path d="M 57.75 333.75 L 71.16667 333.75 C 73.37581 333.75 75.16667 335.54086 75.16667 337.75 L 75.16667 342.58333 C 75.16667 344.79247 73.37581 346.58333 71.16667 346.58333 L 65.61487 346.58333 C 64.67912 346.58333 63.77299 346.9114 63.05413 347.51045 L 60.427174 349.69958 C 59.97177 350.07908 59.29495 350.01755 58.91545 349.56215 C 58.7547 349.36925 58.66667 349.1261 58.66667 348.875 L 58.66667 347.95833 C 58.66667 347.19894 58.05106 346.58333 57.29167 346.58333 L 57.29167 346.58333 C 56.532275 346.58333 55.916667 345.96772 55.916667 345.20833 L 55.916667 335.58333 C 55.916667 334.5708 56.73748 333.75 57.75 333.75 L 57.75 333.75" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_308">
+              <title>source/Reddit/icon/shape</title>
+              <path d="M 66 331 C 59.9252 331 55 335.9253 55 342 C 55 345.0378 56.2311 347.7878 58.2221 349.7779 L 56.1266 351.8734 C 55.7104 352.2896 56.0056 353 56.5932 353 L 66 353 C 72.0747 353 77 348.0747 77 342 C 77 335.9253 72.0747 331 66 331 Z" fill="#20242b"/>
             </g>
-            <g id="Graphic_26">
-              <title>source/Reddit/icon/dot</title>
-              <circle cx="61.41667" cy="340.16667" r="1.10000175769209" fill="#20242b"/>
+            <g id="Line_309">
+              <title>source/Reddit/icon/shape</title>
+              <path d="M 70.0223 333.9324 C 71.0343 333.9324 71.8547 334.7528 71.8547 335.7648 C 71.8547 336.7778 71.0343 337.5982 70.0223 337.5982 C 69.1552 337.5982 68.4282 336.9959 68.2376 336.1874 L 68.2376 336.1893 C 67.1862 336.3378 66.3749 337.2434 66.3749 338.3352 L 66.3749 338.3416 C 68.0029 338.403 69.4916 338.8613 70.6704 339.591 C 71.104 339.2582 71.6457 339.0593 72.2352 339.0593 C 73.6532 339.0593 74.8037 340.2088 74.8037 341.6278 C 74.8037 342.6517 74.2032 343.5354 73.3361 343.9479 C 73.2554 346.9326 70.0022 349.3342 66.0055 349.3342 C 62.0079 349.3342 58.7593 346.9353 58.674 343.9534 C 57.7995 343.5437 57.1945 342.6563 57.1945 341.6269 C 57.1945 340.2079 58.3449 339.0584 59.7639 339.0584 C 60.3552 339.0584 60.8997 339.2582 61.3332 339.5947 C 62.502 338.8705 63.9742 338.4112 65.5866 338.3434 L 65.5866 338.3342 C 65.5866 336.8098 66.7443 335.5531 68.2266 335.3945 C 68.3989 334.5594 69.1368 333.9324 70.0223 333.9324 L 70.0223 333.9324 Z" fill="#ffffff"/>
             </g>
-            <g id="Graphic_27">
-              <title>source/Reddit/icon/dot</title>
-              <circle cx="66" cy="340.16667" r="1.10000175769209" fill="#20242b"/>
+            <g id="Line_310">
+              <title>source/Reddit/icon/shape</title>
+              <path d="M 66.0055 345.289 C 65.1127 345.289 64.2574 345.333 63.4663 345.4128 C 63.3316 345.4265 63.2454 345.5668 63.2986 345.6923 C 63.7413 346.7502 64.7854 347.4927 66.0055 347.4927 C 67.2247 347.4927 68.2697 346.7502 68.7124 345.6923 C 68.7647 345.5668 68.6785 345.4265 68.5438 345.4128 C 67.7527 345.333 66.8983 345.289 66.0055 345.289 Z" fill="#20242b"/>
             </g>
-            <g id="Graphic_28">
-              <title>source/Reddit/icon/dot</title>
-              <circle cx="70.58333" cy="340.16667" r="1.10000175769208" fill="#20242b"/>
+            <g id="Line_311">
+              <title>source/Reddit/icon/shape</title>
+              <path d="M 62.6111 341.6104 C 61.8924 341.6104 61.2737 342.3254 61.2306 343.2577 C 61.1875 344.189 61.8172 344.5676 62.5377 344.5676 C 63.2582 344.5676 63.7945 344.2293 63.8376 343.298 C 63.8807 342.3657 63.3307 341.6104 62.6111 341.6104 L 62.6111 341.6104 Z" fill="#20242b"/>
+            </g>
+            <g id="Line_312">
+              <title>source/Reddit/icon/shape</title>
+              <path d="M 69.3999 341.6104 C 68.6794 341.6104 68.1303 342.3657 68.1734 343.298 C 68.2165 344.2303 68.7546 344.5676 69.4732 344.5676 C 70.1928 344.5676 70.8235 344.189 70.7804 343.2577 C 70.7382 342.3254 70.1195 341.6104 69.3999 341.6104 L 69.3999 341.6104 Z" fill="#20242b"/>
             </g>
           </g>
           <g id="Graphic_30">
@@ -191,17 +174,17 @@
             </text>
           </g>
         </g>
-        <g id="Group_36">
+        <g id="Group_36" transform="translate(0 -15)">
           <title>source/Telegram</title>
-          <g id="Group_34">
+          <g id="Group_313">
             <title>source/Telegram/icon</title>
-            <g id="Line_32">
-              <title>source/Telegram/icon/stroke</title>
-              <path d="M 55.916667 378.25 L 68.43809 373.69676 C 70.51422 372.9418 72.80928 374.01282 73.56423 376.08896 C 73.86624 376.91947 73.88471 377.82662 73.61676 378.66874 L 71.22038 386.20023 C 70.87181 387.29573 69.70117 387.90124 68.60567 387.55267 C 68.07017 387.3823 67.62631 387.00262 67.375 386.5 L 65.763455 383.2769 C 65.32534 382.4007 64.5809 381.7157 63.67131 381.35186 L 55.916667 378.25" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_314">
+              <title>source/Telegram/icon/shape</title>
+              <path d="M 65.9487 370 C 59.8936 370.0283 54.9999 374.9449 55 381 C 55 387.0751 59.9249 392 66 392 C 72.0751 392 77 387.0751 77 381 C 77 374.9249 72.0751 370 66 370 C 65.9829 370 65.9658 370 65.9487 370 Z" fill="#20242b"/>
             </g>
-            <g id="Line_33">
-              <title>source/Telegram/icon/stroke</title>
-              <line x1="65.08333" y1="381.91667" x2="76.08333" y2="370.91667" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_315">
+              <title>source/Telegram/icon/shape</title>
+              <path d="M 70.4972 376.622 C 70.5888 376.6202 70.7914 376.6431 70.9234 376.7503 C 71.0111 376.8265 71.0671 376.9328 71.0802 377.0482 C 71.0948 377.1335 71.1132 377.3288 71.0985 377.4809 C 70.9335 379.2208 70.2167 383.4411 69.8518 385.389 C 69.6978 386.214 69.3944 386.4899 69.1002 386.5165 C 68.4622 386.5761 67.9772 386.0948 67.3585 385.6897 C 66.3905 385.0544 65.8432 384.6593 64.9037 384.0397 C 63.8174 383.3247 64.5214 382.9305 65.1402 382.2888 C 65.3024 382.1202 68.1166 379.5599 68.1716 379.328 C 68.178 379.2987 68.1844 379.1905 68.1202 379.1337 C 68.0561 379.0768 67.9608 379.0961 67.892 379.1117 C 67.7948 379.1337 66.2484 380.1567 63.2527 382.1779 C 62.8128 382.4804 62.4158 382.6271 62.0592 382.6179 C 61.6669 382.6106 60.9116 382.397 60.3497 382.2146 C 59.6603 381.99 59.1131 381.8718 59.1608 381.4913 C 59.1855 381.2933 59.4587 381.0908 59.9793 380.8836 C 63.1858 379.4866 65.3235 378.5653 66.3942 378.1207 C 69.4485 376.8503 70.0837 376.6293 70.4972 376.622 L 70.4972 376.622 Z" fill="#ffffff"/>
             </g>
           </g>
           <g id="Graphic_35">
@@ -214,42 +197,72 @@
             </text>
           </g>
         </g>
-        <g id="Group_39">
-          <title>source/Twitter / X</title>
-          <g id="Graphic_37">
-            <title>source/Twitter / X/icon</title>
-            <clipPath id="clip_path_11">
-              <rect x="0" y="0" width="26" height="28"/>
-            </clipPath>
-            <text clip-path="url(#clip_path_11)" transform="translate(53 406.692)" fill="#20242b">
-              <tspan font-family="Helvetica Neue" font-size="22" fill="#20242b" x="6.279" y="21" xml:space="preserve">X</tspan>
-            </text>
+        <g id="Group_39" transform="translate(0 -20)">
+          <title>source/X / Twitter</title>
+          <g id="Group_316">
+            <title>source/X / Twitter/icon</title>
+            <g id="Line_317">
+              <title>source/X / Twitter/icon/shape</title>
+              <path d="M 67.7686 418.5449 L 74.6901 410.5 L 73.0498 410.5 L 67.0403 417.4857 L 62.2404 410.5 L 56.7043 410.5 L 63.9622 421.0632 L 56.7043 429.5 L 58.3446 429.5 L 64.6906 422.1232 L 69.7596 429.5 L 75.2957 429.5 L 67.7686 418.5449 Z" fill="#20242b"/>
+            </g>
+            <g id="Line_318">
+              <title>source/X / Twitter/icon/shape</title>
+              <path d="M 65.5226 421.1566 L 64.7872 420.1045 L 58.9352 411.735 L 61.4543 411.735 L 66.1765 418.4895 L 66.912 419.5416 L 73.0506 428.3212 L 70.5315 428.3212 L 65.5226 421.1566 Z" fill="#ffffff"/>
+            </g>
           </g>
           <g id="Graphic_38">
-            <title>source/Twitter / X/title</title>
+            <title>source/X / Twitter/title</title>
             <clipPath id="clip_path_12">
               <rect x="0" y="0" width="170" height="28"/>
             </clipPath>
             <text clip-path="url(#clip_path_12)" transform="translate(94 409.762)" fill="#20242b">
-              <tspan font-family="Helvetica Neue" font-size="17" fill="#20242b" x="0" y="16" xml:space="preserve">Twitter / X</tspan>
+              <tspan font-family="Helvetica Neue" font-size="17" fill="#20242b" x="0" y="16" xml:space="preserve">X / Twitter</tspan>
             </text>
           </g>
         </g>
-        <g id="Group_45">
+        <g id="Group_244">
+          <title>source/Bluesky</title>
+          <g id="Group_319">
+            <title>source/Bluesky/icon</title>
+            <g id="Line_320">
+              <title>source/Bluesky/icon/shape</title>
+              <path d="M 59.9101 425.8094 C 62.3755 427.6593 65.0262 431.411 66 433.4249 C 66.9738 431.4119 69.6245 427.6593 72.0899 425.8094 C 73.8681 424.4737 76.75 423.4408 76.75 426.7285 C 76.75 427.3843 76.3738 432.2433 76.1525 433.0325 C 75.3856 435.7746 72.5889 436.4743 70.1011 436.0515 C 74.4495 436.7914 75.5559 439.2424 73.1667 441.6943 C 68.6293 446.3491 66.645 440.5261 66.1371 439.0337 C 66.0439 438.7605 66.0009 438.6324 66 438.7407 C 66 438.6324 65.9552 438.7605 65.8629 439.0337 C 65.3541 440.5261 63.3707 446.3491 58.8333 441.6943 C 56.4441 439.2424 57.5505 436.7914 61.8989 436.0506 C 59.4111 436.4743 56.6144 435.7746 55.8475 433.0325 C 55.6262 432.2442 55.25 427.3843 55.25 426.7285 C 55.25 423.4408 58.1319 424.4737 59.9101 425.8094 Z" fill="#20242b"/>
+            </g>
+          </g>
+          <g id="Graphic_245">
+            <title>source/Bluesky/title</title>
+            <text transform="translate(94 423.762)" fill="#20242b">
+              <tspan font-family="Helvetica Neue" font-size="17" x="0" y="16">Bluesky</tspan>
+            </text>
+          </g>
+        </g>
+        <g id="Group_247">
+          <title>source/Mastodon</title>
+          <g id="Group_321">
+            <title>source/Mastodon/icon</title>
+            <g id="Line_322">
+              <title>source/Mastodon/icon/shape</title>
+              <path d="M 76.0943 462.0096 C 75.7807 459.7001 73.7499 457.8798 71.3427 457.5268 C 70.936 457.4668 69.397 457.25 65.8325 457.25 L 65.8056 457.25 C 62.2402 457.25 61.4742 457.4668 61.0684 457.5268 C 58.7276 457.8699 56.5902 459.5057 56.0715 461.8429 C 55.8233 462.9941 55.7965 464.2706 55.8421 465.4406 C 55.9084 467.1194 55.921 468.7955 56.0751 470.4671 C 56.1808 471.578 56.3662 472.6798 56.6305 473.7638 C 57.1232 475.7678 59.1182 477.4349 61.0738 478.1149 C 63.1665 478.8244 65.4177 478.9417 67.574 478.4553 C 67.8114 478.4006 68.0461 478.337 68.2781 478.2645 C 68.8022 478.0996 69.4158 477.9151 69.8673 477.5899 C 69.8796 477.5808 69.8872 477.5667 69.8879 477.5514 L 69.8879 475.9308 C 69.8879 475.9165 69.8813 475.9029 69.87 475.8941 C 69.8584 475.8848 69.8432 475.8815 69.8288 475.8851 C 68.4466 476.2122 67.0307 476.3761 65.6103 476.3734 C 63.1647 476.3734 62.508 475.2231 62.319 474.7447 C 62.1678 474.3312 62.0717 473.8996 62.0333 473.461 C 62.0325 473.4459 62.0389 473.4314 62.0506 473.4219 C 62.0623 473.4123 62.0778 473.4089 62.0924 473.4126 C 63.4514 473.7378 64.8444 473.9017 66.2419 473.9017 C 66.5787 473.9017 66.9138 473.9017 67.2497 473.8928 C 68.6561 473.8534 70.1379 473.7817 71.521 473.5147 C 71.5551 473.5076 71.59 473.5013 71.6196 473.4932 C 73.8009 473.0776 75.8775 471.7733 76.0889 468.473 C 76.096 468.3431 76.1158 467.1113 76.1158 466.977 C 76.1175 466.5183 76.2654 463.7251 76.0943 462.0096 L 76.0943 462.0096 Z" fill="#20242b"/>
+            </g>
+            <g id="Line_323">
+              <title>source/Mastodon/icon/shape</title>
+              <path d="M 72.7367 470.2468 L 70.4424 470.2468 L 70.4424 464.6765 C 70.4424 463.5038 69.9497 462.9063 68.9464 462.9063 C 67.8445 462.9063 67.2927 463.614 67.2927 465.0115 L 67.2927 468.06 L 65.0119 468.06 L 65.0119 465.0106 C 65.0119 463.6131 64.4592 462.9054 63.3564 462.9054 C 62.3602 462.9054 61.8621 463.5038 61.8604 464.6765 L 61.8604 470.2468 L 59.5697 470.2468 L 59.5697 464.508 C 59.5697 463.3345 59.8716 462.4028 60.4754 461.713 C 61.0989 461.0233 61.9159 460.6703 62.93 460.6703 C 64.1044 460.6703 64.9922 461.1182 65.5834 462.0122 L 66.155 462.9618 L 66.7265 462.0122 C 67.3178 461.1173 68.2046 460.6703 69.3782 460.6703 C 70.3905 460.6703 71.2084 461.0241 71.8328 461.713 C 72.4375 462.4028 72.7394 463.3345 72.7394 464.508 L 72.7367 470.2468 Z" fill="#ffffff"/>
+            </g>
+          </g>
+          <g id="Graphic_248">
+            <title>source/Mastodon/title</title>
+            <text transform="translate(94 457.762)" fill="#20242b">
+              <tspan font-family="Helvetica Neue" font-size="17" x="0" y="16">Mastodon</tspan>
+            </text>
+          </g>
+        </g>
+        <g id="Group_45" transform="translate(0 43)">
           <title>source/GitHub</title>
-          <g id="Group_43">
+          <g id="Group_324">
             <title>source/GitHub/icon</title>
-            <g id="Line_40">
-              <title>source/GitHub/icon/stroke</title>
-              <path d="M 61.41667 452.58333 L 58.14795 456.39683 C 56.863987 457.8948 56.863987 460.1052 58.14795 461.60317 L 61.41667 465.41667" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
-            </g>
-            <g id="Line_41">
-              <title>source/GitHub/icon/stroke</title>
-              <path d="M 70.58333 452.58333 L 73.85205 456.39683 C 75.13601 457.8948 75.13601 460.1052 73.85205 461.60317 L 70.58333 465.41667" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
-            </g>
-            <g id="Line_42">
-              <title>source/GitHub/icon/stroke</title>
-              <line x1="67.83333" y1="450.75" x2="64.16667" y2="467.25" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_325">
+              <title>source/GitHub/icon/shape</title>
+              <path d="M 66 448.2722 C 59.9225 448.2722 55 453.1975 55 459.2722 C 55 464.1333 58.1515 468.2556 62.5213 469.7085 C 63.0712 469.8121 63.2729 469.472 63.2729 469.1796 C 63.2729 468.9183 63.2638 468.2262 63.2592 467.3096 C 60.1993 467.9733 59.554 465.8338 59.554 465.8338 C 59.0535 464.5642 58.3302 464.225 58.3302 464.225 C 57.3338 463.543 58.4072 463.5568 58.4072 463.5568 C 59.5118 463.6338 60.0921 464.6898 60.0921 464.6898 C 61.0729 466.3718 62.667 465.886 63.2958 465.6046 C 63.3948 464.8933 63.6781 464.4083 63.9925 464.1333 C 61.5496 463.8583 58.982 462.9123 58.982 458.6975 C 58.982 457.4967 59.4083 456.5158 60.1141 455.7458 C 59.9903 455.4681 59.6191 454.3498 60.2103 452.8345 C 60.2103 452.8345 61.1316 452.5393 63.2353 453.962 C 64.1153 453.7172 65.0503 453.5962 65.9853 453.5908 C 66.9203 453.5962 67.8553 453.7172 68.7353 453.962 C 70.8253 452.5393 71.7466 452.8345 71.7466 452.8345 C 72.3378 454.3498 71.9666 455.4681 71.8566 455.7458 C 72.5578 456.5158 72.9841 457.4967 72.9841 458.6975 C 72.9841 462.9233 70.4128 463.8537 67.9653 464.1242 C 68.3503 464.4542 68.7078 465.1288 68.7078 466.1592 C 68.7078 467.6313 68.6941 468.8138 68.6941 469.1713 C 68.6941 469.4601 68.8866 469.8038 69.4503 469.6938 C 73.8513 468.251 77 464.126 77 459.2722 C 77 453.1975 72.0747 448.2722 66 448.2722 L 66 448.2722 Z" fill="#20242b"/>
             </g>
           </g>
           <g id="Graphic_44">
@@ -262,21 +275,41 @@
             </text>
           </g>
         </g>
-        <g id="Group_51">
+        <g id="Group_51" transform="translate(0 38)">
           <title>source/OpenBB</title>
-          <g id="Group_49">
+          <g id="Group_326">
             <title>source/OpenBB/icon</title>
-            <g id="Graphic_46">
+            <g id="Line_327">
               <title>source/OpenBB/icon/shape</title>
-              <path d="M 57.83333 499.83333 L 59.5 499.83333 C 60.052285 499.83333 60.5 500.28105 60.5 500.83333 L 60.5 506.16667 C 60.5 506.71895 60.052285 507.16667 59.5 507.16667 L 57.83333 507.16667 C 57.28105 507.16667 56.83333 506.71895 56.83333 506.16667 L 56.83333 500.83333 C 56.83333 500.28105 57.28105 499.83333 57.83333 499.83333 Z" fill="#20242b"/>
+              <path d="M 58.125 487.5 L 73.875 487.5 C 75.3625 487.5 76.5 488.6375 76.5 490.125 L 76.5 505.875 C 76.5 507.3625 75.3625 508.5 73.875 508.5 L 58.125 508.5 C 56.6375 508.5 55.5 507.3625 55.5 505.875 L 55.5 490.125 C 55.5 488.6375 56.6375 487.5 58.125 487.5 Z" fill="#20242b"/>
             </g>
-            <g id="Graphic_47">
+            <g id="Line_328">
               <title>source/OpenBB/icon/shape</title>
-              <path d="M 65.16667 494.33333 L 66.83333 494.33333 C 67.38562 494.33333 67.83333 494.78105 67.83333 495.33333 L 67.83333 506.16667 C 67.83333 506.71895 67.38562 507.16667 66.83333 507.16667 L 65.16667 507.16667 C 64.61438 507.16667 64.16667 506.71895 64.16667 506.16667 L 64.16667 495.33333 C 64.16667 494.78105 64.61438 494.33333 65.16667 494.33333 Z" fill="#20242b"/>
+              <path d="M 57.0312 493.8438 L 65.3438 493.8438 L 65.3438 502.375 L 58.125 502.375 L 58.125 498.6562 L 64.0312 498.6562 L 64.0312 497.5625 L 57.0312 497.5625 L 57.0312 493.8438 Z" fill="#ffffff"/>
             </g>
-            <g id="Graphic_48">
+            <g id="Line_329">
               <title>source/OpenBB/icon/shape</title>
-              <path d="M 72.5 488.83333 L 74.16667 488.83333 C 74.71895 488.83333 75.16667 489.28105 75.16667 489.83333 L 75.16667 506.16667 C 75.16667 506.71895 74.71895 507.16667 74.16667 507.16667 L 72.5 507.16667 C 71.947715 507.16667 71.5 506.71895 71.5 506.16667 L 71.5 489.83333 C 71.5 489.28105 71.947715 488.83333 72.5 488.83333 Z" fill="#20242b"/>
+              <path d="M 66.6562 493.8438 L 74.9688 493.8438 L 74.9688 497.5625 L 67.9688 497.5625 L 67.9688 498.6562 L 73.875 498.6562 L 73.875 502.375 L 66.6562 502.375 L 66.6562 493.8438 Z" fill="#ffffff"/>
+            </g>
+            <g id="Line_330">
+              <title>source/OpenBB/icon/shape</title>
+              <path d="M 58.3438 495.1562 L 58.3438 496.25 L 64.0312 496.25 L 64.0312 495.1562 L 58.3438 495.1562 Z" fill="#20242b"/>
+            </g>
+            <g id="Line_331">
+              <title>source/OpenBB/icon/shape</title>
+              <path d="M 67.9688 495.1562 L 67.9688 496.25 L 73.6562 496.25 L 73.6562 495.1562 L 67.9688 495.1562 Z" fill="#20242b"/>
+            </g>
+            <g id="Line_332">
+              <title>source/OpenBB/icon/shape</title>
+              <path d="M 59.4375 499.9688 L 59.4375 501.0625 L 64.0312 501.0625 L 64.0312 499.9688 L 59.4375 499.9688 Z" fill="#20242b"/>
+            </g>
+            <g id="Line_333">
+              <title>source/OpenBB/icon/shape</title>
+              <path d="M 67.9688 499.9688 L 67.9688 501.0625 L 72.5625 501.0625 L 72.5625 499.9688 L 67.9688 499.9688 Z" fill="#20242b"/>
+            </g>
+            <g id="Line_334">
+              <title>source/OpenBB/icon/shape</title>
+              <path d="M 65.3438 492.5312 L 66.6562 492.5312 L 66.6562 493.8438 L 65.3438 493.8438 L 65.3438 492.5312 Z" fill="#ffffff"/>
             </g>
           </g>
           <g id="Graphic_50">
@@ -290,55 +323,55 @@
           </g>
         </g>
         <g id="Group_59">
-          <title>source/OSS Insight</title>
-          <g id="Group_57">
-            <title>source/OSS Insight/icon</title>
-            <g id="Graphic_52">
-              <title>source/OSS Insight/icon/circle</title>
-              <circle cx="59.58333" cy="529.66667" r="2.75000439423025" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+          <title>source/Zhihu</title>
+          <g id="Group_335">
+            <title>source/Zhihu/icon</title>
+            <g id="Line_336">
+              <title>source/Zhihu/icon/shape</title>
+              <path d="M 60.5059 559.5 C 57.4696 559.5 55.5 561.4688 55.5 564.5041 L 55.5 575.495 C 55.5 578.5321 57.4705 580.5 60.5059 580.5 L 71.4959 580.5 C 74.5321 580.5 76.5 578.5312 76.5 575.4959 L 76.5 564.505 C 76.5 561.4679 74.5312 559.5 71.4959 559.5 L 60.5059 559.5 Z" fill="#20242b"/>
             </g>
-            <g id="Graphic_53">
-              <title>source/OSS Insight/icon/circle</title>
-              <circle cx="72.41667" cy="530.58333" r="2.75000439423026" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_337">
+              <title>source/Zhihu/icon/shape</title>
+              <path d="M 66.9433 564.75 L 72.5231 564.75 L 72.5231 574.6638 L 70.2717 574.6638 L 68.3607 575.8651 L 68.0099 574.6638 L 66.9432 574.6638 L 66.9433 564.75 Z" fill="#ffffff"/>
             </g>
-            <g id="Graphic_54">
-              <title>source/OSS Insight/icon/circle</title>
-              <circle cx="59.58333" cy="545.25" r="2.75000439423023" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_338">
+              <title>source/Zhihu/icon/shape</title>
+              <path d="M 62.2244 563.0683 C 61.9873 563.707 61.7869 564.323 61.6294 564.9145 L 65.643 564.9145 C 66.1199 564.9093 66.0324 565.9365 66.0324 565.9391 L 63.711 565.9391 C 63.7146 567.0474 63.6819 568.1554 63.613 569.2615 L 65.986 569.2615 C 66.3255 569.2816 66.3299 570.3561 66.3299 570.3692 L 63.5351 570.3692 C 63.4879 570.9941 63.3681 571.6114 63.1781 572.2085 L 63.8405 571.68 C 64.236 572.079 65.1635 573.178 65.5083 573.5849 C 65.9221 574.1807 65.5634 575.4058 65.5634 575.4058 L 63.1186 572.4465 C 62.5472 574.6498 61.5042 575.6026 61.5042 575.6026 C 61.0466 576.0121 60.1217 576.3201 59.1943 576.0541 C 61.135 574.5404 62.2043 572.6268 62.4029 570.3692 L 59.4296 570.3692 C 59.4296 570.3561 59.602 569.2816 60.1349 569.2615 L 62.5061 569.2615 C 62.5271 568.9815 62.5814 566.4143 62.5814 565.9391 L 61.2732 565.9391 C 61.1542 566.2944 61.135 566.3302 61.0388 566.598 C 60.519 567.5561 59.6361 567.5797 59.3701 567.6086 C 60.1629 566.0153 60.6091 564.4586 60.7623 564.0526 C 61.1341 563.0691 62.2244 563.0683 62.2244 563.0683 L 62.2244 563.0683 Z" fill="#ffffff"/>
             </g>
-            <g id="Line_55">
-              <title>source/OSS Insight/icon/stroke</title>
-              <line x1="59.58333" y1="532.41667" x2="59.58333" y2="542.5" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
-            </g>
-            <g id="Line_56">
-              <title>source/OSS Insight/icon/stroke</title>
-              <path d="M 59.58333 538.83333 L 65.25981 538.83333 C 66.32068 538.83333 67.338094 538.4119 68.08824 537.66176 L 72.41667 533.33333" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_339">
+              <title>source/Zhihu/icon/shape</title>
+              <path d="M 68.0921 565.8166 L 68.0921 573.5691 L 68.6372 573.5691 L 68.8674 574.389 L 70.1405 573.5683 L 71.4145 573.5683 L 71.4145 565.8157 L 68.0921 565.8166 Z" fill="#20242b"/>
             </g>
           </g>
           <g id="Graphic_58">
-            <title>source/OSS Insight/title</title>
+            <title>source/Zhihu/title</title>
             <clipPath id="clip_path_15">
               <rect x="0" y="0" width="170" height="28"/>
             </clipPath>
-            <text clip-path="url(#clip_path_15)" transform="translate(94 526.762)" fill="#20242b">
-              <tspan font-family="Helvetica Neue" font-size="17" fill="#20242b" x="0" y="16" xml:space="preserve">OSS Insight</tspan>
+            <text clip-path="url(#clip_path_15)" transform="translate(94 559.762)" fill="#20242b">
+              <tspan font-family="Helvetica Neue" font-size="17" fill="#20242b" x="0" y="16" xml:space="preserve">Zhihu</tspan>
             </text>
           </g>
         </g>
-        <g id="Group_65">
+        <g id="Group_65" transform="translate(0 28)">
           <title>source/GDELT</title>
-          <g id="Group_63">
+          <g id="Group_340">
             <title>source/GDELT/icon</title>
-            <g id="Graphic_60">
-              <title>source/GDELT/icon/circle</title>
-              <circle cx="66" cy="576" r="9.16668131410075" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_341">
+              <title>source/GDELT/icon/shape</title>
+              <path d="M 66 565.5 C 71.799 565.5 76.5 570.201 76.5 576 C 76.5 581.799 71.799 586.5 66 586.5 C 60.201 586.5 55.5 581.799 55.5 576 C 55.5 570.201 60.201 565.5 66 565.5 L 66 565.5 Z" fill="#20242b"/>
             </g>
-            <g id="Line_61">
-              <title>source/GDELT/icon/stroke</title>
-              <line x1="56.83333" y1="576" x2="75.16667" y2="576" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_342">
+              <title>source/GDELT/icon/shape</title>
+              <path d="M 58.125 572.15 C 59.35 569.525 61.975 567.6875 64.95 567.3375 L 65.65 569.0875 L 63.375 569.9625 L 63.025 571.7125 L 60.925 572.4125 L 61.45 573.9875 L 63.725 574.425 L 64.5125 576.0875 L 67.05 577.05 L 66.4375 579.15 L 64.6 580.2875 L 63.8125 583.7875 L 62.9375 582.5625 L 62.0625 579.2375 L 60.6625 578.3625 L 60.925 576.175 L 58.2125 574.3375 L 58.125 572.15 Z" fill="#ffffff"/>
             </g>
-            <g id="Line_62">
-              <title>source/GDELT/icon/stroke</title>
-              <path d="M 66 566.8333 L 63.20986 570.321 C 62.64246 571.03026 62.33333 571.9115 62.33333 572.8198 L 62.33333 579.1802 C 62.33333 580.0885 62.64246 580.96974 63.20986 581.679 L 64.16667 582.875 C 64.976684 583.8875 66.454145 584.0517 67.46667 583.2417 C 67.60205 583.13336 67.725025 583.0104 67.83333 582.875 L 68.79014 581.679 C 69.35754 580.96974 69.66667 580.0885 69.66667 579.1802 L 69.66667 572.8198 C 69.66667 571.9115 69.35754 571.03026 68.79014 570.321 L 66 566.8333" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_343">
+              <title>source/GDELT/icon/shape</title>
+              <path d="M 68.625 574.95 L 71.95 574.6 L 73 576.0875 L 74.575 576.6125 C 74.4 579.5 72.3 582.65 69.5875 583.6125 L 69.85 580.1125 L 67.75 579.2375 L 67.1375 577.1375 L 68.625 574.95 Z" fill="#ffffff"/>
+            </g>
+            <g id="Line_344">
+              <title>source/GDELT/icon/shape</title>
+              <path d="M 68.45 567.775 C 71.075 568.5625 73.0875 570.4875 74.1375 572.85 L 72.5625 573.2875 L 71.8625 572.2375 L 70.025 572.2375 L 69.4125 573.4625 L 67.4875 573.55 L 66.875 571.975 L 69.2375 571.1875 L 68.625 570.1375 L 67.4 569.7 L 68.45 567.775 Z" fill="#ffffff"/>
             </g>
           </g>
           <g id="Graphic_64">
@@ -351,33 +384,41 @@
             </text>
           </g>
         </g>
-        <g id="Group_74">
+        <g id="Group_74" transform="translate(0 23)">
           <title>source/Google News</title>
-          <g id="Group_72">
+          <g id="Group_345">
             <title>source/Google News/icon</title>
-            <g id="Graphic_66">
+            <g id="Line_346">
               <title>source/Google News/icon/shape</title>
-              <path d="M 57.83333 606.75 L 74.16667 606.75 C 74.71895 606.75 75.16667 607.1977 75.16667 607.75 L 75.16667 622.25 C 75.16667 622.8023 74.71895 623.25 74.16667 623.25 L 57.83333 623.25 C 57.28105 623.25 56.83333 622.8023 56.83333 622.25 L 56.83333 607.75 C 56.83333 607.1977 57.28105 606.75 57.83333 606.75 Z" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+              <path d="M 74.8805 623.8167 C 74.8798 624.1407 74.6173 624.4032 74.2932 624.4039 L 57.7052 624.4039 C 57.3812 624.4033 57.1186 624.1407 57.118 623.8167 L 57.118 611.2772 C 57.1187 610.9531 57.3812 610.6906 57.7052 610.6899 L 74.2931 610.6899 C 74.6172 610.6906 74.8797 610.9531 74.8804 611.2772 L 74.8804 623.8167 L 74.8805 623.8167 Z" fill="#20242b"/>
             </g>
-            <g id="Graphic_67">
+            <g id="Line_347">
               <title>source/Google News/icon/shape</title>
-              <path d="M 60.58333 609.5 L 64.08333 609.5 C 64.63562 609.5 65.08333 609.9477 65.08333 610.5 L 65.08333 613.0833 C 65.08333 613.6356 64.63562 614.0833 64.08333 614.0833 L 60.58333 614.0833 C 60.03105 614.0833 59.58333 613.6356 59.58333 613.0833 L 59.58333 610.5 C 59.58333 609.9477 60.03105 609.5 60.58333 609.5 Z" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+              <path d="M 56.6755 610.8348 C 56.677 610.5111 56.9391 610.249 57.2628 610.2475 L 68.9108 610.2475 L 67.6945 606.9026 C 67.5974 606.6059 67.2798 606.4425 66.9819 606.5358 L 54.8523 610.9509 C 54.5619 611.0707 54.4234 611.4031 54.5429 611.6936 L 56.6755 617.5509 L 56.6755 610.8348 Z" fill="#20242b"/>
             </g>
-            <g id="Line_68">
-              <title>source/Google News/icon/stroke</title>
-              <line x1="67.83333" y1="609.5" x2="72.41667" y2="609.5" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_348">
+              <title>source/Google News/icon/shape</title>
+              <path d="M 72.7909 608.9332 L 72.7909 606.1782 C 72.7895 605.8557 72.5273 605.5953 72.2049 605.5961 L 59.7934 605.5961 C 59.4705 605.5931 59.2064 605.8526 59.2035 606.1755 L 59.2035 608.8941 L 67.2443 605.9693 C 67.5437 605.8766 67.8618 606.0435 67.9556 606.3426 L 68.4776 607.7782 L 72.7909 608.9332 L 72.7909 608.9332 Z" fill="#20242b"/>
             </g>
-            <g id="Line_69">
-              <title>source/Google News/icon/stroke</title>
-              <line x1="67.83333" y1="613.1667" x2="72.41667" y2="613.1667" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_349">
+              <title>source/Google News/icon/shape</title>
+              <path d="M 62.3096 616.9596 L 62.3096 618.1342 L 64.0063 618.1342 C 63.8667 618.852 63.2349 619.3728 62.3096 619.3728 C 61.2645 619.334 60.4488 618.4553 60.4876 617.4101 C 60.5244 616.4194 61.319 615.6248 62.3096 615.588 C 62.7561 615.5805 63.1876 615.7493 63.5103 616.0579 L 64.4056 615.1639 C 63.8388 614.6309 63.0876 614.3381 62.3096 614.3469 C 60.5798 614.3469 59.1774 615.7492 59.1774 617.4791 C 59.1774 619.209 60.5798 620.6113 62.3096 620.6113 C 64.1198 620.6113 65.3114 619.3389 65.3114 617.547 C 65.3105 617.3485 65.2939 617.1503 65.2618 616.9544 L 62.3096 616.9596 L 62.3096 616.9596 Z" fill="#ffffff"/>
             </g>
-            <g id="Line_70">
-              <title>source/Google News/icon/stroke</title>
-              <line x1="59.58333" y1="617.75" x2="72.41667" y2="617.75" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_350">
+              <title>source/Google News/icon/shape</title>
+              <path d="M 77.0991 610.5372 L 68.6629 608.2676 L 69.3833 610.2474 L 74.7343 610.2474 C 75.0583 610.2481 75.3208 610.5106 75.3215 610.8347 L 75.3215 619.2631 L 77.475 611.2457 C 77.5665 610.9463 77.3984 610.6293 77.0991 610.5372 Z" fill="#20242b"/>
             </g>
-            <g id="Line_71">
-              <title>source/Google News/icon/stroke</title>
-              <line x1="59.58333" y1="620.5" x2="69.66667" y2="620.5" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
+            <g id="Line_351">
+              <title>source/Google News/icon/shape</title>
+              <path d="M 72.7584 618.0599 L 72.7584 616.9087 C 72.7587 616.8883 72.7509 616.8686 72.7367 616.8539 C 72.7225 616.8392 72.7031 616.8307 72.6826 616.8304 L 66.7496 616.8304 L 66.7496 618.1356 L 72.6813 618.1356 C 72.7231 618.1363 72.7576 618.103 72.7584 618.0612 L 72.7584 618.0573 L 72.7584 618.0599 L 72.7584 618.0599 Z" fill="#ffffff"/>
+            </g>
+            <g id="Line_352">
+              <title>source/Google News/icon/shape</title>
+              <path d="M 71.9753 615.5802 L 71.9753 614.4239 C 71.9753 614.3813 71.9409 614.3469 71.8983 614.3469 L 66.7497 614.3469 L 66.7497 615.6521 L 71.8983 615.6521 C 71.9401 615.6514 71.974 615.6181 71.9753 615.5763 L 71.9753 615.5802 Z" fill="#ffffff"/>
+            </g>
+            <g id="Line_353">
+              <title>source/Google News/icon/shape</title>
+              <path d="M 71.9753 620.5395 L 71.9753 619.3937 C 71.9753 619.3512 71.9409 619.3167 71.8983 619.3167 L 66.7497 619.3167 L 66.7497 620.6219 L 71.8983 620.6219 C 71.9416 620.6212 71.9761 620.5856 71.9754 620.5423 L 71.9753 620.5395 Z" fill="#ffffff"/>
             </g>
           </g>
           <g id="Graphic_73">
@@ -391,16 +432,19 @@
           </g>
         </g>
       </g>
+      <g id="Graphic_83">
+        <title>pipeline-boundary</title>
+        <rect x="352" y="40" width="384" height="716" rx="8" fill="#efede7"/>
+      </g>
       <g id="Graphic_76">
         <title>pipeline-heading</title>
-        <clipPath id="clip_path_18">
-          <rect x="0" y="0" width="344" height="32"/>
-        </clipPath>
-        <text clip-path="url(#clip_path_18)" transform="translate(372 48.651917)" fill="#20242b">
-          <tspan font-family="Helvetica Neue" font-weight="bold" font-size="24" fill="#20242b" x="0" y="23" xml:space="preserve">Processing</tspan>
-        </text>
+        <text x="372" y="80.65" font-family="Helvetica Neue" font-weight="bold" font-size="24" fill="#20242b">Processing</text>
       </g>
-      <g id="Group_82">
+      <g id="Line_354">
+        <title>processing/divider</title>
+        <line x1="372" y1="96" x2="716" y2="96" stroke="#d7d4cc" stroke-width="1"/>
+      </g>
+      <g id="Group_82" transform="translate(0 6)">
         <title>entry</title>
         <g id="Graphic_77">
           <title>entry/box</title>
@@ -423,22 +467,17 @@
             <rect x="0" y="0" width="266" height="32"/>
           </clipPath>
           <text clip-path="url(#clip_path_19)" transform="translate(433 116.25344)" fill="#20242b">
-            <tspan font-family="Helvetica Neue" font-weight="bold" font-size="17" fill="#20242b" x="0" y="17" xml:space="preserve">CLI  /  MCP tools</tspan>
+            <tspan font-family="Helvetica Neue" font-weight="bold" font-size="17" fill="#20242b" x="0" y="17" xml:space="preserve">CLI / MCP tools</tspan>
           </text>
         </g>
-      </g>
-      <g id="Graphic_83">
-        <title>pipeline-boundary</title>
-        <path d="M 354 179 L 734 179 C 738.4183 179 742 182.58172 742 187 L 742 747 C 742 751.4183 738.4183 755 734 755 L 354 755 C 349.58172 755 346 751.4183 346 747 L 346 187 C 346 182.58172 349.58172 179 354 179 Z" fill="#efede7"/>
       </g>
       <g id="Group_91">
         <title>collect</title>
         <g id="Graphic_84">
           <title>collect/box</title>
-          <path d="M 375 198 L 713 198 C 714.65685 198 716 199.34315 716 201 L 716 259 C 716 260.65685 714.65685 262 713 262 L 375 262 C 373.34315 262 372 260.65685 372 259 L 372 201 C 372 199.34315 373.34315 198 375 198 Z" fill="white"/>
-          <path d="M 375 198 L 713 198 C 714.65685 198 716 199.34315 716 201 L 716 259 C 716 260.65685 714.65685 262 713 262 L 375 262 C 373.34315 262 372 260.65685 372 259 L 372 201 C 372 199.34315 373.34315 198 375 198 Z" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>
+          <rect x="372" y="192" width="344" height="76" rx="3" fill="white" stroke="#20242b" stroke-width="1.9"/>
         </g>
-        <g id="Group_88">
+        <g id="Group_88" transform="translate(0 1)">
           <title>collect/icon</title>
           <g id="Line_85">
             <title>collect/icon/stroke</title>
@@ -455,31 +494,20 @@
         </g>
         <g id="Graphic_89">
           <title>collect/title</title>
-          <clipPath id="clip_path_20">
-            <rect x="0" y="0" width="269" height="27"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_20)" transform="translate(432 207.72443)" fill="#20242b">
-            <tspan font-family="Helvetica Neue" font-weight="bold" font-size="19" fill="#20242b" x="0" y="19" xml:space="preserve">Collect &amp; merge</tspan>
-          </text>
+          <text x="432" y="226" font-family="Helvetica Neue" font-weight="bold" font-size="21" fill="#20242b">Collect &amp; merge</text>
         </g>
         <g id="Graphic_90">
           <title>collect/detail</title>
-          <clipPath id="clip_path_21">
-            <rect x="0" y="0" width="269" height="25"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_21)" transform="translate(432 236.304)" fill="#676a70">
-            <tspan font-family="Helvetica Neue" font-size="14" fill="#676a70" x="0" y="13" xml:space="preserve">Concurrent fetch · URL dedup</tspan>
-          </text>
+          <text x="432" y="249" font-family="Helvetica Neue" font-size="14" fill="#676a70">Concurrent fetch · URL dedup</text>
         </g>
       </g>
       <g id="Group_101">
         <title>route</title>
         <g id="Graphic_92">
           <title>route/box</title>
-          <path d="M 375 304 L 713 304 C 714.65685 304 716 305.34315 716 307 L 716 365 C 716 366.65685 714.65685 368 713 368 L 375 368 C 373.34315 368 372 366.65685 372 365 L 372 307 C 372 305.34315 373.34315 304 375 304 Z" fill="white"/>
-          <path d="M 375 304 L 713 304 C 714.65685 304 716 305.34315 716 307 L 716 365 C 716 366.65685 714.65685 368 713 368 L 375 368 C 373.34315 368 372 366.65685 372 365 L 372 307 C 372 305.34315 373.34315 304 375 304 Z" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>
+          <rect x="372" y="309" width="344" height="76" rx="3" fill="white" stroke="#20242b" stroke-width="1.9"/>
         </g>
-        <g id="Group_98">
+        <g id="Group_98" transform="translate(0 11)">
           <title>route/icon</title>
           <g id="Graphic_93">
             <title>route/icon/circle</title>
@@ -504,31 +532,20 @@
         </g>
         <g id="Graphic_99">
           <title>route/title</title>
-          <clipPath id="clip_path_22">
-            <rect x="0" y="0" width="269" height="27"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_22)" transform="translate(432 313.72443)" fill="#20242b">
-            <tspan font-family="Helvetica Neue" font-weight="bold" font-size="19" fill="#20242b" x="0" y="19" xml:space="preserve">Route to one profile</tspan>
-          </text>
+          <text x="432" y="343" font-family="Helvetica Neue" font-weight="bold" font-size="21" fill="#20242b">Assign a profile</text>
         </g>
         <g id="Graphic_100">
           <title>route/detail</title>
-          <clipPath id="clip_path_23">
-            <rect x="0" y="0" width="269" height="25"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_23)" transform="translate(432 342.304)" fill="#676a70">
-            <tspan font-family="Helvetica Neue" font-size="14" fill="#676a70" x="0" y="13" xml:space="preserve">Fixed · auto · candidate list</tspan>
-          </text>
+          <text x="432" y="366" font-family="Helvetica Neue" font-size="14" fill="#676a70">Fixed · AI match · candidate list</text>
         </g>
       </g>
       <g id="Group_107">
         <title>analyze</title>
         <g id="Graphic_102">
           <title>analyze/box</title>
-          <path d="M 375 410 L 713 410 C 714.65685 410 716 411.34315 716 413 L 716 489 C 716 490.65685 714.65685 492 713 492 L 375 492 C 373.34315 492 372 490.65685 372 489 L 372 413 C 372 411.34315 373.34315 410 375 410 Z" fill="white"/>
-          <path d="M 375 410 L 713 410 C 714.65685 410 716 411.34315 716 413 L 716 489 C 716 490.65685 714.65685 492 713 492 L 375 492 C 373.34315 492 372 490.65685 372 489 L 372 413 C 372 411.34315 373.34315 410 375 410 Z" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>
+          <rect x="372" y="426" width="344" height="76" rx="3" fill="white" stroke="#20242b" stroke-width="1.9"/>
         </g>
-        <g id="Group_104">
+        <g id="Group_104" transform="translate(0 22.5)">
           <title>analyze/icon</title>
           <g id="Line_103">
             <title>analyze/icon/stroke</title>
@@ -537,32 +554,20 @@
         </g>
         <g id="Graphic_105">
           <title>analyze/title</title>
-          <clipPath id="clip_path_24">
-            <rect x="0" y="0" width="269" height="27"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_24)" transform="translate(432 419.72443)" fill="#20242b">
-            <tspan font-family="Helvetica Neue" font-weight="bold" font-size="19" fill="#20242b" x="0" y="19" xml:space="preserve">Analyze &amp; select</tspan>
-          </text>
+          <text x="432" y="460" font-family="Helvetica Neue" font-weight="bold" font-size="21" fill="#20242b">Analyze &amp; select</text>
         </g>
         <g id="Graphic_106">
           <title>analyze/detail</title>
-          <clipPath id="clip_path_25">
-            <rect x="0" y="0" width="269" height="43"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_25)" transform="translate(432 449.108)" fill="#676a70">
-            <tspan font-family="Helvetica Neue" font-size="14" fill="#676a70" x="0" y="13" xml:space="preserve">Score · threshold · topic dedup</tspan>
-            <tspan font-family="Helvetica Neue" font-size="14" fill="#676a70" x="0" y="29.392" xml:space="preserve">Category quotas · item limit</tspan>
-          </text>
+          <text x="432" y="483" font-family="Helvetica Neue" font-size="14" fill="#676a70">Score thresholds · topic dedup · quotas</text>
         </g>
       </g>
       <g id="Group_114">
         <title>enrich</title>
         <g id="Graphic_108">
           <title>enrich/box</title>
-          <path d="M 375 534 L 713 534 C 714.65685 534 716 535.34315 716 537 L 716 595 C 716 596.65685 714.65685 598 713 598 L 375 598 C 373.34315 598 372 596.65685 372 595 L 372 537 C 372 535.34315 373.34315 534 375 534 Z" fill="white"/>
-          <path d="M 375 534 L 713 534 C 714.65685 534 716 535.34315 716 537 L 716 595 C 716 596.65685 714.65685 598 713 598 L 375 598 C 373.34315 598 372 596.65685 372 595 L 372 537 C 372 535.34315 373.34315 534 375 534 Z" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>
+          <rect x="372" y="543" width="344" height="76" rx="3" fill="white" stroke="#20242b" stroke-width="1.9"/>
         </g>
-        <g id="Group_111">
+        <g id="Group_111" transform="translate(0 15)">
           <title>enrich/icon</title>
           <g id="Line_109">
             <title>enrich/icon/stroke</title>
@@ -575,36 +580,20 @@
         </g>
         <g id="Graphic_112">
           <title>enrich/title</title>
-          <clipPath id="clip_path_26">
-            <rect x="0" y="0" width="269" height="27"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_26)" transform="translate(432 543.72443)" fill="#20242b">
-            <tspan font-family="Helvetica Neue" font-weight="bold" font-size="19" fill="#20242b" x="0" y="19" xml:space="preserve">Enrich selected items</tspan>
-          </text>
+          <text x="432" y="577" font-family="Helvetica Neue" font-weight="bold" font-size="21" fill="#20242b">Enrich selected items</text>
         </g>
         <g id="Graphic_113">
           <title>enrich/detail</title>
-          <clipPath id="clip_path_27">
-            <rect x="0" y="0" width="269" height="25"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_27)" transform="translate(432 572.304)" fill="#676a70">
-            <tspan font-family="Helvetica Neue" font-size="14" fill="#676a70" x="0" y="13" xml:space="preserve">Content blocks · optional search</tspan>
-          </text>
+          <text x="432" y="600" font-family="Helvetica Neue" font-size="14" fill="#676a70">Content blocks · optional tools</text>
         </g>
       </g>
       <g id="Group_124">
         <title>render</title>
-        <g id="Graphic_115">
-          <title>render/paper-back</title>
-          <path d="M 382 660 L 714 660 C 715.1046 660 716 660.8954 716 662 L 716 728 C 716 729.1046 715.1046 730 714 730 L 382 730 C 380.89543 730 380 729.1046 380 728 L 380 662 C 380 660.8954 380.89543 660 382 660 Z" fill="white"/>
-          <path d="M 382 660 L 714 660 C 715.1046 660 716 660.8954 716 662 L 716 728 C 716 729.1046 715.1046 730 714 730 L 382 730 C 380.89543 730 380 729.1046 380 728 L 380 662 C 380 660.8954 380.89543 660 382 660 Z" stroke="#d7d4cc" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"/>
-        </g>
         <g id="Graphic_116">
           <title>render/box</title>
-          <path d="M 375 666 L 713 666 C 714.65685 666 716 667.34315 716 669 L 716 733 C 716 734.65685 714.65685 736 713 736 L 375 736 C 373.34315 736 372 734.65685 372 733 L 372 669 C 372 667.34315 373.34315 666 375 666 Z" fill="white"/>
-          <path d="M 375 666 L 713 666 C 714.65685 666 716 667.34315 716 669 L 716 733 C 716 734.65685 714.65685 736 713 736 L 375 736 C 373.34315 736 372 734.65685 372 733 L 372 669 C 372 667.34315 373.34315 666 375 666 Z" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"/>
+          <rect x="372" y="660" width="344" height="76" rx="3" fill="white" stroke="#20242b" stroke-width="1.9"/>
         </g>
-        <g id="Group_121">
+        <g id="Group_121" transform="translate(0 0.5)">
           <title>render/icon</title>
           <g id="Line_117">
             <title>render/icon/stroke</title>
@@ -625,26 +614,16 @@
         </g>
         <g id="Graphic_122">
           <title>render/title</title>
-          <clipPath id="clip_path_28">
-            <rect x="0" y="0" width="269" height="27"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_28)" transform="translate(432 675.7244)" fill="#20242b">
-            <tspan font-family="Helvetica Neue" font-weight="bold" font-size="19" fill="#20242b" x="0" y="19" xml:space="preserve">Render briefing</tspan>
-          </text>
+          <text x="432" y="694" font-family="Helvetica Neue" font-weight="bold" font-size="21" fill="#20242b">Render briefing</text>
         </g>
         <g id="Graphic_123">
           <title>render/detail</title>
-          <clipPath id="clip_path_29">
-            <rect x="0" y="0" width="269" height="31"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_29)" transform="translate(432 707.304)" fill="#676a70">
-            <tspan font-family="Helvetica Neue" font-size="14" fill="#676a70" x="0" y="13" xml:space="preserve">Multilingual · grouped by profile</tspan>
-          </text>
+          <text x="432" y="717" font-family="Helvetica Neue" font-size="14" fill="#676a70">Multilingual · grouped by profile</text>
         </g>
       </g>
       <g id="Line_125">
         <title>invoke</title>
-        <line x1="544" y1="149" x2="544" y2="177.556" marker-end="url(#FilledArrow_Marker)" stroke="#676a70" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="14.4,9.0" stroke-width="1.8"/>
+        <line x1="544" y1="155" x2="544" y2="171.556" marker-end="url(#FilledArrow_Marker)" stroke="#676a70" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="14.4,9.0" stroke-width="1.8"/>
       </g>
       <g id="Line_126">
         <title>source-merge</title>
@@ -652,121 +631,39 @@
       </g>
       <g id="Line_127">
         <title>collect-to-route</title>
-        <line x1="544" y1="262" x2="544" y2="279.268" marker-end="url(#FilledArrow_Marker_2)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4"/>
+        <line x1="544" y1="268" x2="544" y2="284.268" marker-end="url(#FilledArrow_Marker_2)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4"/>
       </g>
       <g id="Line_128">
         <title>route-to-analyze</title>
-        <line x1="544" y1="368" x2="544" y2="385.268" marker-end="url(#FilledArrow_Marker_2)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4"/>
+        <line x1="544" y1="385" x2="544" y2="401.268" marker-end="url(#FilledArrow_Marker_2)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4"/>
       </g>
       <g id="Line_129">
         <title>analyze-to-enrich</title>
-        <line x1="544" y1="492" x2="544" y2="509.268" marker-end="url(#FilledArrow_Marker_2)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4"/>
+        <line x1="544" y1="502" x2="544" y2="518.268" marker-end="url(#FilledArrow_Marker_2)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4"/>
       </g>
       <g id="Line_130">
         <title>enrich-to-render</title>
-        <line x1="544" y1="598" x2="544" y2="635.268" marker-end="url(#FilledArrow_Marker_2)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4"/>
-      </g>
-      <g id="Graphic_131">
-        <title>selected-label</title>
-        <clipPath id="clip_path_30">
-          <rect x="0" y="0" width="149" height="23"/>
-        </clipPath>
-        <text clip-path="url(#clip_path_30)" transform="translate(561 501.332)" fill="#676a70">
-          <tspan font-family="Helvetica Neue" font-size="12" fill="#676a70" x="0" y="11" xml:space="preserve">selected items</tspan>
-        </text>
+        <line x1="544" y1="619" x2="544" y2="635.268" marker-end="url(#FilledArrow_Marker_2)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4"/>
       </g>
       <g id="Line_150">
         <title>profile-bus</title>
-        <path d="M 784 190 L 766 190 C 763.7909 190 762 191.79086 762 194 L 762 566" stroke="#eb542b" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="19.2,12.0" stroke-width="2.4"/>
+        <path d="M 784 190 L 766 190 C 763.7909 190 762 191.79086 762 194 L 762 581" stroke="#eb542b" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="19.2,12.0" stroke-width="2.4"/>
       </g>
       <g id="Line_151">
         <title>profile-match</title>
-        <line x1="762" y1="336" x2="738.052" y2="336" marker-end="url(#FilledArrow_Marker_3)" stroke="#eb542b" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="19.2,12.0" stroke-width="2.4"/>
+        <line x1="762" y1="347" x2="738.052" y2="347" marker-end="url(#FilledArrow_Marker_3)" stroke="#eb542b" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="19.2,12.0" stroke-width="2.4"/>
       </g>
       <g id="Line_152">
         <title>profile-score</title>
-        <line x1="762" y1="451" x2="738.052" y2="451" marker-end="url(#FilledArrow_Marker_3)" stroke="#eb542b" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="19.2,12.0" stroke-width="2.4"/>
+        <line x1="762" y1="464" x2="738.052" y2="464" marker-end="url(#FilledArrow_Marker_3)" stroke="#eb542b" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="19.2,12.0" stroke-width="2.4"/>
       </g>
       <g id="Line_153">
         <title>profile-blocks</title>
-        <line x1="762" y1="566" x2="738.052" y2="566" marker-end="url(#FilledArrow_Marker_3)" stroke="#eb542b" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="19.2,12.0" stroke-width="2.4"/>
-      </g>
-      <g id="Graphic_154">
-        <title>delivery-heading</title>
-        <clipPath id="clip_path_31">
-          <rect x="0" y="0" width="292" height="34"/>
-        </clipPath>
-        <text clip-path="url(#clip_path_31)" transform="translate(872 356.6519)" fill="#20242b">
-          <tspan font-family="Helvetica Neue" font-weight="bold" font-size="24" fill="#20242b" x="0" y="23" xml:space="preserve">Delivery</tspan>
-        </text>
+        <line x1="762" y1="581" x2="738.052" y2="581" marker-end="url(#FilledArrow_Marker_3)" stroke="#eb542b" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="19.2,12.0" stroke-width="2.4"/>
       </g>
       <g id="Line_202">
         <title>render-to-delivery</title>
-        <line x1="716" y1="701" x2="832" y2="701" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4"/>
-      </g>
-      <g id="Line_203">
-        <title>delivery-bus</title>
-        <line x1="832" y1="431" x2="832" y2="762" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
-      </g>
-      <g id="Line_204">
-        <title>output-edge/Markdown files</title>
-        <line x1="832" y1="431" x2="851.412" y2="431" marker-end="url(#FilledArrow_Marker_4)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
-      </g>
-      <g id="Graphic_205">
-        <title>junction</title>
-        <circle cx="832" cy="431" r="3.00000479370571" fill="#2852e6"/>
-      </g>
-      <g id="Line_206">
-        <title>output-edge/GitHub Pages</title>
-        <line x1="832" y1="471" x2="851.412" y2="471" marker-end="url(#FilledArrow_Marker_4)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
-      </g>
-      <g id="Graphic_207">
-        <title>junction</title>
-        <circle cx="832" cy="471" r="3.00000479370571" fill="#2852e6"/>
-      </g>
-      <g id="Line_208">
-        <title>output-edge/Email · SMTP / IMAP</title>
-        <line x1="832" y1="511" x2="851.412" y2="511" marker-end="url(#FilledArrow_Marker_4)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
-      </g>
-      <g id="Graphic_209">
-        <title>junction</title>
-        <circle cx="832" cy="511" r="3.00000479370572" fill="#2852e6"/>
-      </g>
-      <g id="Line_210">
-        <title>output-edge/Feishu / Lark</title>
-        <line x1="832" y1="642" x2="851.412" y2="642" marker-end="url(#FilledArrow_Marker_4)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
-      </g>
-      <g id="Graphic_211">
-        <title>junction</title>
-        <circle cx="832" cy="642" r="3.00000479370575" fill="#2852e6"/>
-      </g>
-      <g id="Line_212">
-        <title>output-edge/DingTalk</title>
-        <line x1="832" y1="682" x2="851.412" y2="682" marker-end="url(#FilledArrow_Marker_4)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
-      </g>
-      <g id="Graphic_213">
-        <title>junction</title>
-        <circle cx="832" cy="682" r="3.00000479370576" fill="#2852e6"/>
-      </g>
-      <g id="Line_214">
-        <title>output-edge/Slack / Discord</title>
-        <line x1="832" y1="722" x2="851.412" y2="722" marker-end="url(#FilledArrow_Marker_4)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
-      </g>
-      <g id="Graphic_215">
-        <title>junction</title>
-        <circle cx="832" cy="722" r="3.00000479370574" fill="#2852e6"/>
-      </g>
-      <g id="Line_216">
-        <title>output-edge/Custom endpoints</title>
-        <line x1="832" y1="762" x2="851.412" y2="762" marker-end="url(#FilledArrow_Marker_4)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
-      </g>
-      <g id="Graphic_217">
-        <title>junction</title>
-        <circle cx="832" cy="762" r="3.00000479370576" fill="#2852e6"/>
-      </g>
-      <g id="Graphic_218">
-        <title>junction</title>
-        <circle cx="832" cy="701" r="3.00000479370574" fill="#2852e6"/>
+        <path d="M 716 698 L 793 698 C 795.20914 698 797 696.20914 797 694 L 797 554 C 797 551.79086 798.79086 550 801 550 L 847.268 550" marker-end="url(#FilledArrow_Marker_2)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4"/>
       </g>
       <g id="Group_222">
         <title>runtime-configuration</title>
@@ -797,7 +694,7 @@
       </g>
       <g id="Line_223">
         <title>runtime-to-pipeline</title>
-        <line x1="288" y1="748" x2="326.556" y2="748" marker-end="url(#FilledArrow_Marker)" stroke="#676a70" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="14.4,9.0" stroke-width="1.8"/>
+        <line x1="288" y1="748" x2="332.556" y2="748" marker-end="url(#FilledArrow_Marker)" stroke="#676a70" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="14.4,9.0" stroke-width="1.8"/>
       </g>
       <g id="Line_224">
         <title>legend-data</title>
@@ -829,10 +726,17 @@
         <title>delivery</title>
         <g id="Graphic_155">
           <title>delivery/box</title>
-          <path d="M 880 402 L 1160 402 C 1164.4183 402 1168 405.5817 1168 410 L 1168 779 C 1168 783.4183 1164.4183 787 1160 787 L 880 787 C 875.5817 787 872 783.4183 872 779 L 872 410 C 872 405.5817 875.5817 402 880 402 Z" fill="white"/>
-          <path d="M 880 402 L 1160 402 C 1164.4183 402 1168 405.5817 1168 410 L 1168 779 C 1168 783.4183 1164.4183 787 1160 787 L 880 787 C 875.5817 787 872 783.4183 872 779 L 872 410 C 872 405.5817 875.5817 402 880 402 Z" stroke="#d7d4cc" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"/>
+          <rect x="872" y="346" width="296" height="450" rx="8" fill="white" stroke="#d7d4cc" stroke-width="1.7"/>
         </g>
-        <g id="Group_162">
+        <g id="Graphic_154">
+          <title>delivery-heading</title>
+          <text x="892" y="386.65" font-family="Helvetica Neue" font-weight="bold" font-size="24" fill="#20242b">Delivery</text>
+        </g>
+        <g id="Line_360">
+          <title>delivery/divider</title>
+          <line x1="892" y1="403" x2="1148" y2="403" stroke="#d7d4cc" stroke-width="1"/>
+        </g>
+        <g id="Group_162" transform="translate(0 -7)">
           <title>output/Markdown files</title>
           <g id="Group_160">
             <title>output/Markdown files/icon</title>
@@ -863,7 +767,7 @@
             </text>
           </g>
         </g>
-        <g id="Group_168">
+        <g id="Group_168" transform="translate(0 -13)">
           <title>output/GitHub Pages</title>
           <g id="Group_166">
             <title>output/GitHub Pages/icon</title>
@@ -890,115 +794,118 @@
             </text>
           </g>
         </g>
-        <g id="Group_173">
-          <title>output/Email · SMTP / IMAP</title>
+        <g id="Group_173" transform="translate(0 -19)">
+          <title>output/Email</title>
           <g id="Group_171">
-            <title>output/Email · SMTP / IMAP/icon</title>
+            <title>output/Email/icon</title>
             <g id="Graphic_169">
-              <title>output/Email · SMTP / IMAP/icon/shape</title>
+              <title>output/Email/icon/shape</title>
               <path d="M 895.9167 503.66667 L 914.0833 503.66667 C 914.6356 503.66667 915.0833 504.1144 915.0833 504.66667 L 915.0833 517.33333 C 915.0833 517.8856 914.6356 518.33333 914.0833 518.33333 L 895.9167 518.33333 C 895.3644 518.33333 894.9167 517.8856 894.9167 517.33333 L 894.9167 504.66667 C 894.9167 504.1144 895.3644 503.66667 895.9167 503.66667 Z" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
             </g>
             <g id="Line_170">
-              <title>output/Email · SMTP / IMAP/icon/stroke</title>
+              <title>output/Email/icon/stroke</title>
               <path d="M 894.9167 504.58333 L 902.6473 510.2056 C 904.0499 511.2257 905.9501 511.2257 907.3527 510.2056 L 915.0833 504.58333" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
             </g>
           </g>
           <g id="Graphic_172">
-            <title>output/Email · SMTP / IMAP/title</title>
+            <title>output/Email/title</title>
             <clipPath id="clip_path_38">
               <rect x="0" y="0" width="219" height="34"/>
             </clipPath>
             <text clip-path="url(#clip_path_38)" transform="translate(933 500.762)" fill="#20242b">
-              <tspan font-family="Helvetica Neue" font-size="17" fill="#20242b" x="0" y="16" xml:space="preserve">Email · SMTP / IMAP</tspan>
+              <tspan font-family="Helvetica Neue" font-size="17" fill="#20242b" x="0" y="16" xml:space="preserve">Email</tspan>
+            </text>
+          </g>
+        </g>
+        <g id="Group_251">
+          <title>output/WeCom</title>
+          <g id="Group_267">
+            <title>output/WeCom/icon</title>
+            <g id="Line_268"><title>output/WeCom/icon/path</title><path d="M 911.5 595.9 C 910 592 906.9 590 902.9 590 C 897.9 590 894 593.4 894 597.5 C 894 599.9 895.5 602 897.4 603.4 L 896.7 606.3 L 900 604.6 C 901.1 604.9 902.3 605.2 903.7 605" fill="none" stroke="#20242b" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></g>
+            <g id="Line_269"><title>output/WeCom/icon/path</title><path d="M 906.3 602.2 L 908.4 600.9" fill="none" stroke="#20242b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>
+            <g id="Graphic_270"><title>output/WeCom/icon/shape</title><circle cx="906.3" cy="602.2" r="1.64" fill="#20242b"/></g>
+            <g id="Line_271"><title>output/WeCom/icon/path</title><path d="M 911.2 599.3 L 912.6 601.5" fill="none" stroke="#20242b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>
+            <g id="Graphic_272"><title>output/WeCom/icon/shape</title><circle cx="911.2" cy="599.3" r="1.64" fill="#20242b"/></g>
+            <g id="Line_273"><title>output/WeCom/icon/path</title><path d="M 914.4 604.2 L 912.3 605.6" fill="none" stroke="#20242b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>
+            <g id="Graphic_274"><title>output/WeCom/icon/shape</title><circle cx="914.4" cy="604.2" r="1.64" fill="#20242b"/></g>
+            <g id="Line_275"><title>output/WeCom/icon/path</title><path d="M 909.4 607.3 L 908 605.1" fill="none" stroke="#20242b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>
+            <g id="Graphic_276"><title>output/WeCom/icon/shape</title><circle cx="909.4" cy="607.3" r="1.64" fill="#20242b"/></g>
+          </g>
+          <g id="Graphic_252">
+            <title>output/WeCom/title</title>
+            <text transform="translate(933 588.762)" fill="#20242b">
+              <tspan font-family="Helvetica Neue" font-size="17" x="0" y="16">WeCom</tspan>
             </text>
           </g>
         </g>
         <g id="Group_180">
           <title>output/Feishu / Lark</title>
-          <g id="Group_178">
+          <g id="Group_277">
             <title>output/Feishu / Lark/icon</title>
-            <g id="Line_174">
-              <title>output/Feishu / Lark/icon/stroke</title>
-              <path d="M 896.75 633.75 L 910.1667 633.75 C 912.3758 633.75 914.1667 635.54086 914.1667 637.75 L 914.1667 642.5833 C 914.1667 644.7925 912.3758 646.5833 910.1667 646.5833 L 904.6149 646.5833 C 903.6791 646.5833 902.773 646.9114 902.0541 647.51045 L 899.4272 649.6996 C 898.9718 650.0791 898.295 650.01755 897.9154 649.56215 C 897.7547 649.36925 897.6667 649.1261 897.6667 648.875 L 897.6667 647.9583 C 897.6667 647.19894 897.0511 646.5833 896.2917 646.5833 L 896.2917 646.5833 C 895.5323 646.5833 894.9167 645.9677 894.9167 645.2083 L 894.9167 635.5833 C 894.9167 634.5708 895.7375 633.75 896.75 633.75 L 896.75 633.75" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
-            </g>
-            <g id="Graphic_175">
-              <title>output/Feishu / Lark/icon/dot</title>
-              <circle cx="900.4167" cy="640.1667" r="1.100001757692" fill="#20242b"/>
-            </g>
-            <g id="Graphic_176">
-              <title>output/Feishu / Lark/icon/dot</title>
-              <circle cx="905" cy="640.1667" r="1.100001757692" fill="#20242b"/>
-            </g>
-            <g id="Graphic_177">
-              <title>output/Feishu / Lark/icon/dot</title>
-              <circle cx="909.5833" cy="640.1667" r="1.100001757692" fill="#20242b"/>
-            </g>
+            <g id="Line_278"><title>output/Feishu / Lark/icon/path</title><path d="M 897.9 624.1 L 906.1 624.1 C 908 624.1 909 626.3 909.7 628.3 L 906.2 631.6 C 903.9 628.4 900.8 626.4 897.9 624.1" fill="#20242b"/></g>
+            <g id="Line_279"><title>output/Feishu / Lark/icon/path</title><path d="M 903.9 634.5 C 907.7 632.4 911.2 626.1 916.2 629.7 C 914.3 630.9 914.4 634.2 912.5 636 C 910 637.2 906.8 636.4 903.9 634.5" fill="#20242b"/></g>
+            <g id="Line_280"><title>output/Feishu / Lark/icon/path</title><path d="M 894.5 628 C 899.5 633.7 906.4 640.2 912.1 637.6 C 907.5 643.4 899.4 643.2 894.5 637.9 L 894.5 628" fill="#20242b"/></g>
           </g>
           <g id="Graphic_179">
             <title>output/Feishu / Lark/title</title>
-            <clipPath id="clip_path_39">
-              <rect x="0" y="0" width="219" height="34"/>
-            </clipPath>
-            <text clip-path="url(#clip_path_39)" transform="translate(933 631.762)" fill="#20242b">
-              <tspan font-family="Helvetica Neue" font-size="17" fill="#20242b" x="0" y="16" xml:space="preserve">Feishu / Lark</tspan>
+            <text transform="translate(933 622.762)" fill="#20242b">
+              <tspan font-family="Helvetica Neue" font-size="17" x="0" y="16">Feishu / Lark</tspan>
             </text>
           </g>
         </g>
         <g id="Group_185">
           <title>output/DingTalk</title>
-          <g id="Group_183">
+          <g id="Group_281">
             <title>output/DingTalk/icon</title>
-            <g id="Line_181">
-              <title>output/DingTalk/icon/stroke</title>
-              <path d="M 894.9167 679.25 L 907.4381 674.69676 C 909.5142 673.9418 911.8093 675.0128 912.5642 677.08896 C 912.8662 677.9195 912.8847 678.8266 912.6168 679.66874 L 910.2204 687.2002 C 909.8718 688.2957 908.7012 688.9012 907.6057 688.5527 C 907.0702 688.3823 906.6263 688.0026 906.375 687.5 L 904.7635 684.2769 C 904.3253 683.4007 903.5809 682.7157 902.6713 682.35186 L 894.9167 679.25" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
-            </g>
-            <g id="Line_182">
-              <title>output/DingTalk/icon/stroke</title>
-              <line x1="904.0833" y1="682.9167" x2="915.0833" y2="671.9167" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
-            </g>
+            <g id="Line_282"><title>output/DingTalk/icon/path</title><path d="M 896 656 C 901 658.4 909.6 661 912 662.5 C 914.4 663.7 911.9 666.8 909 670.7 L 912 670.7 L 905.2 678.5 L 906.9 673 L 904.5 673 L 905.6 669.6 C 902.8 670.7 901 669.7 899.5 667.7 L 905.9 666.9 C 900.2 666.8 898.3 666.8 897.1 662.9 L 905.9 664.7 C 898.8 661.9 896.2 661.8 896 656" fill="#20242b"/></g>
           </g>
           <g id="Graphic_184">
             <title>output/DingTalk/title</title>
-            <clipPath id="clip_path_40">
-              <rect x="0" y="0" width="219" height="34"/>
-            </clipPath>
-            <text clip-path="url(#clip_path_40)" transform="translate(933 671.762)" fill="#20242b">
-              <tspan font-family="Helvetica Neue" font-size="17" fill="#20242b" x="0" y="16" xml:space="preserve">DingTalk</tspan>
+            <text transform="translate(933 656.762)" fill="#20242b">
+              <tspan font-family="Helvetica Neue" font-size="17" x="0" y="16">DingTalk</tspan>
             </text>
           </g>
         </g>
         <g id="Group_192">
-          <title>output/Slack / Discord</title>
-          <g id="Group_190">
-            <title>output/Slack / Discord/icon</title>
-            <g id="Line_186">
-              <title>output/Slack / Discord/icon/stroke</title>
-              <path d="M 896.75 713.75 L 910.1667 713.75 C 912.3758 713.75 914.1667 715.5409 914.1667 717.75 L 914.1667 722.5833 C 914.1667 724.7925 912.3758 726.5833 910.1667 726.5833 L 904.6149 726.5833 C 903.6791 726.5833 902.773 726.9114 902.0541 727.51045 L 899.4272 729.6996 C 898.9718 730.0791 898.295 730.01755 897.9154 729.56215 C 897.7547 729.36925 897.6667 729.1261 897.6667 728.875 L 897.6667 727.9583 C 897.6667 727.1989 897.0511 726.5833 896.2917 726.5833 L 896.2917 726.5833 C 895.5323 726.5833 894.9167 725.9677 894.9167 725.2083 L 894.9167 715.5833 C 894.9167 714.5708 895.7375 713.75 896.75 713.75 L 896.75 713.75" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
-            </g>
-            <g id="Graphic_187">
-              <title>output/Slack / Discord/icon/dot</title>
-              <circle cx="900.4167" cy="720.1667" r="1.100001757692" fill="#20242b"/>
-            </g>
-            <g id="Graphic_188">
-              <title>output/Slack / Discord/icon/dot</title>
-              <circle cx="905" cy="720.1667" r="1.100001757692" fill="#20242b"/>
-            </g>
-            <g id="Graphic_189">
-              <title>output/Slack / Discord/icon/dot</title>
-              <circle cx="909.5833" cy="720.1667" r="1.100001757692" fill="#20242b"/>
-            </g>
+          <title>output/Slack</title>
+          <g id="Group_283">
+            <title>output/Slack/icon</title>
+            <g id="Graphic_284"><title>output/Slack/icon/shape</title><rect x="894" y="696" width="10.5" height="4.5" rx="2.25" fill="#20242b"/></g>
+            <g id="Graphic_285"><title>output/Slack/icon/shape</title><rect x="905.5" y="690" width="4.5" height="10.5" rx="2.25" fill="#20242b"/></g>
+            <g id="Graphic_286"><title>output/Slack/icon/shape</title><rect x="905.5" y="701.5" width="10.5" height="4.5" rx="2.25" fill="#20242b"/></g>
+            <g id="Graphic_287"><title>output/Slack/icon/shape</title><rect x="900" y="701.5" width="4.5" height="10.5" rx="2.25" fill="#20242b"/></g>
+            <g id="Graphic_288"><title>output/Slack/icon/shape</title><circle cx="902.25" cy="692.75" r="2.25" fill="#20242b"/></g>
+            <g id="Graphic_289"><title>output/Slack/icon/shape</title><rect x="902.25" y="692.75" width="2.25" height="2.25" rx="0" fill="#20242b"/></g>
+            <g id="Graphic_290"><title>output/Slack/icon/shape</title><circle cx="913.25" cy="698.25" r="2.25" fill="#20242b"/></g>
+            <g id="Graphic_291"><title>output/Slack/icon/shape</title><rect x="911" y="698.25" width="2.25" height="2.25" rx="0" fill="#20242b"/></g>
+            <g id="Graphic_292"><title>output/Slack/icon/shape</title><circle cx="907.75" cy="709.25" r="2.25" fill="#20242b"/></g>
+            <g id="Graphic_293"><title>output/Slack/icon/shape</title><rect x="905.5" y="707" width="2.25" height="2.25" rx="0" fill="#20242b"/></g>
+            <g id="Graphic_294"><title>output/Slack/icon/shape</title><circle cx="896.75" cy="703.75" r="2.25" fill="#20242b"/></g>
+            <g id="Graphic_295"><title>output/Slack/icon/shape</title><rect x="896.75" y="701.5" width="2.25" height="2.25" rx="0" fill="#20242b"/></g>
           </g>
           <g id="Graphic_191">
-            <title>output/Slack / Discord/title</title>
-            <clipPath id="clip_path_41">
-              <rect x="0" y="0" width="219" height="34"/>
-            </clipPath>
-            <text clip-path="url(#clip_path_41)" transform="translate(933 711.762)" fill="#20242b">
-              <tspan font-family="Helvetica Neue" font-size="17" fill="#20242b" x="0" y="16" xml:space="preserve">Slack / Discord</tspan>
+            <title>output/Slack/title</title>
+            <text transform="translate(933 690.762)" fill="#20242b">
+              <tspan font-family="Helvetica Neue" font-size="17" x="0" y="16">Slack</tspan>
             </text>
           </g>
         </g>
-        <g id="Group_198">
+        <g id="Group_258">
+          <title>output/Discord</title>
+          <g id="Group_296">
+            <title>output/Discord/icon</title>
+            <g id="Line_297"><title>output/Discord/icon/path</title><path d="M 897.5 728.1 C 899.2 727.1 900.4 726.7 902 726.4 L 902.8 727.9 C 904.2 727.6 905.8 727.6 907.2 727.9 L 908 726.4 C 909.6 726.7 910.8 727.1 912.5 728.1 C 915.1 731.8 916.3 736.2 916 740.8 C 914.2 742.2 912.6 743.1 910.2 743.7 L 908.9 741.7 L 911.2 740.5 L 910.6 740 C 907 741.7 903 741.7 899.4 740 L 898.8 740.5 L 901.1 741.7 L 899.8 743.7 C 897.4 743.1 895.8 742.2 894 740.8 C 893.7 736.2 894.9 731.8 897.5 728.1" fill="#20242b"/></g>
+            <g id="Graphic_298"><title>output/Discord/icon/shape</title><circle cx="901.25" cy="735.6" r="1.95" fill="#FFFFFF"/></g>
+            <g id="Graphic_299"><title>output/Discord/icon/shape</title><circle cx="908.75" cy="735.6" r="1.95" fill="#FFFFFF"/></g>
+          </g>
+          <g id="Graphic_259">
+            <title>output/Discord/title</title>
+            <text transform="translate(933 724.762)" fill="#20242b">
+              <tspan font-family="Helvetica Neue" font-size="17" x="0" y="16">Discord</tspan>
+            </text>
+          </g>
+        </g>
+        <g id="Group_198" transform="translate(0 7)">
           <title>output/Custom endpoints</title>
           <g id="Group_196">
             <title>output/Custom endpoints/icon</title>
@@ -1025,11 +932,11 @@
             </text>
           </g>
         </g>
-        <g id="Line_199">
+        <g id="Line_199" transform="translate(0 -31)">
           <title>webhooks/divider</title>
           <line x1="892" y1="581" x2="1148" y2="581" stroke="#d7d4cc" stroke-linecap="round" stroke-linejoin="round" stroke-width="1"/>
         </g>
-        <g id="Graphic_200">
+        <g id="Graphic_200" transform="translate(0 -32)">
           <title>webhooks-heading</title>
           <clipPath id="clip_path_43">
             <rect x="0" y="0" width="245" height="22"/>
@@ -1038,45 +945,24 @@
             <tspan font-family="Helvetica Neue" font-weight="bold" font-size="11" fill="#676a70" x="0" y="11" xml:space="preserve">WEBHOOKS</tspan>
           </text>
         </g>
-        <g id="Group_228">
+        <g id="Group_228" transform="translate(0 5)">
           <title>output/WeChat · iLink Bot</title>
-          <g id="Group_230">
+          <g id="Group_260">
             <title>output/WeChat · iLink Bot/icon</title>
-            <g id="Line_234">
-              <title>output/WeChat · iLink Bot/icon/stroke</title>
-              <path d="M 896.75 542.75 L 910.1667 542.75 C 912.3758 542.75 914.1667 544.54086 914.1667 546.75 L 914.1667 551.58333 C 914.1667 553.7925 912.3758 555.58333 910.1667 555.58333 L 904.6149 555.58333 C 903.6791 555.58333 902.773 555.9114 902.0541 556.51045 L 899.4272 558.6996 C 898.9718 559.0791 898.295 559.01755 897.9154 558.56215 C 897.7547 558.36925 897.6667 558.1261 897.6667 557.875 L 897.6667 556.95833 C 897.6667 556.19894 897.0511 555.58333 896.2917 555.58333 L 896.2917 555.58333 C 895.5323 555.58333 894.9167 554.9677 894.9167 554.20833 L 894.9167 544.58333 C 894.9167 543.5708 895.7375 542.75 896.75 542.75 L 896.75 542.75" stroke="#20242b" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8333333"/>
-            </g>
-            <g id="Graphic_233">
-              <title>output/WeChat · iLink Bot/icon/dot</title>
-              <circle cx="900.4167" cy="549.16667" r="1.10000175769197" fill="#20242b"/>
-            </g>
-            <g id="Graphic_232">
-              <title>output/WeChat · iLink Bot/icon/dot</title>
-              <circle cx="905" cy="549.16667" r="1.10000175769197" fill="#20242b"/>
-            </g>
-            <g id="Graphic_231">
-              <title>output/WeChat · iLink Bot/icon/dot</title>
-              <circle cx="909.5833" cy="549.16667" r="1.10000175769197" fill="#20242b"/>
-            </g>
+            <g id="Line_261"><title>output/WeChat · iLink Bot/icon/path</title><path d="M 899 525 C 890 520 894 512 902.5 512 C 907 512 910 514 910.8 517.2 C 903 516.1 899.8 521.6 901.3 526 L 900.3 525.8 L 897.5 527.5 L 898 524.5 L 899 525" fill="#20242b"/></g>
+            <g id="Line_262"><title>output/WeChat · iLink Bot/icon/path</title><path d="M 913.5 528 L 914 530.5 L 911.3 529.1 C 907 530.1 902.2 527.8 902.2 523.9 C 902.2 520.8 905.3 518.2 909.2 518.2 C 913.2 518.2 916.3 520.8 916.3 523.9 C 916.3 525.6 915.2 527.1 913.5 528" fill="#20242b"/></g>
+            <g id="Graphic_263"><title>output/WeChat · iLink Bot/icon/shape</title><circle cx="899.7" cy="517.3" r="1" fill="#FFFFFF"/></g>
+            <g id="Graphic_264"><title>output/WeChat · iLink Bot/icon/shape</title><circle cx="905.1" cy="517.3" r="1" fill="#FFFFFF"/></g>
+            <g id="Graphic_265"><title>output/WeChat · iLink Bot/icon/shape</title><circle cx="907" cy="522.7" r="1" fill="#FFFFFF"/></g>
+            <g id="Graphic_266"><title>output/WeChat · iLink Bot/icon/shape</title><circle cx="911.6" cy="522.7" r="1" fill="#FFFFFF"/></g>
           </g>
           <g id="Graphic_229">
             <title>output/WeChat · iLink Bot/title</title>
-            <clipPath id="clip_path_44">
-              <rect x="0" y="0" width="219" height="34"/>
-            </clipPath>
-            <text clip-path="url(#clip_path_44)" transform="translate(933 540.762)" fill="#20242b">
-              <tspan font-family="Helvetica Neue" font-size="17" fill="#20242b" x="0" y="16" xml:space="preserve">WeChat · iLink Bot</tspan>
+            <text transform="translate(933 510.762)" fill="#20242b">
+              <tspan font-family="Helvetica Neue" font-size="17" x="0" y="16">WeChat · iLink Bot</tspan>
             </text>
           </g>
         </g>
-      </g>
-      <g id="Line_235">
-        <title>output-edge/WeChat · iLink Bot</title>
-        <line x1="832" y1="551" x2="851.412" y2="551" marker-end="url(#FilledArrow_Marker_4)" stroke="#2852e6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
-      </g>
-      <g id="Graphic_236">
-        <title>junction</title>
-        <circle cx="832" cy="551" r="3.00000479370574" fill="#2852e6"/>
       </g>
       <g id="Group_242">
         <title>profiles</title>
@@ -1114,7 +1000,7 @@
             <rect x="0" y="0" width="336" height="26"/>
           </clipPath>
           <text clip-path="url(#clip_path_46)" transform="translate(807 103.776)" fill="#c5cbd4">
-            <tspan font-family="Helvetica Neue" font-size="16" fill="#c5cbd4" x="0" y="15" xml:space="preserve">Your rules, in Markdown + JSON</tspan>
+            <tspan font-family="Helvetica Neue" font-size="16" fill="#c5cbd4" x="0" y="15" xml:space="preserve">Editorial rules in Markdown</tspan>
           </text>
         </g>
         <g id="Line_139">
@@ -1202,21 +1088,15 @@
         </g>
         <g id="Graphic_240">
           <title>tool/history_search</title>
-          <clipPath id="clip_path_54">
-            <rect x="0" y="0" width="174" height="24"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_54)" transform="translate(807 281)" fill="white">
-            <tspan font-family="Menlo" font-size="15" fill="white" x="0" y="14" xml:space="preserve">history_search</tspan>
-          </text>
+          <text x="807" y="295" font-family="Menlo" font-size="15" fill="white">history_search</text>
         </g>
         <g id="Graphic_241">
           <title>tool/web_search</title>
-          <clipPath id="clip_path_55">
-            <rect x="0" y="0" width="143" height="24"/>
-          </clipPath>
-          <text clip-path="url(#clip_path_55)" transform="translate(1002 281)" fill="white">
-            <tspan font-family="Menlo" font-size="15" fill="white" x="0" y="14" xml:space="preserve">web_search</tspan>
-          </text>
+          <text x="976" y="295" font-family="Menlo" font-size="15" fill="white">web_search</text>
+        </g>
+        <g id="Graphic_361">
+          <title>tool/more</title>
+          <text x="1108" y="295" font-family="Menlo" font-size="15" fill="white">...</text>
         </g>
       </g>
     </g>

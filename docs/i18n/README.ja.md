@@ -31,7 +31,7 @@
 
 [📖 ライブデモ](https://thysrael.github.io/Horizon/) · [✨ 新着情報](#新着情報) · [📋 設定ガイド](https://thysrael.github.io/Horizon/configuration) · [💬 QQグループ](#コミュニティ)
 
-[English](../../README.md) · [简体中文](README.zh.md) · **日本語** · [Français](README.fr.md)
+[English](../../README.md) · [简体中文](README.zh.md) · [繁體中文](README.zh-TW.md) · **日本語** · [Français](README.fr.md) · [한국어](README.ko.md) · [Türkçe](README.tr.md)
 
 </div>
 
@@ -60,8 +60,8 @@
 <img src="../assets/terminal_log.png" alt="Terminal Output" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>Feishu通知</strong></p>
-<img src="../assets/feishu_en.png" alt="Feishu Notification" />
+<p align="center"><strong>WeChat配信</strong></p>
+<img src="../assets/wechat.jpg" alt="WeChatで表示した日報のヘッダー、概要、本文" />
 </td>
 </tr>
 <tr>
@@ -70,8 +70,8 @@
 <img src="../assets/email.png" alt="Email Delivery" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>WeChat配信</strong></p>
-<img src="../assets/wechat.jpg" alt="WeChatで表示した日報のヘッダー、概要、本文" />
+<p align="center"><strong>Feishu通知</strong></p>
+<img src="../assets/feishu_en.png" alt="Feishu Notification" />
 </td>
 </tr>
 </table>
@@ -80,6 +80,7 @@
 ## 新着情報
 
 <!-- whats-new:start -->
+- **[v2.2.0: Zhihu, Reddit, Mastodon & Smarter Content Filtering](https://github.com/Thysrael/Horizon/releases/tag/v2.2.0)**
 - **[v2.1.0: Bluesky と GitHub Trending を情報源に追加、WeCom への配信に対応](https://github.com/Thysrael/Horizon/releases/tag/v2.1.0)**
 - **[v2.0.0: Custom Profiles](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->
@@ -115,7 +116,7 @@
 
 ## 仕組み
 
-![Horizonの構成：10種類の情報源をプロファイル駆動の処理に集約し、ブロック別に履歴・Web検索を利用。Markdown・Pages・メール・WeChat・Webhookで届けます。](../assets/architecture.svg)
+![Horizonの構成：知乎などの情報源をプロファイル駆動の処理に集約し、ブロック別に履歴・Web検索を利用。Markdown・Pages・メール・WeChat・WeCom・Webhookで届けます。](../assets/architecture.svg)
 
 **プロファイルが編集ルールを、`config.json`が個人の好みを担います。** 各記事はひとつのプロファイルに振り分けられ、スコアリング・しきい値選別・重複排除・枠調整を経た記事に多言語ブロックが生成され、プロファイル別に日報として出力されます。CLIから全体を実行できるほか、[MCP](../../src/mcp/README.md)（[クライアント設定](../../src/mcp/integration.md)）経由でAIアシスタントから各段階を呼び出せます。
 
@@ -126,9 +127,12 @@
 | **Hacker News** | スコア順のトップ記事 | あり（上位N件のコメント） |
 | **RSS / Atom** | 任意のRSSまたはAtomフィード（全文抽出に対応） | — |
 | **Reddit** | サブレディット + ユーザー投稿 | あり（上位N件のコメント） |
+| **[知乎（Zhihu）](../configuration.md#zhihu)** | 人気ランキング、記事・回答のキーワード検索 | 検索結果の注目コメント |
 | **Telegram** | 公開チャンネルのメッセージ | — |
 | **Twitter / X** | ユーザーの投稿（Apify または [Playwright](../twitter-cookies.md)）、キーワード検索（Apify のみ） | 上位 N 件の返信（Apify のみ） |
-| **GitHub** | ユーザーイベント & リポジトリのリリース | — |
+| **Bluesky** | 公開ユーザーフィードとキーワード検索 | — |
+| **Mastodon** | 公開アカウントとハッシュタグのタイムライン | — |
+| **GitHub** | ユーザーイベント、リポジトリのリリース、Trending | — |
 | **OpenBB** | ウォッチリスト/プロバイダー別の企業金融ニュース | — |
 | **GDELT** | クエリに一致するニュース | — |
 | **Google News** | RSSによるニュース検索 | — |
@@ -140,7 +144,7 @@
 | **Markdownアーカイブ** | 生成された多言語ブリーフィングを`data/summaries/`に保存 |
 | **GitHub Pages 日次サイト** | 生成されたMarkdownを`docs/`にコピーし、毎日更新される静的サイトとして公開 |
 | **メール購読** | SMTP/IMAPを通じて購読者への配信および購読・解除リクエストを自動処理 |
-| **Webhook通知** | 成功・失敗の結果をFeishu/Lark、DingTalk、Slack、Discord、または任意のWebhookへプッシュ |
+| **Webhook通知** | Feishu/Lark、DingTalk、[WeCom](../configuration.md#wecom-group-robot)、Slack、Discord、または任意のWebhookへ配信 |
 | **WeChat通知** | QRログイン後にボットへメッセージを送り、iLink Bot経由で日報を受信（WeChatの返信制限あり） |
 
 ## クイックスタート

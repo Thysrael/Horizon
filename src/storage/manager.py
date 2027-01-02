@@ -1,7 +1,6 @@
 """Storage manager for configuration and state persistence."""
 
 import json
-import os
 import re
 import shutil
 from pathlib import Path
@@ -9,8 +8,9 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from ..common.environment import getenv
 from ..common.files import atomic_write_text
-from ..models import Config
+from ..models import RETIRED_SOURCE_TYPES, Config
 
 
 # Matches ${VAR_NAME} in string config values. Names follow env-var rules
@@ -42,7 +42,7 @@ def _expand_env_vars(value: Any) -> Any:
     """
     if isinstance(value, str):
         return _ENV_VAR_PATTERN.sub(
-            lambda m: os.environ.get(m.group(1), m.group(0)),
+            lambda m: getenv(m.group(1), m.group(0)),
             value,
         )
     if isinstance(value, dict):
@@ -144,6 +144,11 @@ class StorageManager:
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
 
         data = config.model_dump(mode="json")
+        # Keep explicitly configured legacy sections, but don't add retired
+        # sources to new configurations or reintroduce ones the user removed.
+        for name in RETIRED_SOURCE_TYPES:
+            if name in data.get("sources", {}) and name not in config.sources.model_fields_set:
+                del data["sources"][name]
         if self.config_path.exists():
             loaded = self.load_config().model_dump(mode="json")
             raw = json.loads(self.config_path.read_text(encoding="utf-8"))
@@ -157,8 +162,11 @@ class StorageManager:
 
         return self.config_path
 
-    def save_daily_summary(self, date: str, markdown: str, language: str = "en") -> Path:
-        filename = f"horizon-{date}-{language}.md"
+    def save_daily_summary(
+        self, date: str, markdown: str, language: str = "en", *, profile: str | None = None,
+    ) -> Path:
+        suffix = f"{profile}-{language}" if profile else language
+        filename = f"horizon-{date}-{suffix}.md"
         filepath = safe_output_path(self.summaries_dir, filename)
 
         atomic_write_text(filepath, markdown)

@@ -273,6 +273,7 @@ def test_chatgpt_drives_classification_scoring_enrichment_and_digest(tmp_path, m
 @pytest.mark.parametrize("concurrency", [1, 2])
 def test_plan_exhaustion_stops_batch_without_per_item_retries(stage, concurrency, monkeypatch):
     from src.ai.analyzer import ContentAnalyzer
+    from src.ai.client import complete_with_retry
     from src.ai.enricher import ContentEnricher
     from src.models import ClassificationResult, ContentAnalysis, ContentItem, ProcessingResult, SourceType
     from src.processing import ProfileRegistry
@@ -285,8 +286,7 @@ def test_plan_exhaustion_stops_batch_without_per_item_retries(stage, concurrency
     async def retry_sleep(delay):
         sleeps.append(delay)
 
-    monkeypatch.setattr(ContentAnalyzer._analyze_item.retry, "sleep", retry_sleep)
-    monkeypatch.setattr(ContentEnricher._complete.retry, "sleep", retry_sleep)
+    monkeypatch.setattr(complete_with_retry.retry, "sleep", retry_sleep)
 
     async def run():
         second_started = asyncio.Event()

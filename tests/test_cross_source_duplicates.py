@@ -1,12 +1,12 @@
 import asyncio
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 
 from src.models import Comment, ContentItem, RSSSourceConfig, SourceType
-from src.orchestrator import HorizonOrchestrator
 from src.processing.content import render_comments
+from src.processing.deduplication import merge_cross_source_duplicates as merge
 from src.scrapers.base import URL_IS_FALLBACK_KEY
 from src.scrapers.rss import RSSScraper
 
@@ -37,11 +37,6 @@ def item(
     )
 
 
-def merge(items: list[ContentItem]) -> list[ContentItem]:
-    orchestrator = object.__new__(HorizonOrchestrator)
-    return orchestrator.merge_cross_source_duplicates(items)
-
-
 def test_normalizes_host_case_default_ports_path_trailing_slash_and_fragment() -> None:
     items = [
         item("one", "https://EXAMPLE.com:443/story/#first"),
@@ -52,6 +47,58 @@ def test_normalizes_host_case_default_ports_path_trailing_slash_and_fragment() -
 
     assert len(result) == 1
     assert result[0].metadata["merged_sources"] == ["rss", "reddit"]
+
+
+@pytest.mark.parametrize(
+    ("identifier", "suffix"),
+    [("2409.06203", ""), ("2008.02307", ".pdf"), ("0704.0001v2", ""), ("hep-ex/0307015v1", ".pdf")],
+)
+def test_arxiv_abstract_and_pdf_merge_without_rewriting_the_link(identifier, suffix):
+    abstract = item("feed", f"https://arxiv.org/abs/{identifier}")
+    pdf = item(
+        "post", f"https://arxiv.org/pdf/{identifier}{suffix}?utm_source=hn#page=2",
+        source_type=SourceType.HACKERNEWS, content="Discussion of the paper",
+    )
+
+    merged, = merge([abstract, pdf])
+
+    assert merged.url == pdf.url
+    assert merged.metadata["merged_sources"] == ["rss", "hackernews"]
+
+
+def test_arxiv_html_section_merges_with_the_same_abstract_and_pdf_version():
+    abstract = item("feed", "https://arxiv.org/abs/2409.06203v1")
+    pdf = item("paper", "https://arxiv.org/pdf/2409.06203v1")
+    html = item(
+        "post", "https://arxiv.org/html/2409.06203v1#S1",
+        source_type=SourceType.HACKERNEWS, content="Discussion of the paper",
+    )
+
+    merged, = merge([abstract, pdf, html])
+
+    assert merged.url == html.url
+    assert merged.metadata["merged_sources"] == ["rss", "hackernews"]
+
+
+def test_arxiv_distinct_versions_and_unrelated_paths_stay_separate():
+    urls = [
+        "https://arxiv.org/abs/2409.06203",
+        "https://arxiv.org/pdf/2409.06203v1",
+        "https://arxiv.org/pdf/2409.06203v2",
+        "https://arxiv.org/html/2409.06203v3",
+        "https://arxiv.org/html/2409.06203.pdf",
+        "https://arxiv.org/html/2409.06203?edition=web",
+        "https://arxiv.org:8443/html/2409.06203",
+        "https://example.org/html/2409.06203",
+        "https://arxiv.org/pdf/2409.06203?edition=print",
+        "https://arxiv.org:8443/abs/2409.06203",
+        "https://arxiv.org:8443/pdf/2409.06203",
+        "https://arxiv.org/abs/manual",
+        "https://arxiv.org/pdf/manual.pdf",
+        "https://example.org/abs/2409.06203",
+        "https://example.org/pdf/2409.06203",
+    ]
+    assert len(merge([item(str(i), url) for i, url in enumerate(urls)])) == len(urls)
 
 
 def test_preserves_scheme_and_non_default_port_distinctions() -> None:
@@ -93,6 +140,28 @@ def test_removes_only_common_tracking_parameters() -> None:
     assert len(result) == 2
     assert result[0].metadata["merged_sources"] == ["rss", "reddit"]
     assert result[1].id == "meaningful"
+
+
+@pytest.mark.parametrize("link, tracking", [
+    ("https://www.bbc.co.uk/news/articles/cr622xg3x9z9o", "at_medium=RSS&at_campaign=rss"),
+    ("https://www.dw.com/en/a-80324155", "maca=en-rss-en-all-1573-xml-mrss"),
+    ("https://www.heise.de/-11100000", "wt_mc=rss.red.ho.ho.atom.beitrag.beitrag"),
+    ("https://www.aljazeera.com/news/story", "traffic_source=rss"),
+    ("https://www.nytimes.com/2026/12/30/technology/story.html", "unlocked_article_code=1.YVE.urxw&smid=nytcore-ios-share"),
+])
+def test_merges_feed_links_that_carry_publisher_tracking(link, tracking) -> None:
+    merged, = merge([item("feed", f"{link}?{tracking}"), item("hn", link, source_type=SourceType.HACKERNEWS)])
+
+    assert merged.metadata["merged_sources"] == ["rss", "hackernews"]
+    assert str(merged.url) == f"{link}?{tracking}"
+
+
+@pytest.mark.parametrize("link", [
+    "https://example.org/story?smid=",
+    "https://notdw.com/story?maca=",
+])
+def test_keeps_publisher_parameters_on_other_sites(link) -> None:
+    assert len(merge([item("one", f"{link}1"), item("two", f"{link}2")])) == 2
 
 
 @pytest.mark.parametrize("score", [0, None])
@@ -293,50 +362,71 @@ def test_items_with_fallback_urls_are_never_merged() -> None:
     assert [merged.id for merged in merge(result)] == [merged.id for merged in result]
 
 
-_LINKLESS_FEED = """<?xml version="1.0" encoding="UTF-8" ?>
-<rss version="2.0"><channel><title>Notes</title>
-  <item>
-    <guid isPermaLink="false">a</guid>
-    <title>First note</title>
-    <pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate>
-    <description>One</description>
-  </item>
-  <item>
-    <guid isPermaLink="false">b</guid>
-    <title>Second note</title>
-    <pubDate>Fri, 24 Apr 2026 12:30:00 GMT</pubDate>
-    <description>Two</description>
-  </item>
-  <item>
-    <title>Third note</title>
-    <pubDate>Fri, 24 Apr 2026 13:00:00 GMT</pubDate>
-  </item>
-  <item>
-    <title>Fourth note</title>
-    <pubDate>Fri, 24 Apr 2026 14:00:00 GMT</pubDate>
-  </item>
-</channel></rss>
-"""
+async def _fetch_rss(entries, *, homepage="", base="", headers=None):
+    items = "".join(
+        f"<item><title>{title}</title>{fields}"
+        "<pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate></item>"
+        for title, fields in entries.items()
+    )
+    feed = f"<rss version='2.0'><channel{base}><title>News</title>{homepage}{items}</channel></rss>"
+    source = RSSSourceConfig(name="News", url="https://example.org/daily/feed.xml")
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, text=feed, headers=headers))
+    async with httpx.AsyncClient(transport=transport) as client:
+        return (await RSSScraper([source], client).fetch(NOW)).items
 
 
 def test_linkless_rss_entries_stay_separate_through_the_merge() -> None:
-    response = MagicMock()
-    response.content = _LINKLESS_FEED.encode("utf-8")
-    response.headers = {}
-    response.raise_for_status.return_value = None
-    client = AsyncMock()
-    client.get.return_value = response
-    source = RSSSourceConfig(name="Notes", url="https://example.com/notes.xml")
-    since = datetime(2026, 4, 24, tzinfo=timezone.utc)
-
-    fetched = asyncio.run(RSSScraper([source], client).fetch(since)).items
-    merged = merge(fetched)
-
-    assert len(fetched) == 4
-    assert [entry.title for entry in merged] == [
-        "First note",
-        "Second note",
-        "Third note",
-        "Fourth note",
-    ]
+    entries = {
+        "First note": "<guid isPermaLink='false'>a</guid>",
+        "Second note": "<guid isPermaLink='false'>b</guid>",
+        "Third note": "",
+        "Fourth note": "",
+    }
+    merged = merge(asyncio.run(_fetch_rss(entries)))
+    assert [entry.title for entry in merged] == list(entries)
     assert len({entry.id for entry in merged}) == 4
+
+
+def _releases(links):
+    return {
+        title: f"<link>{link}</link><guid isPermaLink='false'>{title}</guid>"
+        for title, link in links.items()
+    }
+
+
+@pytest.mark.parametrize("homepage, titles", [
+    ("http://kernel.org", ["6.12", "6.6", "6.1"]),
+    ("http://[broken", ["6.12", "6.1"]),
+])
+def test_rss_entries_linking_to_the_homepage_stay_separate(homepage, titles) -> None:
+    root = "https://www.kernel.org/"
+    entries = _releases({"6.12": root, "6.6": root, "6.1": root + "news", "6.1 again": root + "news"})
+    items = asyncio.run(_fetch_rss(entries, homepage=f"<link>{homepage}</link>"))
+    assert [entry.title for entry in merge(items)] == titles
+
+
+def test_tracked_rss_homepage_preserves_releases_but_articles_still_merge():
+    root = "https://www.bbc.com/"
+    links = {
+        "First": root + "?utm_source=feed",
+        "Second": root + "?UTM_medium=rss",
+        "Story": root + "?id=42&amp;utm_source=feed",
+        "Same story": root + "?id=42",
+    }
+    items = asyncio.run(_fetch_rss(
+        _releases(links), homepage="<link>http://bbc.com?at_campaign=rss</link>",
+    ))
+    assert [str(i.url) for i in items] == [url.replace("&amp;", "&") for url in links.values()]
+    assert items[0].id != items[1].id
+    assert [i.title for i in merge(items)] == ["First", "Second", "Story"]
+
+
+@pytest.mark.parametrize("base,headers", [
+    (' xml:base="../archive/"', {}),
+    ("", {"Content-Location": "../archive/feed.xml"}),
+])
+def test_relative_feed_homepage_does_not_merge_distinct_releases(base, headers) -> None:
+    entries = _releases({"6.12": "releases", "6.6": "releases"})
+    items = asyncio.run(_fetch_rss(entries, homepage="<link>releases</link>", base=base, headers=headers))
+    assert [str(entry.url) for entry in items] == ["https://example.org/archive/releases"] * 2
+    assert [entry.title for entry in merge(items)] == ["6.12", "6.6"]

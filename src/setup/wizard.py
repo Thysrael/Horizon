@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import shlex
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -36,6 +37,7 @@ from ..models import (
 )
 from ..storage.manager import ConfigError, StorageManager
 from .presets import load_presets, match_sources
+from .sources import SETUP_SOURCE_TYPES, build_source_config, source_target, unique_sources
 
 
 console = Console(stderr=True)
@@ -203,7 +205,7 @@ def select_sources(
     Returns:
         List of selected source dicts.
     """
-    all_sources = preset_sources + ai_sources
+    all_sources = unique_sources(preset_sources + ai_sources)
     if not all_sources:
         console.print("[yellow]No sources matched your interests.[/yellow]")
         return []
@@ -270,59 +272,24 @@ def build_config(
     reddit_subreddits = []
     reddit_users = []
     telegram_channels = []
-    hn_enabled = False
+    hn = next((src.get("config", {}) for src in selected_sources if src.get("type") == "hackernews"), None)
 
-    for src in selected_sources:
-        src_type = src.get("type", "")
-        cfg = src.get("config", {})
-
-        if src_type == "github_user":
-            github_sources.append(GitHubSourceConfig(
-                type="user_events",
-                username=cfg.get("username", ""),
-                enabled=True,
-            ))
-        elif src_type == "github_repo":
-            github_sources.append(GitHubSourceConfig(
-                type="repo_releases",
-                owner=cfg.get("owner", ""),
-                repo=cfg.get("repo", ""),
-                enabled=True,
-            ))
-        elif src_type == "github_trending":
-            github_sources.append(GitHubSourceConfig(
-                type="trending",
-                since=cfg.get("since"),
-                language=cfg.get("language"),
-                spoken_language=cfg.get("spoken_language"),
-                enabled=True,
-                category=cfg.get("category", ""),
-            ))
-        elif src_type == "rss":
-            rss_sources.append(RSSSourceConfig(
-                name=cfg.get("name", ""),
-                url=cfg.get("url", ""),
-                enabled=True,
-                category=cfg.get("category", ""),
-            ))
-        elif src_type == "reddit_subreddit":
-            reddit_subreddits.append(RedditSubredditConfig(
-                subreddit=cfg.get("subreddit", ""),
-                sort=cfg.get("sort", "hot"),
-                fetch_limit=cfg.get("fetch_limit", 15),
-                min_score=cfg.get("min_score", 50),
-            ))
-        elif src_type == "reddit_user":
-            reddit_users.append(RedditUserConfig(
-                username=cfg.get("username", ""),
-            ))
-        elif src_type == "telegram":
-            telegram_channels.append(TelegramChannelConfig(
-                channel=cfg.get("channel", ""),
-                fetch_limit=cfg.get("fetch_limit", 20),
-            ))
-        elif src_type == "hackernews":
-            hn_enabled = True
+    models = (
+        build_source_config(src["type"], src.get("config", {}))
+        for src in selected_sources
+        if src.get("type") in SETUP_SOURCE_TYPES
+    )
+    for model in unique_sources(models):
+        if isinstance(model, GitHubSourceConfig):
+            github_sources.append(model)
+        elif isinstance(model, RSSSourceConfig):
+            rss_sources.append(model)
+        elif isinstance(model, RedditSubredditConfig):
+            reddit_subreddits.append(model)
+        elif isinstance(model, RedditUserConfig):
+            reddit_users.append(model)
+        elif isinstance(model, TelegramChannelConfig):
+            telegram_channels.append(model)
 
     reddit_config = RedditConfig(
         enabled=bool(reddit_subreddits or reddit_users),
@@ -338,7 +305,7 @@ def build_config(
 
     sources = SourcesConfig(
         github=github_sources,
-        hackernews=HackerNewsConfig(enabled=hn_enabled),
+        hackernews=HackerNewsConfig(enabled=hn is not None, profile=(hn or {}).get("profile")),
         rss=rss_sources,
         reddit=reddit_config,
         telegram=telegram_config,
@@ -387,17 +354,11 @@ def merge_configs(new_config: Config, existing_config: Config) -> Config:
     merged.ai = new_config.ai.model_copy(deep=True)
 
     target, incoming = merged.sources, new_config.sources
-    _append_new(target.github, incoming.github, _gh_key)
-    _append_new(target.rss, incoming.rss, lambda feed: str(feed.url))
-    reddit_subreddits_added = _append_new(
-        target.reddit.subreddits, incoming.reddit.subreddits, lambda sub: sub.subreddit
-    )
-    reddit_users_added = _append_new(
-        target.reddit.users, incoming.reddit.users, lambda user: user.username
-    )
-    telegram_added = _append_new(
-        target.telegram.channels, incoming.telegram.channels, lambda channel: channel.channel
-    )
+    _append_new(target.github, incoming.github)
+    _append_new(target.rss, incoming.rss)
+    reddit_subreddits_added = _append_new(target.reddit.subreddits, incoming.reddit.subreddits)
+    reddit_users_added = _append_new(target.reddit.users, incoming.reddit.users)
+    telegram_added = _append_new(target.telegram.channels, incoming.telegram.channels)
     if incoming.hackernews.enabled:
         target.hackernews.enabled = True
     if (reddit_subreddits_added or reddit_users_added) and incoming.reddit.enabled:
@@ -407,26 +368,16 @@ def merge_configs(new_config: Config, existing_config: Config) -> Config:
     return merged
 
 
-def _append_new(existing, additions, key) -> bool:
-    """Existing targets may intentionally appear under multiple profiles."""
-    seen = {key(source) for source in existing}
-    added = False
-    for source in additions:
-        source_key = key(source)
-        if source_key not in seen:
-            existing.append(source.model_copy(deep=True))
-            seen.add(source_key)
-            added = True
-    return added
-
-
-def _gh_key(src: GitHubSourceConfig) -> tuple[str | None, ...]:
-    """Generate unique key for a GitHub source."""
-    if src.type == "user_events":
-        return src.type, src.username
-    if src.type == "trending":
-        return src.type, *src.trending_filters()
-    return src.type, src.owner, src.repo
+def _append_new(existing, additions) -> bool:
+    """Leave configured targets alone; keep distinct routes for new ones."""
+    configured = {source_target(source) for source in existing}
+    new = [
+        source.model_copy(deep=True)
+        for source in unique_sources(additions)
+        if source_target(source) not in configured
+    ]
+    existing.extend(new)
+    return bool(new)
 
 
 def main():
@@ -478,8 +429,10 @@ def main():
         offline = os.environ.get("HORIZON_OFFLINE", "").lower() in ("1", "true", "yes")
         if offline:
             console.print("[dim]Using local presets (offline mode)[/dim]")
-        else:
+        elif presets.get("origin") == "api":
             console.print("[dim]Loaded preset sources from API[/dim]")
+        else:
+            console.print("[yellow]Could not load presets from the API. Using local presets.[/yellow]")
     except FileNotFoundError:
         console.print("[yellow]Could not fetch presets (offline and no local file).[/yellow]")
         console.print("[yellow]Skipping preset matching.[/yellow]")
@@ -504,13 +457,19 @@ def main():
             console=console,
         ):
             console.print("[dim]Asking AI for recommendations...[/dim]")
+            from ..ai.client import safe_error_detail
             from .ai_recommend import get_ai_recommendations_sync
 
-            ai_sources = get_ai_recommendations_sync(ai_config, interests, preset_sources)
-            if ai_sources:
-                console.print(f"[green]AI recommended {len(ai_sources)} additional sources[/green]")
+            try:
+                ai_sources = get_ai_recommendations_sync(ai_config, interests, preset_sources)
+            except Exception as exc:
+                # Recommendations are optional, so setup continues without them.
+                console.print(f"[yellow]AI recommendations failed: {safe_error_detail(exc)}[/yellow]")
             else:
-                console.print("[yellow]AI returned no additional recommendations.[/yellow]")
+                if ai_sources:
+                    console.print(f"[green]AI recommended {len(ai_sources)} additional sources[/green]")
+                else:
+                    console.print("[yellow]AI returned no additional recommendations.[/yellow]")
     else:
         console.print(
             f"\nSkipping AI recommendations ({ai_config.api_key_env} not set)", style="dim", markup=False
@@ -539,13 +498,18 @@ def main():
     path = storage.save_config(config, backup=True)
 
     # Summary
+    command = ["horizon"]
+    if args.data_dir != parser.get_default("data_dir"):
+        command += ["--data-dir", args.data_dir]
+    if args.config:
+        command += ["--config", args.config]
     console.print(Panel(
         Text.assemble(
             (f"✓ Configuration saved to {path}\n\n", "green"),
             f"  AI:      {ai_config.provider.value} / {ai_config.model}\n",
             f"  Sources: {_count_sources(config)} total\n",
             f"  Profile: {config.processing.default_profile}\n\n",
-            "Run ", ("horizon", "bold cyan"), " to start aggregating!",
+            "Run ", (shlex.join(command), "bold cyan"), " to start aggregating!",
         ),
         title="Setup Complete",
         border_style="green",

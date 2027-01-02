@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -13,6 +12,7 @@ import httpx
 from dateutil.parser import isoparse
 from rich.markup import escape
 
+from ..common.environment import getenv
 from ..common.datetime import ensure_utc
 from ..models import Comment, ContentItem, SourceType, TwitterConfig
 from ..processing.content import comment_identity
@@ -24,6 +24,15 @@ logger = logging.getLogger(__name__)
 _APIFY_BASE = "https://api.apify.com/v2"
 _POLL_INTERVAL = 3.0
 _MAX_WAIT = 180
+
+
+def _first_handle(*values: object) -> str:
+    """Skip empty handles after removing whitespace and leading @ signs."""
+    for value in values:
+        handle = str(value or "").strip().lstrip("@").strip()
+        if handle:
+            return handle
+    return ""
 
 
 async def expand_twitter_discussions(
@@ -81,13 +90,13 @@ class TwitterScraper(BaseScraper):
         if not self.config.enabled:
             return result
 
-        users = [u.strip().lstrip("@") for u in self.config.users if u.strip()]
+        users = [handle for user in self.config.users if (handle := _first_handle(user))]
         keywords = [k.strip() for k in self.config.keywords if k.strip()]
         if not users and not keywords:
             logger.debug("No Twitter users or keywords configured, skipping.")
             return result
 
-        token = os.environ.get(self.config.apify_token_env)
+        token = getenv(self.config.apify_token_env)
         if not token:
             result.fail("credentials", ValueError(f"Missing environment variable: {self.config.apify_token_env}"))
             return result
@@ -167,19 +176,6 @@ class TwitterScraper(BaseScraper):
         except Exception as exc:
             raise RuntimeError("Failed to start Apify run") from exc
 
-    async def _start_run(
-        self, token: str, users: List[str]
-    ) -> tuple[Optional[str], Optional[str]]:
-        return await self._start_run_with_payload(
-            token,
-            {
-                "source_mode": "profiles",
-                "profile_urls": users,
-                "search_sort": "Latest",
-                "max_items": max(100, self.config.fetch_limit),
-            },
-        )
-
     async def _wait_for_run(self, token: str, run_id: str) -> bool:
         url = f"{_APIFY_BASE}/actor-runs/{run_id}"
         headers = self._apify_headers(token)
@@ -231,7 +227,7 @@ class TwitterScraper(BaseScraper):
         if not self.config.fetch_reply_text:
             return []
 
-        token = os.environ.get(self.config.apify_token_env)
+        token = getenv(self.config.apify_token_env)
         if not token:
             return []
 
@@ -265,7 +261,7 @@ class TwitterScraper(BaseScraper):
         """Convert scweet rows into ranked, typed reply comments."""
         min_likes = max(self.config.reply_min_likes, 0)
         tweet_id = str(item.metadata.get("tweet_id") or "")
-        own_author = (item.metadata.get("screen_name") or item.author or "").lstrip("@")
+        own_author = _first_handle(item.metadata.get("screen_name"), item.author).lower()
         candidates = []
 
         for row in rows:
@@ -279,14 +275,8 @@ class TwitterScraper(BaseScraper):
                 continue
 
             user = row.get("user") or {}
-            handle = (
-                user.get("handle")
-                or row.get("handle")
-                or user.get("username")
-                or "unknown"
-            )
-            handle = str(handle).lstrip("@") or "unknown"
-            if handle and own_author and handle.lstrip("@").lower() == own_author.lower():
+            handle = _first_handle(user.get("handle"), row.get("handle"), user.get("username")) or "unknown"
+            if handle.lower() == own_author:
                 continue
 
             text = unescape((row.get("text") or "").strip())
@@ -365,14 +355,13 @@ class TwitterScraper(BaseScraper):
             )
 
             user = item.get("user") or {}
-            screen_name = (
-                user.get("screen_name")
-                or user.get("username")
-                or user.get("handle")
-                or item.get("handle")
-                or item.get("username")
-                or "unknown"
-            )
+            screen_name = _first_handle(
+                user.get("screen_name"),
+                user.get("username"),
+                user.get("handle"),
+                item.get("handle"),
+                item.get("username"),
+            ) or "unknown"
             author = user.get("name") or screen_name
 
             text = item.get("full_text") or item.get("text") or ""

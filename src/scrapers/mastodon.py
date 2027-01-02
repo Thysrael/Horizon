@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from datetime import datetime
 from typing import Any
@@ -14,7 +13,6 @@ from pydantic import ValidationError
 from .. import __version__
 from ..common.datetime import ensure_utc, parse_timestamp
 from ..common.html import html_to_text
-from ..common.retry import retry_delay_within_budget
 from ..models import (
     ContentItem,
     MastodonAccountConfig,
@@ -25,17 +23,19 @@ from ..models import (
 from .base import BaseScraper, FetchResult
 from .social import (
     FeedRequest,
+    add_media_description,
     card_text,
     collect_feeds,
     count_or_zero,
+    join_field,
     post_title,
+    quoted_post,
     repost_metadata,
 )
 
 logger = logging.getLogger(__name__)
 
 USER_AGENT = f"Mozilla/5.0 (compatible; Horizon/{__version__}; +https://github.com/thysrael/horizon)"
-MAX_RETRY_AFTER_SEC = 60
 
 Target = MastodonAccountConfig | MastodonHashtagConfig
 
@@ -137,14 +137,14 @@ class MastodonScraper(BaseScraper):
         reblog = entry.get("reblog")
         if isinstance(cfg, MastodonAccountConfig) and cfg.exclude_reblogs and reblog:
             return None
-        if cfg.exclude_replies and entry.get("in_reply_to_id"):
+        source = reblog if isinstance(reblog, dict) else entry
+        if cfg.exclude_replies and (entry.get("in_reply_to_id") or source.get("in_reply_to_id")):
             return None
 
         published_at = parse_timestamp(entry.get("created_at"))
         if published_at is None or published_at < since:
             return None
 
-        source = reblog if isinstance(reblog, dict) else entry
         favourites = count_or_zero(source.get("favourites_count"))
         if favourites < cfg.min_favourites:
             return None
@@ -165,15 +165,27 @@ class MastodonScraper(BaseScraper):
         display_name = str(account.get("display_name") or "").strip() or None
 
         body = html_to_text(str(source.get("content") or "")).strip()
+        quote_author, quoted, quote_url = self._quote(source.get("quote"))
+        if quoted and quote_url:
+            # Only remove a complete compatibility line, not a longer URL with the same prefix.
+            first, _, rest = body.partition("\n")
+            if first.strip() == f"RE: {quote_url}":
+                body = rest.strip()
         spoiler = str(source.get("spoiler_text") or "").strip()
         card = source.get("card") if isinstance(source.get("card"), dict) else {}
         card_url = str(card.get("url") or "").strip()
-        options = self._poll_options(source.get("poll"))
-        title = post_title(body, fallback=spoiler or str(card.get("title") or "").strip() or options)
+        poll = source.get("poll") if isinstance(source.get("poll"), dict) else {}
+        options = join_field(poll.get("options"), "title")
+        alt_text = join_field(source.get("media_attachments"), "description")
+        title = post_title(body, fallback=spoiler or str(card.get("title") or "").strip() or options or quoted)
+        title = title or post_title(alt_text)
         if not title:
             return None
-        parts = (f"CW: {spoiler}" if spoiler else "", body, card_text(card, card_url), options)
-        content = "\n\n".join(filter(None, parts))
+        parts = (
+            f"CW: {spoiler}" if spoiler else "", body, card_text(card, card_url),
+            options, quoted_post(quote_author, quoted),
+        )
+        content = add_media_description("\n\n".join(filter(None, parts)), alt_text)
         metadata = {
             "instance": instance,
             "acct": acct or None,
@@ -207,32 +219,21 @@ class MastodonScraper(BaseScraper):
             logger.warning("Skipping invalid Mastodon status %s: %s", url, exc)
             return None
 
+    @staticmethod
+    def _quote(quote: Any) -> tuple[str, str, str]:
+        """Return the author, text and URL of a quoted status, if its author accepted the quote."""
+        accepted = isinstance(quote, dict) and quote.get("state") == "accepted"
+        status = quote.get("quoted_status") if accepted else None
+        if not isinstance(status, dict):
+            return "", "", ""
+        account = status.get("account") if isinstance(status.get("account"), dict) else {}
+        spoiler = str(status.get("spoiler_text") or "").strip()
+        body = html_to_text(str(status.get("content") or "")).strip()
+        text = "\n\n".join(filter(None, (f"CW: {spoiler}" if spoiler else "", body)))
+        return str(account.get("acct") or "").strip(), text, str(status.get("url") or "").strip()
+
     async def _get_json(self, url: str, params: dict[str, Any]) -> Any:
         headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
-        response = await self.client.get(
-            url, params=params, headers=headers, follow_redirects=True
-        )
-        if response.status_code == 429:
-            retry_after = retry_delay_within_budget(
-                response.headers.get("Retry-After"), budget=MAX_RETRY_AFTER_SEC
-            )
-            if retry_after is None:
-                logger.warning(
-                    "Mastodon requested more than %gs of backoff; skipping retry",
-                    MAX_RETRY_AFTER_SEC,
-                )
-            else:
-                logger.warning("Mastodon rate limited, retrying after %gs", retry_after)
-                await asyncio.sleep(retry_after)
-                response = await self.client.get(
-                    url, params=params, headers=headers, follow_redirects=True
-                )
+        response = await self._get_with_retry(url, params=params, headers=headers)
         response.raise_for_status()
         return response.json()
-
-    @staticmethod
-    def _poll_options(poll: Any) -> str:
-        if not isinstance(poll, dict) or not isinstance(poll.get("options"), list):
-            return ""
-        titles = (str(option.get("title") or "").strip() for option in poll["options"] if isinstance(option, dict))
-        return "\n".join(filter(None, titles))

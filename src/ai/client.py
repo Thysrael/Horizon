@@ -2,14 +2,15 @@
 
 import asyncio
 import logging
-import os
 import re
 import sys
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 import httpx
+from tenacity import retry, retry_if_exception_type, retry_if_not_exception_type, stop_after_attempt, wait_exponential
 
+from ..common.environment import getenv
 from ..models import AIConfig, AIModelList, AIProvider, AI_PROVIDER_DEFAULTS
 from .tokens import record_usage
 from .errors import AIProviderUnavailableError
@@ -44,7 +45,7 @@ _DEFAULT_API_KEY_ENVS = {
 
 
 def _resolve_api_key(config: AIConfig, *, fallback: Optional[str] = None) -> str:
-    api_key = os.getenv(config.api_key_env)
+    api_key = getenv(config.api_key_env)
     if api_key:
         return api_key
     if fallback is not None:
@@ -182,6 +183,15 @@ class AIClient(ABC):
             str: Generated completion text
         """
         pass
+
+
+@retry(
+    retry=retry_if_exception_type(Exception) & retry_if_not_exception_type(AIProviderUnavailableError),
+    stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=10), reraise=True,
+)
+async def complete_with_retry(client: AIClient, **kwargs: Any) -> str:
+    """Retry only this completion, not classification, tool calls or earlier prompts."""
+    return await client.complete(**kwargs)
 
 
 class AnthropicClient(AIClient):
@@ -415,7 +425,7 @@ class OpenAIClient(_OpenAIChatClient):
         base_url = (config.base_url or "").strip()
         if not base_url:
             for env_name in cls._BASE_URL_ENVS.get(config.provider.value, ()):
-                base_url = os.getenv(env_name, "").strip()
+                base_url = getenv(env_name, "").strip()
                 if base_url:
                     break
         if not base_url:
@@ -438,7 +448,7 @@ class AzureOpenAIClient(_OpenAIChatClient):
         api_key = _resolve_api_key(config)
         if not config.azure_endpoint_env:
             raise ValueError("azure_endpoint_env is required for azure provider")
-        azure_endpoint = os.getenv(config.azure_endpoint_env)
+        azure_endpoint = getenv(config.azure_endpoint_env)
         if not azure_endpoint:
             raise ValueError(f"Missing Azure endpoint: {config.azure_endpoint_env}")
         if not config.api_version:
@@ -558,7 +568,7 @@ class LiteLLMClient(AIClient):
         self.config = config
         # The key is optional: without one LiteLLM reads the upstream's own
         # environment variables (ANTHROPIC_API_KEY, AWS_*, GOOGLE_APPLICATION_CREDENTIALS, ...).
-        self.api_key = os.getenv(config.api_key_env) if config.api_key_env else None
+        self.api_key = getenv(config.api_key_env) if config.api_key_env else None
         self.api_base = (config.base_url or "").strip().rstrip("/") or None
         model = config.model
         # Behind a proxy the model is the proxy's own name; an unprefixed name
@@ -733,11 +743,11 @@ class ChainedAIClient(AIClient):
                     logger.warning(
                         "Provider %s failed (%s), falling back to %s...",
                         self.configs[i].provider.value,
-                        _fallback_error_detail(exc),
+                        safe_error_detail(exc),
                         self.configs[i + 1].provider.value,
                     )
         raise RuntimeError(
-            f"All providers failed. Last error: {_fallback_error_detail(last_error)}"
+            f"All providers failed. Last error: {safe_error_detail(last_error)}"
         )
 
     @staticmethod
@@ -762,18 +772,18 @@ class ChainedAIClient(AIClient):
             return status in {401, 402, 403, 429} or status >= 500
         # No HTTP status, so go by the error text.
         msg = str(exc).lower()
-        if "429" in msg or "rate limit" in msg:
+        if re.search(r"\b429\b", msg) or "rate limit" in msg:
             return True
-        if "401" in msg or "403" in msg or "quota" in msg or "exceeded" in msg:
+        if re.search(r"\b401\b", msg) or re.search(r"\b403\b", msg) or "quota" in msg or "exceeded" in msg:
             return True
-        if "502" in msg or "503" in msg or "service unavailable" in msg:
+        if re.search(r"\b502\b", msg) or re.search(r"\b503\b", msg) or "service unavailable" in msg:
             return True
         if "empty response" in msg:
             return True
         return False
 
 
-def _fallback_error_detail(exc: Optional[Exception]) -> str:
+def safe_error_detail(exc: Optional[Exception]) -> str:
     """Keep provider diagnostics without copying raw exception text."""
     if exc is None:
         return "unknown error"

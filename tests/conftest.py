@@ -5,6 +5,7 @@ import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -14,6 +15,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+
+@pytest.fixture
+def scraper_sleep(monkeypatch):
+    """Record rate-limit waits without replacing asyncio.sleep for unrelated tasks."""
+    sleep = AsyncMock()
+    monkeypatch.setattr("src.scrapers.base.sleep", sleep)
+    return sleep
 
 
 @pytest.fixture

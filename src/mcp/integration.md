@@ -47,16 +47,50 @@ uv run horizon-mcp
 
 This is the cleanest way to avoid path values in client configuration.
 
+## Workspace and config
+
+By default the server uses `data/config.json` under its startup working directory.
+To use another location, set the following in the MCP server's launch environment,
+not in a tool call or the workspace `.env`:
+
+```json
+{
+  "env": {
+    "HORIZON_PATH": "/absolute/path/to/workspace",
+    "HORIZON_MCP_CONFIG_PATH": "data/custom.json"
+  }
+}
+```
+
+The config path may also be absolute. Use the real file path, not a symlink.
+Restart after changing either path. Separate server entries let you switch
+between workspaces. Only use workspaces and configuration files you control.
+The server reads run artifacts from `<workspace>/data/mcp-runs/`.
+
+These restrictions apply to the built-in MCP server. Trusted Python applications
+can still pass different paths to `HorizonPipelineService` directly. Applications
+exposing it to external callers should bind a `ServerWorkspace` at startup
+instead of forwarding arbitrary paths.
+
 ## Secret Files
 
-Instead of exporting environment variables manually, you can place a JSON file in one of these locations:
+Horizon reads settings separately for each MCP call, including concurrent calls.
+Process environment variables take precedence over `<horizon_path>/.env`, then
+the first matching JSON file below. Leave workspace-specific keys out of the
+server environment. A missing key is not inherited from a previous call.
 
-- `.cursor/mcp.secrets.json`
-- `.cursor/mcp.secrets.local.json`
-- `config/mcp.secrets.json`
-- `config/mcp.secrets.local.json`
+- `<horizon_path>/.cursor/mcp.secrets.json`
+- `<horizon_path>/.cursor/mcp.secrets.local.json`
+- `<horizon_path>/config/mcp.secrets.json`
+- `<horizon_path>/config/mcp.secrets.local.json`
 - `<horizon_path>/data/mcp.secrets.json`
 - `<horizon_path>/data/mcp-secrets.json`
+
+These paths now follow the selected workspace, not the server's working
+directory. To share a server-level file explicitly, set `HORIZON_MCP_SECRETS_PATH`
+in the server environment. Workspace settings are not exported to `os.environ`.
+For SDKs that read credentials directly from the process (e.g. LiteLLM without
+`api_key_env`), configure `api_key_env` explicitly or use separate processes.
 
 Supported formats:
 

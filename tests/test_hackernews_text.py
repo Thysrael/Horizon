@@ -1,5 +1,7 @@
 from unittest.mock import AsyncMock
 
+import pytest
+
 from src.models import Comment, HackerNewsConfig, SourceType
 from src.scrapers.hackernews import HackerNewsScraper
 
@@ -64,3 +66,52 @@ def test_hackernews_paragraphs_without_closing_tags_keep_their_boundaries():
     )
     assert item.content == "Intro\n\nFirst\n\nSecond"
     assert item.comments[0].text == "See this\n\nMore & more"
+
+
+def test_hackernews_shortened_links_keep_the_full_url():
+    scraper = HackerNewsScraper(HackerNewsConfig(), AsyncMock())
+    item = scraper._parse_story(
+        {
+            "id": 43, "time": 1793534400, "title": "Long link",
+            "text": (
+                'Read <a href="https:&#x2F;&#x2F;example.org&#x2F;a&#x2F;very-long-path" rel="nofollow">'
+                "https:&#x2F;&#x2F;example.org&#x2F;a&#x2F;very-long...</a> now"
+            ),
+        },
+        [{"by": "reader", "text": '<a href="https://example.com/post-long" rel="nofollow">https://example.com/post-long...</a>'}],
+    )
+    assert item.content == "Read https://example.org/a/very-long-path now"
+    assert item.comments[0].text == "https://example.com/post-long"
+
+
+def test_hackernews_ellipsis_that_is_not_a_shortened_link_is_kept():
+    scraper = HackerNewsScraper(HackerNewsConfig(), AsyncMock())
+    item = scraper._parse_story(
+        {"id": 44, "time": 1793534400, "title": "Docs", "text": (
+            '<a href="https://example.org/docs">Read more...</a> and '
+            '<a href="https://example.org/other">...</a>'
+        )},
+        [],
+    )
+    assert item.content == "Read more... and ..."
+
+
+@pytest.mark.parametrize("raw_url", [
+    "", None, "   ", "not a url", "https://[broken", "ftp://files.example.org/a", "http://exa mple.org/bad",
+])
+def test_invalid_story_url_falls_back_to_discussion(raw_url):
+    scraper = HackerNewsScraper(HackerNewsConfig(), AsyncMock())
+    item = scraper._parse_story({"id": 55, "time": 1793534400, "url": raw_url, "by": None}, [])
+    assert str(item.url) == item.metadata["discussion_url"] == "https://news.ycombinator.com/item?id=55"
+    assert item.author == "unknown"
+
+
+@pytest.mark.parametrize("raw_url, expected", [
+    ("item?id=99999", "https://news.ycombinator.com/item?id=99999"),
+    ("/item?id=99999", "https://news.ycombinator.com/item?id=99999"),
+    ("https://example.org/post", "https://example.org/post"),
+])
+def test_story_url_keeps_the_link_target(raw_url, expected):
+    scraper = HackerNewsScraper(HackerNewsConfig(), AsyncMock())
+    item = scraper._parse_story({"id": 55, "time": 1793534400, "url": raw_url}, [])
+    assert str(item.url) == expected

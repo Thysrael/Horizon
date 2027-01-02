@@ -384,6 +384,19 @@ def test_should_fallback_detects_retryable_errors():
     assert ChainedAIClient._should_fallback(Exception("503 service unavailable")) is True
     assert ChainedAIClient._should_fallback(Exception("Empty response from provider")) is True
     assert ChainedAIClient._should_fallback(Exception("some random error")) is False
+    assert ChainedAIClient._should_fallback(Exception("Unexpected column 14290")) is False
+    assert ChainedAIClient._should_fallback(Exception("unsupported model v1401")) is False
+
+
+def test_embedded_status_digits_do_not_trigger_provider_fallback():
+    cfg1 = _make_config(AIProvider.OPENAI)
+    cfg2 = _make_config(AIProvider.OLLAMA)
+    client1 = _DummyClient(exc=Exception("Unexpected column 14290"))
+    client2 = _DummyClient(result="fallback ok")
+    chained = ChainedAIClient([cfg1, cfg2], clients=[client1, client2])
+    with pytest.raises(Exception, match="Unexpected column 14290"):
+        asyncio.run(chained.complete("sys", "usr"))
+    assert client2.calls == []
 
 
 def test_lazy_initialization():

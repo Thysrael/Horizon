@@ -52,9 +52,18 @@ def main():
     parser = argparse.ArgumentParser(description="Horizon - AI-Driven Information Aggregation System")
     parser.add_argument("--version", action="version", version=f"Horizon {__version__}")
     parser.add_argument("--hours", type=_hours_argument, help="Force fetch from last N hours")
+    parser.add_argument(
+        "-p", "--profile", metavar="ID", help="Run one processing profile and save a local-only briefing",
+    )
+    parser.add_argument(
+        "--include-unrouted", action="store_true",
+        help="With --profile, also fetch sources using automatic routing",
+    )
     add_data_dir_arguments(parser)
     add_log_level_argument(parser)
     args = parser.parse_args()
+    if args.include_unrouted and not args.profile:
+        parser.error("--include-unrouted requires --profile")
 
     configure_logging(console, level=args.log_level)
     print_banner()
@@ -116,12 +125,19 @@ def main():
             console.print(f"{icons['error']} {exc}", style="bold red", markup=False)
             sys.exit(2)
 
-        orchestrator = HorizonOrchestrator(config, storage, console=console)
+        try:
+            orchestrator = HorizonOrchestrator(
+                config, storage, console=console, profile=args.profile, include_unrouted=args.include_unrouted,
+            )
+        except ValueError as exc:
+            if args.profile is None:
+                raise
+            parser.error(str(exc))
         asyncio.run(orchestrator.run(force_hours=window))
 
     except KeyboardInterrupt:
         console.print(f"\n[yellow]{icons['warning']} Interrupted by user[/yellow]")
-        sys.exit(0)
+        sys.exit(130)
     except Exception as e:
         console.print(f"\n{icons['error']} Fatal error: {e}", style="bold red", markup=False)
         console.print_exception()

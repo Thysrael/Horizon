@@ -1,12 +1,12 @@
 """Outcrawl-based article extractor."""
 
 import logging
-import os
 from typing import Optional
 
 import httpx
 
 from .base import BaseExtractor
+from ..common.environment import getenv
 from ..models import OutcrawlExtractorConfig
 
 logger = logging.getLogger(__name__)
@@ -21,7 +21,7 @@ class OutcrawlExtractor(BaseExtractor):
         self._config = config
 
     async def extract(self, url: str, client: httpx.AsyncClient) -> Optional[str]:
-        api_key = os.environ.get(self._config.api_key_env)
+        api_key = getenv(self._config.api_key_env)
         if not api_key:
             logger.warning(
                 "Outcrawl API key not found in env var '%s'; skipping extraction for %s",

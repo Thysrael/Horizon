@@ -139,7 +139,25 @@ source configuration.
 
 **File**: `src/scrapers/reddit.py`
 
-Anonymous access is best-effort. Subreddit listings try HTML, then JSON, then RSS if JSON is blocked. User listings try JSON, then HTML if blocked. A redirect to `/login` is not an empty listing, even if the login page returns HTTP 200. If the last fallback fails, the error includes the earlier attempts. Posts filtered out by age or score still count as a successful empty result.
+Default `provider: "auto"` prefers [Redlisten](configuration.md#reddit) when
+`REDLISTEN_KEY` is set in `.env` or the environment. Requests send a
+Bearer header only to `https://api.redlisten.com` and do not follow redirects.
+
+- `GET /r/{subreddit}/{sort}.json` — community posts
+- `GET /user/{username}/submitted.json` — user posts
+- `GET /search` — keyword search for posts, newest first
+- `GET /comments/{post_id}` — top-level comments
+
+Transient connection errors and 5xx responses are retried once. In `auto`
+mode, only unavailable subreddit or user listings fall back to anonymous
+access. No key also selects anonymous access. Set `provider` to `redlisten`
+or `anonymous` to pin the transport. An authentication error, exhausted
+quota, or a valid empty listing never triggers another provider.
+
+Anonymous access is best-effort. Subreddit listings try HTML then JSON. User
+listings try JSON then HTML if blocked. A redirect to `/login` is not an
+empty listing, even if the login page returns HTTP 200. Reddit's retired
+RSS endpoint is no longer requested.
 
 - `GET https://old.reddit.com/r/{subreddit}/{sort}/` — subreddit posts
 - `GET https://old.reddit.com/r/{subreddit}/comments/{post_id}/` — post comments
@@ -147,15 +165,20 @@ Anonymous access is best-effort. Subreddit listings try HTML, then JSON, then RS
 - `GET /user/{username}/submitted.json` — user submissions
 - `GET https://old.reddit.com/user/{username}/submitted/` — user submissions fallback when JSON is blocked
 - `GET /r/{subreddit}/comments/{post_id}.json` — post comments fallback
-- `GET /r/{subreddit}/{sort}/.rss` — subreddit posts fallback when JSON is blocked
 
-Subreddits and users are fetched sequentially. Comments are sorted by score, limited to the configured count, and exclude moderator-distinguished comments. Self-text is stored in `content` and truncated at 1500 chars. Each selected comment is stored in `comments` as a `Comment` with author, text, score and `source_type=reddit`, and is truncated at 500 chars. Comments fetched through the RSS fallback use the same structure.
+Targets are fetched sequentially. Up to two comment requests run concurrently
+after the time and score filters. Comments come from the same provider as
+the post. An unavailable thread does not discard the post. Top-level
+comments are sorted by score and exclude moderator-distinguished comments.
+Self-text is truncated at 1,500 characters. Each selected comment is stored
+separately with author, text (up to 500 characters), score and `source_type=reddit`.
 
 **Config** (`sources.reddit`):
 
 ```json
 {
   "enabled": true,
+  "provider": "auto",
   "fetch_comments": 5,
   "subreddits": [
     {
@@ -165,6 +188,9 @@ Subreddits and users are fetched sequentially. Comments are sorted by score, lim
       "min_score": 10,
       "category": "ai-ml"
     }
+  ],
+  "keywords": [
+    {"query": "AI Agent", "fetch_limit": 5, "min_score": 0, "enabled": false}
   ],
   "users": [
     {
@@ -179,12 +205,41 @@ Subreddits and users are fetched sequentially. Comments are sorted by score, lim
 
 - `sort` — `hot`, `new`, `top`, `rising`, or `controversial` (subreddits); `hot` or `new` (users)
 - `time_filter` — for `top` and `controversial` sorts: `hour`, `day`, `week`, `month`, `year`, `all`
-- `min_score` — minimum post score (subreddits only)
-- `category` — optional tag for balanced digest grouping; set per subreddit or per user entry
+- `min_score` — minimum post score for subreddits (default `10`) and keywords (default `0`)
+- `keywords[].query` — Redlisten-only; optional `profile`, `category`, `fetch_limit` (default `10`)
+- `fetch_comments` — maximum comments per post, `0` to disable
+- `category` — optional tag for balanced digest grouping per target
 
-**Rate limiting**: Reddit JSON and RSS requests, Telegram channel requests, and GDELT requests retry once on HTTP 429. Horizon honors `Retry-After` up to 60 seconds per request (default: 5 seconds). If the server asks for a longer delay, Horizon skips that retry rather than sending it early. Telegram can still try its next endpoint.
+**Rate limiting**: Redlisten, anonymous Reddit listings, Telegram channel requests, and GDELT requests retry once on HTTP 429. Horizon honors `Retry-After` up to 60 seconds per request (default: 5 seconds). If the server asks for a longer delay, Horizon skips that retry rather than sending it early. Monthly Redlisten quota errors stop further Redlisten calls for the run. Telegram can still try its next endpoint.
 
 **Extracted data**: title, URL, author, score, upvote ratio, comment count, subreddit, flair, self-text in `content`, typed top comments in `comments`, and category.
+
+## Zhihu
+
+**File**: `src/scrapers/zhihu.py` · [Configuration](configuration.md#zhihu)
+
+The scraper reads `ZHIHU_ACCESS_SECRET` from the environment and sends it
+as a Bearer token with a fresh `X-Request-Timestamp` to `developer.zhihu.com`.
+Requests never follow redirects. One `GET /api/v1/quota` checks remaining
+allowances for the enabled endpoints. Each distinct request reserves one call
+locally, even on failure. Content requests are not retried.
+
+- `GET /api/v1/content/hot_list` returns ranked titles, URLs and optional
+  summaries. Items carry `snapshot: true` and `rank`. IDs use the UTC day
+  and URL path, ignoring tracking parameters. `published_at` is the time
+  the chart was observed, not the original publication time.
+- `GET /api/v1/content/zhihu_search` returns articles and answers. Horizon
+  uses `CreateTime`, falling back to `EditTime` when creation time is absent.
+  It filters by `since` and `min_votes`, strips search highlighting, preserves
+  the author and source URL, and stores featured comments separately from
+  the excerpt. Metadata includes `query`, `content_type`, `score` (votes)
+  and `num_comments` (total, not just the included comments).
+
+Entries targeting the same chart or trimmed query share one response at
+the largest requested limit. Each entry still applies its own limit, filters
+and profile. The first match per content ID and profile route wins. An empty
+window is a successful request; a failed or exhausted target does not discard
+items from other targets.
 
 ## OpenBB
 
@@ -338,8 +393,9 @@ Users and keyword queries are fetched independently, so one failing handle or qu
 - `min_likes` — minimum like count
 - `exclude_replies` / `exclude_reposts` — author-feed filters (defaults: `true`)
 - `lang` / `sort` — keyword-search language and `"latest"` / `"top"` ordering
+- `category` — optional tag for balanced digest grouping; set per user or query
 
-**Extracted data**: canonical `https://bsky.app/profile/{handle}/post/{rkey}` URL, a concise title from the first line or sentence (or an external embed title), post text plus external embed title/description/URI and quoted post text in `content`, and metadata for `handle`, `display_name`, `likes`, `reposts`, `replies`, `external_url`, and `query` when the item came from keyword search.
+**Extracted data**: canonical `https://bsky.app/profile/{handle}/post/{rkey}` URL, a concise title from the first line or sentence (or an external embed title, quoted post, or image description), post text plus external embed title/description/URI, quoted post text, and image and video descriptions in `content` (labeled "Media description" when the post has other text), and metadata for `handle`, `display_name`, `likes`, `reposts`, `replies`, `external_url`, `query` when the item came from keyword search, and `category`.
 
 ## Mastodon
 
@@ -351,7 +407,7 @@ Uses the unauthenticated Mastodon REST API:
 - `GET https://{instance}/api/v1/accounts/{id}/statuses` — that account's statuses (`limit`, `exclude_replies`, `exclude_reblogs`)
 - `GET https://{instance}/api/v1/timelines/tag/{tag}` — a hashtag timeline (`limit`, and `local` when enabled)
 
-HTML `content` is converted to plain text. A boost uses the reblogged status for text, URL, id, account, language, and engagement counts; the boost's `created_at` is used for the collection window. A `spoiler_text` content warning is prepended when present; link preview `card` title/description/url and `poll` option titles are appended. Canonical URL is `status.url`, falling back to `status.uri`.
+HTML `content` is converted to plain text. A boost uses the reblogged status for text, URL, id, account, language, and engagement counts; the boost's `created_at` is used for the collection window. A `spoiler_text` content warning is prepended when present; link preview `card` title/description/url, `poll` option titles, and media descriptions (labeled "Media description" when the post has other text) are appended. Canonical URL is `status.url`, falling back to `status.uri`.
 
 For boosts, `published_at` is the boost time. As on Bluesky, metadata records `reposted_at` and, when available, `original_published_at` as UTC ISO 8601 strings.
 
@@ -393,7 +449,7 @@ Accounts and hashtags are fetched independently, so one failing target does not 
 - `local` — hashtag-only; limit results to the selected instance
 - `fetch_limit` — statuses requested per account or hashtag (default: `40`, API cap `40`)
 - `min_favourites` — minimum favourite count
-- `exclude_replies` / `exclude_reblogs` — skip replies and, on account feeds, boosts (defaults: `true`)
+- `exclude_replies` / `exclude_reblogs` — skip replies (including boosted replies) and, on account feeds, boosts (defaults: `true`)
 - `language` — optional case-insensitive `status.language` filter
 
-**Extracted data**: canonical status URL, a concise title from the first line or sentence (or a content warning, link card, or poll option), plain-text content plus card and poll text, and metadata for `instance`, `acct`, `display_name`, `favourites`, `reblogs`, `replies`, `language`, `card_url`, `hashtag` when the item came from a hashtag fetch, and `category`. `instance` identifies the server queried; `acct` retains the home domain of remote authors, e.g. `bob@fosstodon.org`.
+**Extracted data**: canonical status URL, a concise title from the first line or sentence (or a content warning, link card, poll option, or media description), plain-text content plus card, poll, quoted post (with its author), and media description text, and metadata for `instance`, `acct`, `display_name`, `favourites`, `reblogs`, `replies`, `language`, `card_url`, `hashtag` when the item came from a hashtag fetch, and `category`. `instance` identifies the server queried; `acct` retains the home domain of remote authors, e.g. `bob@fosstodon.org`.

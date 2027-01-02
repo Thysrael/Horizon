@@ -3,15 +3,17 @@
 import html
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .localization import (  # noqa: F401  (LABELS re-exported)
-    LABELS, block_lead, get_labels, isolate, isolate_ltr, locale_key, normalize_language,
+    LABELS, block_lead, get_labels, isolate, isolate_ltr, locale_keys, normalize_language,
 )
 from .markdown_utils import MARKDOWN_BACKSLASH_RE
 from ..common.links import encode_digest_url, http_link
-from ..models import ContentItem
+from ..models import ContentItem, locale_key
+from ..processing.content import github_stargazers
 
 
 _CJK = r"[\u4e00-\u9fff\u3400-\u4dbf]"
@@ -48,6 +50,11 @@ def _escape_markdown(value: object) -> str:
     return _MARKDOWN_ORDERED_START.sub(r"\1\\\2", escaped)
 
 
+def _single_line_title(value: str) -> str:
+    """Keep display titles on a single Markdown heading or list line."""
+    return " ".join(line.strip() for line in value.splitlines() if line.strip())
+
+
 def _markdown_text(value: object, language: str) -> str:
     """Escape literal text before isolating its direction in an RTL digest."""
     return isolate_ltr(_escape_markdown(value), language)
@@ -81,6 +88,11 @@ def _pangu(text: str) -> str:
     return text
 
 
+def _markdown_heading(text: str, language: str) -> str:
+    text = _markdown_text(text, language)
+    return _pangu(text) if language == "zh" else text
+
+
 @dataclass(frozen=True)
 class SummaryItemView:
     item: ContentItem
@@ -103,6 +115,16 @@ class SummaryGroupView:
 class DailySummaryView:
     groups: List[SummaryGroupView]
     item_count: int
+    language: str
+    generation_info: str = ""
+
+    def intro(self, selection: str, *, markdown: bool = True) -> str:
+        """Keep the selection and optional run stats on separate lines in one quote."""
+        text = f"> {selection}" if markdown else selection
+        if self.generation_info:
+            separator = "  \n> " if markdown else "\n"
+            text += separator + isolate_ltr(self.generation_info, self.language)
+        return text
 
 
 class DailySummarizer:
@@ -127,18 +149,17 @@ class DailySummarizer:
 
     def profile_name(self, profile_id: str, language: str) -> str:
         names = self.profile_names.get(profile_id, {})
-        return names.get(
-            locale_key(language),
-            names.get(
-                "default",
-                profile_id.replace("-", " ").replace("_", " ").title(),
-            ),
-        )
+        for key in locale_keys(language):
+            if key in names:
+                return names[key]
+        return names.get("default", profile_id.replace("-", " ").replace("_", " ").title())
 
     def build_view(
         self,
         items: List[ContentItem],
         language: str,
+        *,
+        generation_info: str = "",
     ) -> DailySummaryView:
         grouped_items: Dict[str, List[ContentItem]] = {}
         for item in items:
@@ -173,7 +194,7 @@ class DailySummarizer:
                         global_index=global_index,
                         group_count=len(profile_items),
                         title=normalize_language(
-                            artifact.title if artifact else item.title, language
+                            _single_line_title(artifact.title if artifact else item.title), language
                         ),
                         score=(
                             analysis.score
@@ -193,7 +214,7 @@ class DailySummarizer:
                     items=view_items,
                 )
             )
-        return DailySummaryView(groups=groups, item_count=len(items))
+        return DailySummaryView(groups=groups, item_count=len(items), language=language, generation_info=generation_info)
 
     @staticmethod
     def _item_anchor(profile_id: str, index: int) -> str:
@@ -206,65 +227,12 @@ class DailySummarizer:
         date: str,
         total_fetched: int,
         language: str = "en",
+        *,
+        generation_info: str = "",
     ) -> str:
-        """Generate daily summary in Markdown format.
-
-        Items are rendered in score-descending order (already sorted by orchestrator).
-
-        Args:
-            items: High-scoring content items (already enriched)
-            date: Date string (YYYY-MM-DD)
-            total_fetched: Total number of items fetched before filtering
-            language: Language tag for the localized output
-
-        Returns:
-            str: Markdown formatted summary
-        """
-        labels = get_labels(language)
-
-        if not items:
-            return self._generate_empty_summary(date, total_fetched, labels)
-
-        header = (
-            f"# {labels['header']} - {date}\n\n"
-            f"> {labels['selected_items'].format(total=total_fetched, selected=len(items))}\n\n"
-            "---\n\n"
-        )
-
-        toc_sections = []
-        body_sections = []
-        view = self.build_view(items, language)
-        for group in view.groups:
-            profile_name = _markdown_text(group.name, language)
-            if language == "zh":
-                profile_name = _pangu(profile_name)
-            toc_entries = [f"**{profile_name}**"]
-            for view_item in group.items:
-                title = _markdown_text(view_item.title, language)
-                if language == "zh":
-                    title = _pangu(title)
-                toc_entries.append(
-                    f"{view_item.index}. [{title}](#{view_item.anchor_id}) "
-                    f"\u2b50\ufe0f {view_item.score}/10"
-                )
-            toc_sections.append("\n".join(toc_entries))
-            body_sections.append(f"## {profile_name}\n\n")
-            body_sections.extend(
-                self._format_item(
-                    view_item.item,
-                    labels,
-                    language,
-                    view_item.index,
-                    heading_level=3,
-                    anchor_id=view_item.anchor_id,
-                    title_override=view_item.title,
-                    score_override=view_item.score,
-                )
-                for view_item in group.items
-            )
-
-        toc = "\n\n".join(toc_sections) + "\n\n---\n\n"
-        return normalize_language(header + toc + "".join(body_sections), language)
+        """Generate a Markdown digest from items already sorted by the orchestrator."""
+        view = self.build_view(items, language, generation_info=generation_info)
+        return self.render_view(view, date, total_fetched)
 
     def generate_webhook_overview(
         self,
@@ -274,36 +242,48 @@ class DailySummarizer:
         language: str = "en",
     ) -> str:
         """Generate a compact overview for multi-message webhook delivery."""
-        labels = get_labels(language)
-        if not items:
-            return self._generate_empty_summary(date, total_fetched, labels)
+        return self.render_view(self.build_view(items, language), date, total_fetched, overview=True)
 
-        header = (
-            f"# {labels['header']} - {date}\n\n"
-            f"> {labels['overview_selected'].format(selected=len(items), total=total_fetched)}\n\n"
-            f"{labels['overview_details']}\n\n"
-        )
+    def render_view(
+        self, view: DailySummaryView, date: str, total_fetched: int, *, overview: bool = False,
+        style_line: Callable[[str, str], str] | None = None,
+    ) -> str:
+        """Render the same grouped index with article links or local digest anchors."""
+        language = view.language
+        labels = get_labels(language)
+        header = f"# {labels['header']} - {date}\n\n"
+        if not view.item_count:
+            intro = view.intro(labels["empty_analyzed"].format(total=total_fetched))
+            return header + intro + "\n\n" + labels["empty_body"]
+
+        selection = labels["overview_selected" if overview else "selected_items"]
+        header += view.intro(selection.format(selected=view.item_count, total=total_fetched)) + "\n\n"
+        header += labels["overview_details"] + "\n\n" if overview else "---\n\n"
 
         sections = []
-        view = self.build_view(items, language)
+        body = []
         for group in view.groups:
-            profile_name = _markdown_text(group.name, language)
-            if language == "zh":
-                profile_name = _pangu(profile_name)
+            profile_name = _markdown_heading(group.name, language)
             entries = [f"**{profile_name}**"]
-            for view_item in group.items:
-                title = _markdown_text(view_item.title, language)
-                if language == "zh":
-                    title = _pangu(title)
-                url = _safe_url(view_item.item.url)
+            if not overview:
+                body.append(f"## {profile_name}\n\n")
+            for entry in group.items:
+                title = _markdown_heading(entry.title, language)
+                url = _safe_url(entry.item.url) if overview else f"#{entry.anchor_id}"
                 title_link = f"[{title}]({url})" if url else title
-                entries.append(
-                    f"{view_item.index}. {title_link} "
-                    f"\u2b50\ufe0f {view_item.score}/10"
-                )
+                entries.append(f"{entry.index}. {title_link} ⭐️ {entry.score}/10")
+                if not overview:
+                    body.append(self._format_item(
+                        entry.item, labels, language, entry.index, heading_level=3,
+                        anchor_id=entry.anchor_id, title_override=entry.title, score_override=entry.score,
+                        style_line=style_line,
+                    ))
             sections.append("\n".join(entries))
 
-        return normalize_language(header + "\n\n".join(sections), language)
+        digest = header + "\n\n".join(sections)
+        if not overview:
+            digest += "\n\n---\n\n" + "".join(body)
+        return normalize_language(digest, language)
 
     def generate_webhook_item(
         self,
@@ -343,11 +323,15 @@ class DailySummarizer:
         anchor_id: Optional[str] = None,
         title_override: Optional[str] = None,
         score_override: float | str | None = None,
+        style_line: Callable[[str, str], str] | None = None,
     ) -> str:
         """Format a single ContentItem into Markdown."""
         artifact = item.processing.artifacts.get(language) if item.processing else None
         analysis = item.processing.analysis if item.processing else None
-        title = _markdown_text(title_override or (artifact.title if artifact else item.title), language)
+        title = _markdown_text(
+            _single_line_title(title_override or (artifact.title if artifact else item.title)),
+            language,
+        )
         raw_url = str(item.url)
         url = _safe_url(raw_url)
         score = (
@@ -377,9 +361,13 @@ class DailySummarizer:
         source_parts = [_escape_markdown(source_type)]
         if meta.get("subreddit"):
             source_parts.append(_markdown_text(f"r/{meta['subreddit']}", language))
-        # Names are isolated one by one: horizon.js finds the source line by its first word.
+        # Isolate names individually so the separators keep their position in RTL text.
         name = meta.get("feed_name") or item.author or "unknown"
-        source_parts.append(_markdown_text(name, language))
+        names = github_stargazers(item)
+        if len(names) <= 1 or meta.get("event_type") != "WatchEvent" or name not in names:
+            source_parts.append(_markdown_text(name, language))
+        if len(names) > 1:
+            source_parts.append(_markdown_text("⭐ " + ", ".join(names), language))
         if item.published_at:
             source_parts.append(labels["published_at"].format(dt=item.published_at))
         source_line = " \u00b7 ".join(source_parts)  # ·
@@ -400,7 +388,7 @@ class DailySummarizer:
             lines.extend(["", summary])
         if primary_content.strip():
             lines.extend(["", primary_content])
-        lines.extend(["", source_line])
+        lines.extend(["", style_line("source", source_line) if style_line else source_line])
 
         if artifact:
             for block in artifact.blocks:
@@ -436,18 +424,10 @@ class DailySummarizer:
         tags = [tag for tag in map(_code_span, analysis.tags) if tag] if analysis else []
         if tags:
             tags_str = labels["tag_separator"].join([isolate(f"`#{tag}`", language) for tag in tags])
-            lines.append("")
-            lines.append(f"**{labels['tags']}**: {tags_str}")
+            tag_line = f"**{labels['tags']}**: {tags_str}"
+            lines.extend(["", style_line("tag", tag_line) if style_line else tag_line])
 
         lines.append("")
         lines.append("---")
 
         return "\n".join(lines) + "\n\n"
-
-    def _generate_empty_summary(self, date: str, total_fetched: int, labels: dict) -> str:
-        """Generate summary when no high-scoring items were found."""
-        return (
-            f"# {labels['header']} - {date}\n\n"
-            f"> {labels['empty_analyzed'].format(total=total_fetched)}\n\n"
-            + labels["empty_body"]
-        )

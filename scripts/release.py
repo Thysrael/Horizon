@@ -29,7 +29,7 @@ def project_version() -> str:
     return version
 
 
-def changes(history: str, bump: str | None = None) -> str:
+def changes(history: str, bump: str | None = None, *, allow_breaking_minor: bool = False) -> str:
     groups = {name: [] for name in ("Breaking Changes", "Added", "Fixed", "Performance", "Other")}
     for commit in history.split("\0"):
         title, _, body = commit.strip().partition("\n")
@@ -44,7 +44,10 @@ def changes(history: str, bump: str | None = None) -> str:
         groups[group].append(f"- {title}")
 
     if groups["Breaking Changes"] and bump not in (None, "major"):
-        raise SystemExit("Breaking changes require a major release.")
+        if bump != "minor" or not allow_breaking_minor:
+            raise SystemExit("Breaking changes require a major release or explicit approval for a minor release.")
+        print("Review these breaking changes and include migration steps in the release notes:")
+        print("\n".join(groups["Breaking Changes"]))
     if groups["Added"] and bump == "patch":
         raise SystemExit("Features require at least a minor release.")
     if bump and not any(groups.values()):
@@ -54,12 +57,12 @@ def changes(history: str, bump: str | None = None) -> str:
     )
 
 
-def pending_changes(bump: str | None = None) -> str | None:
+def pending_changes(bump: str | None = None, *, allow_breaking_minor: bool = False) -> str | None:
     base = f"v{project_version()}"
     if not output("git", "tag", "--merged", "HEAD", "--list", base):
         return None
     history = output("git", "log", "--no-merges", "--format=%B%x00", f"{base}..HEAD")
-    return changes(history, bump)
+    return changes(history, bump, allow_breaking_minor=allow_breaking_minor)
 
 
 def remind(today: date) -> None:
@@ -168,9 +171,9 @@ def write_whats_new(tag: str, headline: str) -> bool:
     return changed
 
 
-def prepare(bump: str, title: str = "") -> None:
+def prepare(bump: str, title: str = "", *, allow_breaking_minor: bool = False) -> None:
     headline = clean_headline(title)
-    notes = pending_changes(bump)
+    notes = pending_changes(bump, allow_breaking_minor=allow_breaking_minor)
     if notes is None:
         raise SystemExit(f"Publish v{project_version()} manually first. No matching tag on this branch.")
     if bump in ("minor", "major") and not headline:
@@ -280,13 +283,15 @@ if __name__ == "__main__":
     prepare_cmd = commands.add_parser("prepare")
     prepare_cmd.add_argument("bump", choices=["patch", "minor", "major"])
     prepare_cmd.add_argument("--title", default="")
+    prepare_cmd.add_argument("--allow-breaking-minor", action="store_true",
+                             help="Allow reviewed breaking changes in a minor release only.")
     commands.add_parser("publish")
     commands.add_parser("sync-whats-new")
     args = parser.parse_args()
     if args.command == "remind":
         remind(datetime.now(timezone.utc).date())
     elif args.command == "prepare":
-        prepare(args.bump, args.title)
+        prepare(args.bump, args.title, allow_breaking_minor=args.allow_breaking_minor)
     elif args.command == "sync-whats-new":
         sync_whats_new()
     else:

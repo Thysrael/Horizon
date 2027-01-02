@@ -1,29 +1,27 @@
-"""Reddit scraper implementation."""
+"""Reddit posts and comments from Redlisten or anonymous Reddit listings."""
 
 import asyncio
-import calendar
-import io
 import logging
 import re
+from asyncio import sleep
 from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
+from functools import partial
 from typing import Any, List, Optional, cast
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin
 
-import feedparser
 import httpx
 from bs4 import BeautifulSoup
 from pydantic import HttpUrl
 
-from .base import BaseScraper, FetchResult
-from .feed import validate_feed
-from ..common.html import feed_field
+from .base import BaseScraper, FetchCache, FetchResult
+from ..common.environment import getenv
 from ..common.retry import retry_delay_within_budget
 from ..models import (
     Comment,
     ContentItem,
     ProfileRoute,
     RedditConfig,
+    RedditKeywordConfig,
     RedditSubredditConfig,
     RedditUserConfig,
     SourceType,
@@ -31,8 +29,11 @@ from ..models import (
 
 logger = logging.getLogger(__name__)
 
+RedditTarget = RedditSubredditConfig | RedditUserConfig | RedditKeywordConfig
+
 REDDIT_BASE = "https://www.reddit.com"
 OLD_REDDIT_BASE = "https://old.reddit.com"
+REDLISTEN_BASE = "https://api.redlisten.com"
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -47,213 +48,209 @@ REDDIT_HEADERS = {
 MAX_COMMENT_CONCURRENCY = 2
 
 
-class RedditBlockedError(Exception):
-    """An anonymous Reddit listing was blocked or unavailable."""
+class RedditError(Exception):
+    """Safe to report without exposing the request headers or response body."""
+
+
+class RedlistenUnavailable(RedditError):
+    """Only transient failures allow automatic fallback to Reddit."""
+
+
+class _Redlisten:
+    """Keep the key and quota state scoped to one collection run."""
+
+    def __init__(self, client: httpx.AsyncClient, key: str):
+        self.client = client
+        self.headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
+        self.stop_reason: str | None = None
+
+    async def get(self, path: str, params: dict) -> Any:
+        for attempt in range(2):
+            if self.stop_reason:
+                raise RedditError(self.stop_reason)
+            try:
+                response = await self.client.get(
+                    REDLISTEN_BASE + path, params=params, headers=self.headers, follow_redirects=False,
+                )
+            except (httpx.TimeoutException, httpx.NetworkError, httpx.RemoteProtocolError) as exc:
+                if attempt:
+                    raise RedlistenUnavailable(f"Redlisten connection failed ({type(exc).__name__}).") from None
+                await sleep(1)
+                continue
+            except (httpx.HTTPError, UnicodeError):
+                raise RedditError("Redlisten request failed. Check REDLISTEN_KEY.") from None
+
+            status = response.status_code
+            if status == 401:
+                self.stop_reason = "Redlisten HTTP 401. Check REDLISTEN_KEY."
+                raise RedditError(self.stop_reason)
+            if status == 429 and _quota_exhausted(response):
+                self.stop_reason = "Redlisten HTTP 429. Monthly quota exhausted."
+                raise RedditError(self.stop_reason)
+            if status != 429 and not response.is_server_error:
+                break
+
+            delay = retry_delay_within_budget(response.headers.get("Retry-After"))
+            if attempt or delay is None:
+                if status == 429:
+                    self.stop_reason = "Redlisten HTTP 429. Rate limit reached."
+                    raise RedditError(self.stop_reason)
+                raise RedlistenUnavailable(f"Redlisten HTTP {status}.")
+            await sleep(delay)
+
+        if not response.is_success:
+            raise RedditError(f"Redlisten HTTP {status}. Check target and plan permissions.")
+        for flag in ("partial", "stale"):
+            if response.headers.get(f"x-data-{flag}") == "1":
+                logger.warning("Redlisten returned %s data.", flag)
+        return _json_body(response)
+
+
+def _quota_exhausted(response: httpx.Response) -> bool:
+    try:
+        code = response.json()["error"]["code"]
+    except (ValueError, KeyError, TypeError):
+        return False
+    return code in ("quota_exceeded", "items_quota_exceeded")
+
+
+def _json_body(response: httpx.Response) -> Any:
+    try:
+        return response.json()
+    except ValueError:
+        raise RedditError("invalid JSON response") from None
+
+
+def _listing_children(listing: dict, kind: str) -> list[dict]:
+    """Both providers use Reddit listings for posts (t3) and comments (t1)."""
+    match listing:
+        case {"data": {"children": list(children)}}:
+            return [
+                child["data"] for child in children
+                if isinstance(child, dict) and child.get("kind") == kind and isinstance(child.get("data"), dict)
+            ]
+        case _:
+            raise RedditError("Invalid Reddit listing.")
 
 
 def _check_listing(response: httpx.Response) -> None:
     response.raise_for_status()
     if response.url.path.rstrip("/") == "/login":
-        raise RedditBlockedError("redirected to login")
+        raise RedditError("redirected to login")
 
 
 def _failure_reason(exc: Exception) -> str:
     if isinstance(exc, httpx.HTTPStatusError):
         return f"HTTP {exc.response.status_code}"
-    return str(exc) if isinstance(exc, RedditBlockedError) else type(exc).__name__
+    return str(exc) if isinstance(exc, RedditError) else type(exc).__name__
 
 
 class RedditScraper(BaseScraper):
     """Scraper for Reddit posts and comments."""
 
     def __init__(self, config: RedditConfig, http_client: httpx.AsyncClient):
-        super().__init__(config.model_dump(), http_client)
-        self.reddit_config = config
+        super().__init__({"reddit": config}, http_client)
         self._comment_semaphore = asyncio.Semaphore(MAX_COMMENT_CONCURRENCY)
 
     async def fetch(self, since: datetime) -> FetchResult:
         result = FetchResult()
-        if not self.config.get("enabled", True):
+        config: RedditConfig = self.config["reddit"]
+        if not config.enabled:
             return result
 
-        for sub_cfg in self.reddit_config.subreddits:
-            if sub_cfg.enabled:
-                await result.collect(f"r/{sub_cfg.subreddit}", self._fetch_subreddit(sub_cfg, since))
+        targets: list[tuple[str, RedditTarget]] = []
+        targets.extend((f"r/{s.subreddit}", s) for s in config.subreddits if s.enabled)
+        targets.extend((f"u/{u.username}", u) for u in config.users if u.enabled)
+        targets.extend((f"search:{k.query}", k) for k in config.keywords if k.enabled)
+        if not targets:
+            return result
 
-        for user_cfg in self.reddit_config.users:
-            if user_cfg.enabled:
-                await result.collect(f"u/{user_cfg.username}", self._fetch_user(user_cfg, since))
+        key = getenv("REDLISTEN_KEY", "").strip() if config.provider != "anonymous" else ""
+        if config.provider == "redlisten" and not key:
+            result.fail("credentials", ValueError("Set REDLISTEN_KEY in .env or the environment."))
+            return result
+        redlisten = _Redlisten(self.client, key) if key else None
+        logger.info("Reddit listing provider: %s", "Redlisten" if redlisten else "anonymous")
+        comment_cache = FetchCache[list[dict]]()
+        for label, target in targets:
+            await result.collect(label, self._fetch_target(target, since, redlisten, comment_cache))
 
         return result
 
-    async def _fetch_subreddit(
-        self, cfg: RedditSubredditConfig, since: datetime
+    async def _fetch_target(
+        self, target: RedditTarget, since: datetime, redlisten: _Redlisten | None,
+        comment_cache: FetchCache[list[dict]],
     ) -> List[ContentItem]:
-        try:
-            html_items = await self._fetch_subreddit_html(cfg, since)
-            if html_items is not None:
-                return html_items
-            html_reason = "no posts found"
-        except (httpx.HTTPError, RedditBlockedError) as exc:
-            html_reason = _failure_reason(exc)
-        logger.warning("Reddit HTML for r/%s: %s; trying JSON", cfg.subreddit, html_reason)
-        params: dict[str, Any] = {"limit": min(cfg.fetch_limit, 100), "raw_json": 1}
-        if cfg.sort in ("top", "controversial"):
-            params["t"] = cfg.time_filter
+        params: dict[str, str | int] = {"limit": min(target.fetch_limit, 100)}
+        subreddit = None
+        if isinstance(target, RedditSubredditConfig):
+            subtype = "subreddit"
+            subreddit = target.subreddit
+            path = f"/r/{quote(subreddit, safe='+')}/{quote(target.sort, safe='')}.json"
+            if target.sort in ("top", "controversial"):
+                params["t"] = target.time_filter
+        elif isinstance(target, RedditUserConfig):
+            subtype = "user"
+            path = f"/user/{quote(target.username, safe='')}/submitted.json"
+            params["sort"] = target.sort
+        else:
+            if redlisten is None:
+                raise RedditError("Reddit keyword search requires Redlisten. Set REDLISTEN_KEY and use auto or redlisten.")
+            subtype = "search"
+            path = "/search"
+            params.update(q=target.query, type="link", sort="new")
 
-        url = f"{REDDIT_BASE}/r/{cfg.subreddit}/{cfg.sort}.json"
-        try:
-            data = await self._reddit_get(url, params)
-        except RedditBlockedError as blocked:
-            logger.warning("Reddit JSON for r/%s: %s; trying RSS", cfg.subreddit, blocked)
+        if redlisten:
             try:
-                return await self._fetch_subreddit_rss(cfg, since)
-            except (httpx.HTTPError, RedditBlockedError) as exc:
-                raise RedditBlockedError(
-                    f"Anonymous Reddit access failed (HTML: {html_reason}; JSON: {blocked}; "
-                    f"RSS: {_failure_reason(exc)}). Check whether the subreddit is public."
-                ) from exc
-        except httpx.HTTPError as exc:
-            raise RedditBlockedError(
-                f"Reddit listing failed (HTML: {html_reason}; JSON: {_failure_reason(exc)})"
-            ) from exc
-        if not data:
-            return []
+                posts = _listing_children(await redlisten.get(path, params), "t3")
+            except RedlistenUnavailable as exc:
+                if self.config["reddit"].provider != "auto" or subtype == "search":
+                    raise
+                logger.warning("%s Trying anonymous Reddit for this listing.", exc)
+            else:
+                posts = [
+                    post for post in posts
+                    if not post.get("removed_by_category") and post.get("selftext") not in ("[removed]", "[deleted]")
+                ]
+                return await self._process_posts(posts, since, subtype, target, comment_cache, redlisten)
 
-        posts = [
-            child["data"]
-            for child in data.get("data", {}).get("children", [])
-            if child.get("kind") == "t3"
-        ]
+        posts, is_html = await self._anonymous_listing(path, params, subreddit)
         return await self._process_posts(
-            posts,
-            since,
-            "subreddit",
-            cfg.subreddit,
-            cfg.min_score,
-            cfg.category,
-            cfg.profile,
+            posts, since, f"{subtype}-html" if is_html else subtype, target, comment_cache,
         )
 
-    async def _fetch_subreddit_rss(
-        self, cfg: RedditSubredditConfig, since: datetime
-    ) -> List[ContentItem]:
-        rss_url = f"{REDDIT_BASE}/r/{cfg.subreddit}/{cfg.sort}/.rss"
-        params: dict[str, Any] = {}
-        if cfg.sort in ("top", "controversial"):
-            params["t"] = cfg.time_filter
+    async def _anonymous_listing(
+        self, path: str, params: dict, subreddit: str | None,
+    ) -> tuple[list[dict], bool]:
+        """Return raw posts and whether HTML supplied them (part of the stored ID)."""
+        order = ("HTML", "JSON") if subreddit is not None else ("JSON", "HTML")
+        failures = []
+        for fmt in order:
+            try:
+                if fmt == "JSON":
+                    listing = await self._reddit_get(REDDIT_BASE + path, {**params, "raw_json": 1})
+                    return _listing_children(listing, "t3"), False
 
-        response = await self._get_with_retry(
-            rss_url,
-            params,
-            {
-                **REDDIT_HEADERS,
-                "Accept": "application/atom+xml,application/xml,text/xml,*/*",
-            },
-        )
-        _check_listing(response)
-
-        feed = feedparser.parse(io.BytesIO(response.content))
-        if not validate_feed(feed):
-            raise RedditBlockedError("invalid feed")
-        items = []
-        for entry in feed.entries[: cfg.fetch_limit]:
-            published_at = self._parse_rss_date(entry)
-            if not published_at or published_at < since:
-                continue
-
-            entry_id = str(
-                entry.get("id") or entry.get("link") or entry.get("title", "")
-            )
-            title = feed_field(entry, "title") or "Untitled"
-            link = str(entry.get("link") or f"{REDDIT_BASE}/r/{cfg.subreddit}/")
-            content = " ".join(feed_field(entry, "summary").split())
-
-            post_id = self._rss_post_id(entry_id, link)
-            comments: List[Comment] = []
-            if self.reddit_config.fetch_comments > 0 and post_id:
-                # RSS entries are processed sequentially, bounding comment requests.
-                try:
-                    raw_comments = await self._fetch_comments(cfg.subreddit, post_id)
-                    comments = self._build_comments(raw_comments)
-                except Exception as exc:
-                    logger.info("Reddit RSS comments failed for %s (%s); keeping post", post_id, type(exc).__name__)
-                    logger.debug("Reddit RSS comment-fetching error for %s: %s", post_id, exc, exc_info=True)
-
-            items.append(
-                ContentItem(
-                    id=self._generate_id("reddit", "subreddit-rss", entry_id),
-                    source_type=SourceType.REDDIT,
-                    title=title,
-                    url=cast(Any, link),
-                    content=content or None,
-                    comments=comments,
-                    author=str(entry.get("author") or "unknown"),
-                    published_at=published_at,
-                    profile=cfg.profile,
-                    metadata={
-                        "score": None,
-                        "upvote_ratio": None,
-                        "num_comments": None,
-                        "subreddit": cfg.subreddit,
-                        "is_self": None,
-                        "flair": None,
-                        "discussion_url": link,
-                        "fallback": "rss",
-                        "category": cfg.category,
-                    },
+                response = await self._get_with_retry(
+                    OLD_REDDIT_BASE + path.removesuffix(".json") + "/",
+                    params=params,
+                    headers={**REDDIT_HEADERS, "Accept": "text/html,application/xhtml+xml,*/*"},
                 )
-            )
-        return items
+                _check_listing(response)
+                posts = self._parse_old_reddit_posts(response.text, params["limit"], subreddit or "")
+                if posts or subreddit is None:
+                    return posts, True
+                reason = "no posts found"
+            except (httpx.HTTPError, RedditError) as exc:
+                # Only a blocked user listing warrants retrying it as HTML.
+                if not failures and fmt == "JSON" and isinstance(exc, httpx.HTTPError):
+                    raise
+                reason = _failure_reason(exc)
+            failures.append(f"{fmt}: {reason}")
 
-    @staticmethod
-    def _rss_post_id(entry_id: str, link: str) -> Optional[str]:
-        match = re.fullmatch(r"t3_([a-zA-Z0-9]+)", entry_id)
-        if match:
-            return match.group(1)
-        try:
-            parsed = urlsplit(link)
-        except ValueError:
-            return None
-        if parsed.scheme not in {"http", "https"} or parsed.hostname not in {
-            "reddit.com", "www.reddit.com", "old.reddit.com",
-        }:
-            return None
-        match = re.match(r"/r/[^/]+/comments/([a-zA-Z0-9]+)(?:/|$)", parsed.path)
-        return match.group(1) if match else None
-
-    async def _fetch_subreddit_html(
-        self, cfg: RedditSubredditConfig, since: datetime
-    ) -> Optional[List[ContentItem]]:
-        """Return None when old Reddit gave no posts, so the caller tries JSON.
-
-        An empty list means every post was filtered out. Falling back then would
-        reach RSS, which has no scores and cannot apply min_score.
-        """
-        url = f"{OLD_REDDIT_BASE}/r/{cfg.subreddit}/{cfg.sort}/"
-        params: dict[str, Any] = {"limit": min(cfg.fetch_limit, 100)}
-        if cfg.sort in ("top", "controversial"):
-            params["t"] = cfg.time_filter
-
-        response = await self.client.get(
-            url, params=params, follow_redirects=True,
-            headers={**REDDIT_HEADERS, "Accept": "text/html,application/xhtml+xml,*/*"},
-        )
-        _check_listing(response)
-
-        posts = self._parse_old_reddit_posts(
-            response.text, cfg.fetch_limit, cfg.subreddit
-        )
-        if not posts:
-            return None
-        return await self._process_posts(
-            posts,
-            since,
-            "subreddit-html",
-            cfg.subreddit,
-            cfg.min_score,
-            cfg.category,
-            cfg.profile,
+        raise RedditError(
+            f"Anonymous Reddit access failed ({'; '.join(failures)}). "
+            "Check public visibility or configure REDLISTEN_KEY."
         )
 
     def _parse_old_reddit_posts(
@@ -343,161 +340,59 @@ class RedditScraper(BaseScraper):
         flair = flair_el.get_text(" ", strip=True)
         return flair or None
 
-    async def _fetch_user(
-        self, cfg: RedditUserConfig, since: datetime
-    ) -> List[ContentItem]:
-        params: dict[str, Any] = {
-            "limit": min(cfg.fetch_limit, 100),
-            "sort": cfg.sort,
-            "raw_json": 1,
-        }
-        url = f"{REDDIT_BASE}/user/{cfg.username}/submitted.json"
-        try:
-            data = await self._reddit_get(url, params)
-        except RedditBlockedError as blocked:
-            logger.warning("Reddit JSON for u/%s: %s; trying HTML", cfg.username, blocked)
-            try:
-                return await self._fetch_user_html(cfg, since)
-            except (httpx.HTTPError, RedditBlockedError) as exc:
-                raise RedditBlockedError(
-                    f"Anonymous Reddit access failed (JSON: {blocked}; HTML: {_failure_reason(exc)}). "
-                    "Check whether the user profile is public."
-                ) from exc
-        if not data:
-            return []
-
-        posts = [
-            child["data"]
-            for child in data.get("data", {}).get("children", [])
-            if child.get("kind") == "t3"
-        ]
-        return await self._process_posts(
-            posts,
-            since,
-            "user",
-            cfg.username,
-            min_score=0,
-            category=cfg.category,
-            profile=cfg.profile,
-        )
-
-    async def _fetch_user_html(
-        self, cfg: RedditUserConfig, since: datetime
-    ) -> List[ContentItem]:
-        url = f"{OLD_REDDIT_BASE}/user/{cfg.username}/submitted/"
-        params: dict[str, Any] = {
-            "limit": min(cfg.fetch_limit, 100),
-            "sort": cfg.sort,
-        }
-        response = await self._get_with_retry(
-            url,
-            params,
-            {**REDDIT_HEADERS, "Accept": "text/html,application/xhtml+xml,*/*"},
-        )
-        _check_listing(response)
-
-        posts = self._parse_old_reddit_posts(response.text, cfg.fetch_limit)
-        return await self._process_posts(
-            posts,
-            since,
-            "user-html",
-            cfg.username,
-            min_score=0,
-            category=cfg.category,
-            profile=cfg.profile,
-        )
-
     async def _process_posts(
-        self,
-        posts: list,
-        since: datetime,
-        subtype: str,
-        source_name: str,
-        min_score: int,
-        category: Optional[str] = None,
-        profile: ProfileRoute = None,
+        self, posts: list[dict], since: datetime, subtype: str,
+        target: RedditTarget, comment_cache: FetchCache[list[dict]], redlisten: _Redlisten | None = None,
     ) -> List[ContentItem]:
-        valid_posts = []
-        comment_tasks = []
-        fetch_comments = self.reddit_config.fetch_comments
+        min_score = 0 if isinstance(target, RedditUserConfig) else target.min_score
+        cutoff = since.timestamp()
+        valid_posts = [
+            post for post in posts[:target.fetch_limit]
+            if post.get("created_utc", 0) >= cutoff and (post.get("score") or 0) >= min_score
+        ]
 
-        for post in posts:
-            created = datetime.fromtimestamp(
-                post.get("created_utc", 0), tz=timezone.utc
-            )
-            if created < since:
-                continue
-            # An unknown score passes only when no positive minimum is required.
-            if (post.get("score") or 0) < min_score:
-                continue
-            valid_posts.append(post)
-            if fetch_comments > 0:
-                comment_tasks.append(
-                    self._fetch_comments(post.get("subreddit", ""), post["id"])
-                )
-            else:
-                comment_tasks.append(self._empty_comments())
-
-        if not valid_posts:
-            return []
-
-        all_comments = await asyncio.gather(*comment_tasks, return_exceptions=True)
-
-        items = []
-        for post, comments in zip(valid_posts, all_comments):
-            if isinstance(comments, Exception):
-                comments = []
-            item = self._parse_post(
-                post, cast(List[dict], comments), subtype, category, profile
-            )
-            if item:
-                items.append(item)
-        return items
-
-    @staticmethod
-    async def _empty_comments() -> List[dict]:
-        return []
-
-    @staticmethod
-    def _parse_rss_date(entry: dict) -> Optional[datetime]:
-        for field in ["published", "updated", "created"]:
-            parsed_field = f"{field}_parsed"
-            if parsed_field in entry and entry[parsed_field]:
-                return datetime.fromtimestamp(
-                    calendar.timegm(entry[parsed_field]), tz=timezone.utc
-                )
-            if field in entry:
+        async def build_item(post: dict) -> ContentItem:
+            comments = []
+            if self.config["reddit"].fetch_comments and not (redlisten and post.get("num_comments") == 0):
                 try:
-                    parsed = parsedate_to_datetime(entry[field])
-                    if parsed.tzinfo is None:
-                        parsed = parsed.replace(tzinfo=timezone.utc)
-                    return parsed
-                except Exception:
-                    continue
-        return None
+                    # A listing can fall back to anonymous Reddit in auto mode.
+                    comments = await comment_cache.get(
+                        (redlisten is not None, post["id"]),
+                        partial(self._fetch_comments, post.get("subreddit", ""), post["id"], redlisten),
+                    )
+                except (httpx.HTTPError, RedditError) as exc:
+                    logger.warning("Reddit comments unavailable for %s (%s); keeping post", post["id"], _failure_reason(exc))
+            item = self._parse_post(post, comments, subtype, target.category, target.profile)
+            if redlisten:
+                item.metadata["provider"] = "redlisten"
+            if isinstance(target, RedditKeywordConfig):
+                item.metadata["query"] = target.query
+            return item
 
-    async def _fetch_comments(self, subreddit: str, post_id: str) -> List[dict]:
-        fetch_limit = self.reddit_config.fetch_comments
-        url = f"{REDDIT_BASE}/r/{subreddit}/comments/{post_id}.json"
-        params = {"limit": fetch_limit, "depth": 1, "sort": "top", "raw_json": 1}
+        return await asyncio.gather(*(build_item(post) for post in valid_posts))
 
+    async def _fetch_comments(
+        self, subreddit: str, post_id: str, redlisten: _Redlisten | None = None,
+    ) -> List[dict]:
+        fetch_limit = self.config["reddit"].fetch_comments
+        params = {"limit": fetch_limit, "depth": 1, "sort": "top"}
         async with self._comment_semaphore:
-            html_comments = await self._fetch_comments_html(subreddit, post_id, fetch_limit)
-            if html_comments:
-                return html_comments
-            data = await self._reddit_get(url, params)
-        if not data or not isinstance(data, list) or len(data) < 2:
-            return []
+            if redlisten:
+                data = await redlisten.get(f"/comments/{quote(post_id, safe='')}", params)
+            else:
+                html_comments = await self._fetch_comments_html(subreddit, post_id, fetch_limit)
+                if html_comments:
+                    return html_comments
+                url = f"{REDDIT_BASE}/r/{subreddit}/comments/{post_id}.json"
+                data = await self._reddit_get(url, {**params, "raw_json": 1})
+        if not isinstance(data, list) or len(data) < 2:
+            raise RedditError("Invalid comment thread.")
 
-        comments = []
-        for child in data[1].get("data", {}).get("children", []):
-            if child.get("kind") != "t1":
-                continue
-            c = child["data"]
-            if c.get("body") and not c.get("distinguished") == "moderator":
-                comments.append(c)
-
-        comments.sort(key=lambda c: c.get("score", 0), reverse=True)
+        comments = [
+            c for c in _listing_children(data[1], "t1")
+            if c.get("body") and c["body"] not in ("[removed]", "[deleted]") and c.get("distinguished") != "moderator"
+        ]
+        comments.sort(key=lambda c: c.get("score") or 0, reverse=True)
         return comments[:fetch_limit]
 
     async def _fetch_comments_html(
@@ -555,7 +450,7 @@ class RedditScraper(BaseScraper):
         subtype: str,
         category: Optional[str] = None,
         profile: ProfileRoute = None,
-    ) -> Optional[ContentItem]:
+    ) -> ContentItem:
         post_id = post["id"]
         title = post.get("title", "")
         is_self = post.get("is_self", False)
@@ -617,37 +512,15 @@ class RedditScraper(BaseScraper):
                 Comment(
                     text=body,
                     author=comment.get("author") or "anon",
-                    score=comment.get("score", 0),
+                    score=comment.get("score") or 0,
                     source_type=SourceType.REDDIT,
                 )
             )
         return parsed
 
-    async def _get_with_retry(
-        self, url: str, params: dict, headers: dict
-    ) -> httpx.Response:
-        """GET a Reddit URL, retrying once after Retry-After on HTTP 429."""
-        response = await self.client.get(
-            url, params=params, headers=headers, follow_redirects=True,
-        )
-        if response.status_code == 429:
-            retry_after = retry_delay_within_budget(response.headers.get("Retry-After"))
-            if retry_after is None:
-                logger.warning("Reddit requested more than 60s of backoff; skipping retry")
-                return response
-            logger.warning("Reddit rate limited, retrying after %gs", retry_after)
-            await asyncio.sleep(retry_after)
-            response = await self.client.get(
-                url, params=params, headers=headers, follow_redirects=True,
-            )
-        return response
-
-    async def _reddit_get(self, url: str, params: dict) -> Optional[Any]:
-        response = await self._get_with_retry(url, params, REDDIT_HEADERS)
-        if response.status_code == 403 and "/comments/" in url:
-            logger.info("Reddit blocked comments request for %s; continuing without comments", url)
-            return None
+    async def _reddit_get(self, url: str, params: dict) -> Any:
+        response = await self._get_with_retry(url, params=params, headers=REDDIT_HEADERS)
         if response.status_code == 403:
-            raise RedditBlockedError("HTTP 403")
+            raise RedditError("HTTP 403")
         _check_listing(response)
-        return response.json()
+        return _json_body(response)

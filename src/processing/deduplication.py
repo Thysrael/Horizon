@@ -2,30 +2,22 @@
 
 from collections import defaultdict
 from collections.abc import Callable
-from urllib.parse import unquote_plus, urlsplit
+import re
+from urllib.parse import urlsplit
 
 from rich.markup import escape
 
+from ..common.links import query_without_tracking
 from ..models import ContentItem, profile_route_key
 from ..scrapers.base import URL_IS_FALLBACK_KEY
-from .content import comment_identity
+from .content import comment_identity, github_stargazers
 from .filtering import score_of
 
 
-_TRACKING_QUERY_PARAMETERS = {
-    "_ga",
-    "dclid",
-    "fbclid",
-    "gclid",
-    "igshid",
-    "li_fat_id",
-    "mc_cid",
-    "mc_eid",
-    "msclkid",
-    "ttclid",
-    "twclid",
-    "vero_id",
-}
+# arXiv uses YYMM.number for modern papers and archive/YYMMNNN for older ones.
+_ARXIV_ID = r"(?:[0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(?:v[1-9][0-9]*)?"
+_ARXIV_PDF = re.compile(rf"/pdf/({_ARXIV_ID})(?:\.pdf)?")
+_ARXIV_HTML = re.compile(rf"/html/({_ARXIV_ID})")
 
 
 def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str, str]:
@@ -37,12 +29,12 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
     if (scheme, port) in {("http", 80), ("https", 443)}:
         port = None
 
-    query_parts = []
-    for part in parsed.query.split("&") if parsed.query else []:
-        name = unquote_plus(part.partition("=")[0]).lower()
-        if name.startswith("utm_") or name in _TRACKING_QUERY_PARAMETERS:
-            continue
-        query_parts.append(part)
+    path = parsed.path.rstrip("/") or "/"
+    if host == "arxiv.org" and port is None:
+        paper = _ARXIV_PDF.fullmatch(path) or _ARXIV_HTML.fullmatch(path)
+        if paper:
+            # Preserve explicit versions: an unversioned link follows the latest revision.
+            path = f"/abs/{paper[1]}"
 
     return (
         scheme,
@@ -50,8 +42,8 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
         parsed.password or "",
         host,
         port,
-        parsed.path.rstrip("/") or "/",
-        "&".join(query_parts),
+        path,
+        query_without_tracking(parsed),
     )
 
 
@@ -105,6 +97,8 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
                     primary.metadata[key] = value
             merge_content(primary, item)
 
+        if names := github_stargazers(*group):
+            primary.metadata["github_starred_by"] = names
         primary.metadata["merged_sources"] = list(
             dict.fromkeys(item.source_type.value for item in copies)
         )

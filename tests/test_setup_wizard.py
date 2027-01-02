@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 import json
+from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock
 
+import httpx
 import pytest
 from dotenv import load_dotenv
 from rich.console import Console
 
 from src.ai.client import create_ai_client
 from src.models import AIConfig, AIProvider, Config
-from src.setup import wizard
+from src.setup import ai_recommend, presets, wizard
 
 
 class _StopWizard(Exception):
@@ -125,6 +127,38 @@ def test_brackets_in_recommended_sources_are_printed_as_text(monkeypatch):
         assert text in output
 
 
+def test_preset_wins_before_toggle_and_when_building_directly(monkeypatch):
+    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+    url = "https://example.com/feed"
+    preset = {"type": "rss", "origin": "preset", "config": {"name": "Blog", "url": url}}
+    duplicate = {"type": "rss", "origin": "ai", "config": {"name": "AI alias", "url": url, "profile": "auto"}}
+    channel = {"type": "telegram", "origin": "ai", "config": {"channel": "updates"}}
+    monkeypatch.setattr(wizard.Prompt, "ask", lambda *args, **kwargs: "2")
+
+    assert wizard.select_sources([preset], [duplicate, channel]) == [preset]
+    built = wizard.build_config(ai, [preset, duplicate, channel, channel])
+    assert [feed.name for feed in built.sources.rss] == ["Blog"]
+    assert wizard._count_sources(built) == 2
+
+
+def test_preset_routes_survive_selection_build_and_merge_for_new_targets(monkeypatch):
+    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+    routes = ["tech-news", "tech-blog", ["tech-news", "tech-blog"], ["tech-blog", "tech-news"]]
+    feeds = [
+        {"type": "rss", "config": {"url": "https://example.com/feed", "name": "Blog", "profile": route}}
+        for route in [*routes, routes[2]]
+    ]
+    library = {"domains": [{"keywords": ["python"], "sources": feeds}]}
+    matched = [src for src, _ in presets.match_sources("python", library)]
+    assert matched == presets.collect_sources_from_domains(presets.match_domains("python", library))
+    monkeypatch.setattr(wizard.Prompt, "ask", lambda *args, **kwargs: "")
+    built = wizard.build_config(ai, wizard.select_sources(matched, []))
+    merged = wizard.merge_configs(built, wizard.build_config(ai, []))
+
+    assert [feed.profile for feed in built.sources.rss] == routes
+    assert [feed.profile for feed in merged.sources.rss] == routes
+
+
 def test_build_config_hackernews_follows_selection_and_count():
     ai = AIConfig(provider=AIProvider.OLLAMA, model="llama3.1", api_key_env="")
 
@@ -165,6 +199,7 @@ def test_merge_keeps_distinct_trending_charts():
     ]
     new = wizard.build_config(ai, [{"type": "github_trending", "config": cfg} for cfg in filters])
 
+    assert len(new.sources.github) == 4
     charts = wizard.merge_configs(new, existing).sources.github
     assert [(c.since, c.language, c.spoken_language) for c in charts] == [
         (None, None, None),
@@ -186,7 +221,9 @@ def test_merge_only_deduplicates_additions_and_preserves_existing_routes():
         },
     })
     channel = {"type": "telegram", "config": {"channel": "updates"}}
-    additions = wizard.build_config(existing.ai, [channel, channel])
+    feed = {"type": "rss", "config": {"url": "https://example.com/feed", "name": "Automatic"}}
+    additions = wizard.build_config(existing.ai, [channel, feed])
+    additions.sources.telegram.channels *= 2
 
     merged = wizard.merge_configs(additions, existing)
 
@@ -196,6 +233,20 @@ def test_merge_only_deduplicates_additions_and_preserves_existing_routes():
     assert not existing.sources.telegram.channels
     assert merged.sources.rss[0] is not existing.sources.rss[0]
     assert merged.sources.telegram.channels[0] is not additions.sources.telegram.channels[0]
+
+
+def test_new_subreddit_keeps_distinct_listings():
+    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+    listings = [("hot", "day"), ("hot", "week"), ("new", "day"), ("top", "day"), ("top", "week")]
+    built = wizard.build_config(ai, [
+        {"type": "reddit_subreddit", "config": {"subreddit": "python", "sort": sort, "time_filter": period}}
+        for sort, period in listings
+    ])
+    merged = wizard.merge_configs(built, wizard.build_config(ai, []))
+
+    assert [(sub.sort, sub.time_filter) for sub in merged.sources.reddit.subreddits] == [
+        ("hot", "day"), ("new", "day"), ("top", "day"), ("top", "week"),
+    ]
 
 
 def test_source_count_excludes_empty_and_disabled_targets():
@@ -396,6 +447,21 @@ def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch):
     assert logging_calls == ["DEBUG"]
 
 
+@pytest.fixture
+def offline_wizard(monkeypatch, tmp_path):
+    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
+    monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
+    monkeypatch.setattr(wizard, "configure_ai", lambda: ai)
+    monkeypatch.setattr(wizard, "get_interests", lambda: "test")
+    monkeypatch.setattr(wizard, "load_presets", lambda **kwargs: {"domains": []})
+    monkeypatch.setattr(wizard, "_ai_recommendations_available", lambda config: False)
+    monkeypatch.setattr(wizard, "select_sources", lambda *args: [])
+    monkeypatch.setattr(wizard, "console", Console(stderr=True, width=200))
+    return ai
+
+
 @pytest.mark.parametrize(
     "previous, merge, selected, expected",
     [
@@ -406,25 +472,31 @@ def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch):
         pytest.param(False, True, [{"type": "hackernews"}], True, id="explicit-selection"),
     ],
 )
-def test_wizard_saves_hackernews_setting(monkeypatch, tmp_path, previous, merge, selected, expected):
-    ai = AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+def test_wizard_saves_hackernews_setting(offline_wizard, monkeypatch, tmp_path, previous, merge, selected, expected):
     storage = wizard.StorageManager(data_dir=str(tmp_path))
     if previous is not None:
-        storage.save_config(Config(ai=ai, sources={"hackernews": {"enabled": previous}}))
+        storage.save_config(Config(ai=offline_wizard, sources={"hackernews": {"enabled": previous}}))
 
     monkeypatch.setattr("sys.argv", ["horizon-wizard", "--data-dir", str(tmp_path)])
-    monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
-    monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
-    monkeypatch.setattr(wizard, "configure_ai", lambda: ai)
-    monkeypatch.setattr(wizard, "get_interests", lambda: "test")
-    monkeypatch.setattr(wizard, "load_presets", lambda **kwargs: {"domains": []})
-    monkeypatch.setattr(wizard, "_ai_recommendations_available", lambda config: False)
     monkeypatch.setattr(wizard, "select_sources", lambda *args: selected)
     monkeypatch.setattr(wizard.Confirm, "ask", lambda *args, **kwargs: merge)
 
     wizard.main()
 
     assert storage.load_config().sources.hackernews.enabled is expected
+
+
+@pytest.mark.parametrize("paths, command", [
+    ([], "Run horizon to start"),
+    (["--data-dir", "my news"], "Run horizon --data-dir 'my news' to start"),
+    (["--data-dir", "state", "--config", "ai.json"], "Run horizon --data-dir state --config ai.json to start"),
+])
+def test_wizard_shows_the_command_for_the_saved_config(offline_wizard, monkeypatch, capsys, paths, command):
+    monkeypatch.setattr("sys.argv", ["horizon-wizard", *paths])
+
+    wizard.main()
+
+    assert command in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("name, content, message", [
@@ -465,3 +537,65 @@ def test_wizard_accepts_a_config_with_a_url_from_the_env_file(monkeypatch, tmp_p
         wizard.main()
 
     assert len(load_presets_calls) == 1
+
+
+@pytest.fixture
+def run_wizard(monkeypatch, tmp_path):
+    """Run the whole wizard with a local preset file and return its output."""
+    def run(ai_available=False):
+        (tmp_path / "presets.json").write_text('{"domains": []}')
+        output = StringIO()
+        monkeypatch.setattr("sys.argv", ["horizon-wizard", "--data-dir", str(tmp_path)])
+        monkeypatch.setattr(wizard, "load_dotenv", lambda: None)
+        monkeypatch.setattr(wizard, "configure_logging", lambda *args, **kwargs: None)
+        monkeypatch.setattr(
+            wizard, "configure_ai", lambda: AIConfig(provider=AIProvider.OLLAMA, model="test", api_key_env="")
+        )
+        monkeypatch.setattr(wizard, "get_interests", lambda: "test")
+        monkeypatch.setattr(wizard, "_ai_recommendations_available", lambda config: ai_available)
+        monkeypatch.setattr(wizard, "select_sources", lambda *args: [])
+        monkeypatch.setattr(wizard.Confirm, "ask", lambda *args, **kwargs: True)
+        monkeypatch.setattr(wizard, "console", Console(file=output, width=200))
+        wizard.main()
+        assert (tmp_path / "config.json").exists()
+        return output.getvalue()
+
+    return run
+
+
+@pytest.mark.parametrize("offline, reachable, expected", [
+    ("0", True, "Loaded preset sources from API"),
+    ("0", False, "Could not load presets from the API. Using local presets."),
+    ("1", True, "Using local presets (offline mode)"),
+])
+def test_wizard_names_the_preset_source(monkeypatch, run_wizard, offline, reachable, expected):
+    def get(url, **kwargs):
+        if not reachable:
+            raise httpx.ConnectTimeout("timed out")
+        return httpx.Response(200, json={"categories": []}, request=httpx.Request("GET", url))
+
+    monkeypatch.setenv("HORIZON_OFFLINE", offline)
+    monkeypatch.setattr(presets.httpx, "get", get)
+
+    output = run_wizard()
+
+    messages = ("Loaded preset sources from API", "Could not load presets from the API", "offline mode")
+    assert expected in output
+    assert sum(message in output for message in messages) == 1
+
+
+def test_wizard_reports_a_failed_ai_request_and_continues(monkeypatch, run_wizard):
+    class Client:
+        async def complete(self, **kwargs):
+            error = RuntimeError("Incorrect API key provided: sk-test")
+            error.status_code = 401
+            raise error
+
+    monkeypatch.setenv("HORIZON_OFFLINE", "1")
+    monkeypatch.setattr(ai_recommend, "create_ai_client", lambda config: Client())
+
+    output = run_wizard(ai_available=True)
+
+    assert "AI recommendations failed: RuntimeError HTTP 401" in output
+    assert "sk-test" not in output
+    assert "AI returned no additional recommendations" not in output

@@ -193,7 +193,7 @@ def test_non_string_article_fields_do_not_discard_valid_siblings() -> None:
     (429, "61", 429, 1),
     (500, "7", 500, 1),
 ], ids=["recovered", "still-limited", "over-budget", "server-error"])
-def test_retry_only_once_within_budget(monkeypatch, status, delay, final_status, attempts):
+def test_retry_only_once_within_budget(scraper_sleep, status, delay, final_status, attempts):
     requests = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -201,9 +201,6 @@ def test_retry_only_once_within_budget(monkeypatch, status, delay, final_status,
         if len(requests) == 1:
             return httpx.Response(status, headers={"Retry-After": delay})
         return httpx.Response(final_status, json=_articles_payload())
-
-    sleep = AsyncMock()
-    monkeypatch.setattr(asyncio, "sleep", sleep)
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
@@ -213,9 +210,9 @@ def test_retry_only_once_within_budget(monkeypatch, status, delay, final_status,
     assert len(requests) == attempts
     if attempts == 2:
         assert requests[0].url == requests[1].url
-        sleep.assert_awaited_once_with(float(delay))
+        scraper_sleep.assert_awaited_once_with(float(delay))
     else:
-        sleep.assert_not_awaited()
+        scraper_sleep.assert_not_awaited()
     if final_status == 200:
         assert result.status == "success" and len(result.items) == 2
     else:

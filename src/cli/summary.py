@@ -36,23 +36,24 @@ class RunSummary:
             return
         errors = report.sources_with_errors
         detail = f"{report.total_fetched:,} fetched, {merged_count:,} after merging"
-        if not merged_count and not errors:
+        if not report.total_fetched and not errors:
             detail = "No new content found"
         if errors:
             detail += f"; errors: {', '.join(errors)}"
         self.add("Collection", detail, warning=bool(errors))
 
-    def batch(self, stage: str, succeeded: int, total: int) -> None:
-        failed = total - succeeded
-        detail = f"{succeeded:,} succeeded, {failed:,} failed" if total else "Skipped"
-        self.add(stage, detail, warning=failed > 0)
+    def batch(self, stage: str, succeeded: int, total: int, *, partial: int = 0) -> None:
+        failed = total - succeeded - partial
+        middle = f"{partial:,} partial, " if partial else ""
+        detail = f"{succeeded:,} succeeded, {middle}{failed:,} failed" if total else "Skipped"
+        self.add(stage, detail, warning=succeeded < total)
 
     def publication(self, digests: list["PublishedDigest"]) -> None:
         if not digests:
             self.add("Publication", "No output languages configured", warning=True)
             return
         detail = "Saved locally: " + ", ".join(d.language.upper() for d in digests)
-        missing = [d.language.upper() for d in digests if not d.pages_saved]
+        missing = [d.language.upper() for d in digests if d.pages_saved is False]
         if missing:
             detail += f"; Pages copy failed: {', '.join(missing)}"
         self.add("Publication", detail, warning=bool(missing))
@@ -61,10 +62,15 @@ class RunSummary:
             if not digest.deliveries:
                 continue
             results = []
+            incomplete = False
             for channel, count in digest.deliveries.items():
-                status = f"{count.sent}/{count.expected}" if count.expected else "skipped"
+                if count is None:
+                    status = "failed"
+                    incomplete = True
+                else:
+                    status = f"{count.sent}/{count.expected}" if count.expected else "skipped"
+                    incomplete |= count.sent < count.expected
                 results.append(f"{channel} {status}")
-            incomplete = any(c.sent < c.expected for c in digest.deliveries.values())
             self.add(f"Delivery {digest.language.upper()}", ", ".join(results), warning=incomplete)
 
     def finish(self, error: Exception | None = None) -> None:

@@ -1,23 +1,23 @@
 """RSS feed scraper implementation."""
 
 import asyncio
-import calendar
 import hashlib
-import io
 import logging
-import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime
+from functools import partial
 from typing import List, Optional
-from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin, urlsplit, urlunsplit
-import httpx
-import feedparser
 
-from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchResult
-from .feed import validate_feed
+import httpx
+from feedparser import FeedParserDict
+
+from .base import URL_IS_FALLBACK_KEY, BaseScraper, FetchCache, FetchResult
+from .feed import parse_feed, parse_feed_date, validate_feed
+from ..common.environment import getenv
 from .. import __version__
 from ..common.html import feed_field, feed_text
+from ..common.links import query_without_tracking
 from ..common.retry import retry_after_seconds
 from ..extractors import ExtractorRegistry
 from ..models import ContentItem, SourceType, RSSSourceConfig
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 RSS_USER_AGENT = f"Horizon/{__version__} (+https://github.com/Thysrael/Horizon)"
 MAX_CONCURRENT_FEEDS = 3
 
-# Rate-limited feeds (e.g. Reddit RSS answers bursts with 429) are retried with
+# Rate-limited feeds (HTTP 429) are retried with
 # linear backoff, honouring numeric or HTTP-date Retry-After values. A longer
 # wait than the cap is not retried.
 RATE_LIMIT_RETRIES = 3
@@ -37,25 +37,38 @@ RATE_LIMIT_MAX_WAIT_SEC = 60.0
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s'\"]+")
 
 
+def _page_key(base: str, link: str) -> tuple[str, str, str] | None:
+    """Compare pages ignoring scheme, www prefix, trailing slash and tracking."""
+    try:
+        parts = urlsplit(urljoin(base, link))
+    except ValueError:  # e.g. an unclosed bracket in the host
+        return None
+    return parts.netloc.lower().removeprefix("www."), parts.path.rstrip("/"), query_without_tracking(parts)
+
+
 def _expand_feed_url(source: RSSSourceConfig) -> str:
     """Expand ``${VAR}`` environment placeholders in a configured RSS feed URL."""
     return re.sub(
         r"\$\{(\w+)\}",
-        lambda m: os.environ.get(m.group(1), m.group(0)).strip(),
+        lambda m: getenv(m.group(1), m.group(0)).strip(),
         str(source.url),
     )
 
 
 def _sanitize_feed_url(url: str) -> str:
     """Strip userinfo, query parameters, and fragments from a feed URL."""
-    parsed = urlsplit(url)
-    host = parsed.hostname or ""
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname or ""
+        port = parsed.port
+    except ValueError:
+        return "<invalid-url>"
     if ":" in host:
         netloc = f"[{host}]"
     else:
         netloc = host
-    if parsed.port is not None:
-        netloc = f"{netloc}:{parsed.port}"
+    if port is not None:
+        netloc = f"{netloc}:{port}"
     return urlunsplit((parsed.scheme, netloc, parsed.path, "", ""))
 
 
@@ -82,26 +95,28 @@ def _redact_feed_error(exc: Exception, raw_urls: List[str], safe_url: str) -> st
     return f"{type(exc).__name__}: {message}"
 
 
-def _link_entries(response: httpx.Response, base_url: str, entries: list) -> list:
+async def _link_feed(
+    response: httpx.Response, base_url: str, feed: FeedParserDict
+) -> FeedParserDict:
     """Resolve relative document bases without changing entry identity or content."""
     location = response.headers.get("content-location", "")
     if location:
         # With an absolute Content-Location, feedparser already resolved xml:base.
         if urlsplit(location).scheme:
-            return entries
+            return feed
     else:
         # Only strip padding for UTF-16/32 feeds.
         data = response.content
         if b"\x00" in data:
             data = data.replace(b"\x00", b"")
         if b"xml:base" not in data:
-            return entries
+            return feed
 
     # Supply the document URL before feedparser normalizes away leading ../ segments.
     headers = dict(response.headers)
     headers["content-location"] = urljoin(base_url, location)
-    resolved = feedparser.parse(io.BytesIO(response.content), response_headers=headers)
-    return resolved.entries if len(resolved.entries) == len(entries) else entries
+    resolved = await parse_feed(response.content, response_headers=headers)
+    return resolved if len(resolved.entries) == len(feed.entries) else feed
 
 
 class RSSScraper(BaseScraper):
@@ -137,13 +152,14 @@ class RSSScraper(BaseScraper):
         slots = asyncio.Semaphore(MAX_CONCURRENT_FEEDS)
         host_locks = {source.url.host: asyncio.Lock() for source in sources}
         limited_hosts: set[str | None] = set()
+        articles = FetchCache[str | None]()
 
         async def fetch_source(source: RSSSourceConfig) -> FetchResult:
             # Wait for the host before occupying a global slot, so queued feeds
             # from one host cannot prevent other hosts from making progress.
             async with host_locks[source.url.host], slots:
                 try:
-                    return await self._fetch_feed(source, since, limited_hosts)
+                    return await self._fetch_feed(source, since, limited_hosts, articles)
                 except Exception as exc:
                     failure = FetchResult()
                     safe_url = _sanitize_feed_url(str(source.url))
@@ -165,7 +181,8 @@ class RSSScraper(BaseScraper):
         return result
 
     async def _fetch_feed(
-        self, source: RSSSourceConfig, since: datetime, limited_hosts: set[str | None]
+        self, source: RSSSourceConfig, since: datetime, limited_hosts: set[str | None],
+        articles: FetchCache[str | None],
     ) -> FetchResult:
         """Fetch items from a single RSS feed.
 
@@ -173,6 +190,7 @@ class RSSScraper(BaseScraper):
             source: RSS feed configuration
             since: Only fetch items after this time
             limited_hosts: Hosts awaiting a successful response after a final 429
+            articles: Full text shared by feeds in this fetch
 
         Returns:
             FetchResult: Feed content items and entry failures
@@ -212,41 +230,47 @@ class RSSScraper(BaseScraper):
             logger.warning("RSS host %s is still rate-limited; trying its other feeds once each", host)
         response.raise_for_status()
         limited_hosts.discard(host)
-        feed = feedparser.parse(io.BytesIO(response.content), response_headers=dict(response.headers))
+        feed = await parse_feed(response.content, response_headers=dict(response.headers))
         if not validate_feed(feed, allow_mislabeled=True):
             raise ValueError("Invalid RSS/Atom feed")
 
         feed_id = _feed_id(str(source.url), safe_feed_url)
         link_base = _sanitize_feed_url(str(response.url)) if response.history else safe_feed_url
-        link_entries = _link_entries(response, link_base, feed.entries)
-        pairs = zip(feed.entries, link_entries, strict=True)
+        link_feed = await _link_feed(response, link_base, feed)
+        # Compare the homepage and entries from the same resolution pass.
+        homepage = _page_key(link_base, link_feed.feed.get("link") or "")
+        pairs = zip(feed.entries, link_feed.entries, strict=True)
         for ordinal, (entry, link_entry) in enumerate(pairs, start=1):
             try:
-                published_at = self._parse_date(entry)
+                published_at = parse_feed_date(entry)
                 if not published_at or published_at < since:
                     continue
 
-                entry_id = entry.get("id", entry.get("link", ""))
-                if not str(entry_id).strip():
-                    # No guid and no link: use title and date so such entries
-                    # do not all share one ID.
-                    entry_id = f"{entry.get('title', '')}\n{published_at.isoformat()}"
-                entry_hash = hashlib.sha256(str(entry_id).encode("utf-8")).hexdigest()[:16]
                 raw_link = entry.get("link")
                 link_missing = raw_link is None or (
                     isinstance(raw_link, str) and not raw_link.strip()
                 )
+                entry_id = entry.get("id")
+                if entry_id is None or not str(entry_id).strip():
+                    # Treat a blank guid like an absent one: prefer the article link.
+                    entry_id = (f"{entry.get('title', '')}\n{published_at.isoformat()}"
+                                if link_missing else raw_link)
+                entry_hash = hashlib.sha256(str(entry_id).encode("utf-8")).hexdigest()[:16]
                 if link_missing:
                     item_url = safe_feed_url
                 else:
                     link = link_entry.get("link") or raw_link
                     item_url = urljoin(link_base, link)
+                # Some feeds link every entry to their homepage.
+                url_is_fallback = link_missing or _page_key(link_base, item_url) == homepage
 
                 content = None
-                if not link_missing and source.content_extractor and self._extractors:
+                if not url_is_fallback and source.content_extractor and self._extractors:
                     extractor = self._extractors.get(source.content_extractor)
                     if extractor:
-                        content = await extractor.extract(item_url, self.client)
+                        content = await articles.get(
+                            (source.content_extractor, item_url), partial(extractor.extract, item_url, self.client)
+                        )
                 if not content:
                     content = await asyncio.to_thread(self._extract_content, entry)
 
@@ -255,7 +279,7 @@ class RSSScraper(BaseScraper):
                     "category": source.category,
                     "tags": [tag.term for tag in entry.get("tags", [])],
                 }
-                if link_missing:
+                if url_is_fallback:
                     # The URL is the feed's, not the entry's: equal URLs must not
                     # make cross-source deduplication merge different entries.
                     metadata[URL_IS_FALLBACK_KEY] = True
@@ -282,35 +306,6 @@ class RSSScraper(BaseScraper):
         # A feed with only rejected entries is not a successful empty response.
         result.successful = int(bool(result.items) or not result.failures)
         return result
-
-    def _parse_date(self, entry: dict) -> datetime:
-        """Parse publication date from feed entry.
-
-        Args:
-            entry: Feed entry data
-
-        Returns:
-            datetime: Parsed publication date or None
-        """
-        # Try different date fields
-        for field in ["published", "updated", "created"]:
-            if field in entry:
-                try:
-                    # Try parsing structured time first
-                    if f"{field}_parsed" in entry and entry[f"{field}_parsed"]:
-                        return datetime.fromtimestamp(
-                            calendar.timegm(entry[f"{field}_parsed"]), tz=timezone.utc
-                        )
-                    # Fallback to string parsing
-                    date_str = entry[field]
-                    parsed_date = parsedate_to_datetime(date_str)
-                    if parsed_date.tzinfo is None:
-                        parsed_date = parsed_date.replace(tzinfo=timezone.utc)
-                    return parsed_date
-                except Exception:
-                    continue
-
-        return None
 
     def _extract_content(self, entry: dict) -> str:
         """Extract text content from feed entry.

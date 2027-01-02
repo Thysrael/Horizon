@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
+import re
 from datetime import datetime
 from typing import Any
 from urllib.parse import urljoin
@@ -14,7 +14,6 @@ from pydantic import ValidationError
 from .. import __version__
 from ..common.datetime import ensure_utc, parse_timestamp
 from ..common.links import http_link
-from ..common.retry import retry_delay_within_budget
 from ..models import (
     BlueskyConfig,
     BlueskyKeywordConfig,
@@ -25,10 +24,13 @@ from ..models import (
 from .base import BaseScraper, FetchResult
 from .social import (
     FeedRequest,
+    add_media_description,
     card_text,
     collect_feeds,
     count_or_zero,
+    join_field,
     post_title,
+    quoted_post,
     repost_metadata,
 )
 
@@ -41,7 +43,6 @@ DEFAULT_API_BASE = "https://public.api.bsky.app"
 SEARCH_API_BASE = "https://api.bsky.app"
 USER_AGENT = f"Mozilla/5.0 (compatible; Horizon/{__version__}; +https://github.com/thysrael/horizon)"
 MAX_PAGE_LIMIT = 100
-MAX_RETRY_AFTER_SEC = 60
 
 
 Target = BlueskyUserConfig | BlueskyKeywordConfig
@@ -170,7 +171,8 @@ class BlueskyScraper(BaseScraper):
         author = post.get("author") if isinstance(post.get("author"), dict) else {}
         handle = str(author.get("handle") or "").strip().lstrip("@")
         display_name = str(author.get("displayName") or "").strip() or None
-        if not handle:
+        # AppView uses handle.invalid when the author's handle no longer resolves.
+        if not handle or handle.lower() == "handle.invalid":
             handle = str(author.get("did") or "unknown").strip() or "unknown"
 
         raw_text = str(record.get("text") or "").strip()
@@ -178,13 +180,16 @@ class BlueskyScraper(BaseScraper):
         external = self._external_embed(embed) or {}
         card_url = str(external.get("uri") or "").strip()
         text = self._append_missing_links(raw_text, record.get("facets"), card_url)
-        quoted = self._quoted_text(embed)
+        quote_author, quoted = self._quote(embed)
+        alt_text = self._alt_text(embed)
         external_title = str(external.get("title") or "").strip()
-        title = post_title(raw_text, fallback=external_title or quoted or "")
+        title = post_title(raw_text, fallback=external_title or quoted) or post_title(alt_text)
         if not title:
             return None
 
-        content = "\n\n".join(filter(None, (text, card_text(external, card_url), quoted)))
+        parts = (text, card_text(external, card_url), quoted_post(quote_author, quoted))
+        content = "\n\n".join(filter(None, parts))
+        content = add_media_description(content, alt_text)
         url = f"{POST_URL_BASE}/profile/{handle}/post/{rkey}"
         metadata = {
             "handle": handle,
@@ -193,6 +198,7 @@ class BlueskyScraper(BaseScraper):
             "reposts": count_or_zero(post.get("repostCount")),
             "replies": count_or_zero(post.get("replyCount")),
             "external_url": card_url or None,
+            "category": cfg.category,
         }
         if is_repost:
             metadata.update(repost_metadata(parse_timestamp(created_at), reposted_at))
@@ -218,19 +224,7 @@ class BlueskyScraper(BaseScraper):
     async def _get_json(self, xrpc_path: str, params: dict[str, Any], *, api_base: str) -> dict[str, Any]:
         url = urljoin(api_base.rstrip("/") + "/", xrpc_path)
         headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
-        response = await self.client.get(url, params=params, headers=headers, follow_redirects=True)
-        if response.status_code == 429:
-            retry_after = retry_delay_within_budget(
-                response.headers.get("Retry-After"), budget=MAX_RETRY_AFTER_SEC
-            )
-            if retry_after is None:
-                logger.warning(
-                    "Bluesky requested more than %gs of backoff; skipping retry", MAX_RETRY_AFTER_SEC
-                )
-            else:
-                logger.warning("Bluesky rate limited, retrying after %gs", retry_after)
-                await asyncio.sleep(retry_after)
-                response = await self.client.get(url, params=params, headers=headers, follow_redirects=True)
+        response = await self._get_with_retry(url, params=params, headers=headers)
         response.raise_for_status()
         payload = response.json()
         if not isinstance(payload, dict):
@@ -250,22 +244,35 @@ class BlueskyScraper(BaseScraper):
         return external if isinstance(external, dict) else None
 
     @staticmethod
-    def _quoted_text(embed: Any) -> str | None:
+    def _alt_text(embed: Any) -> str:
+        """Return the author's descriptions of the attached images or video."""
         if not isinstance(embed, dict):
-            return None
+            return ""
+        media = embed.get("media") if isinstance(embed.get("media"), dict) else embed
+        if media.get("$type") in ("app.bsky.embed.gallery", "app.bsky.embed.gallery#view"):
+            return join_field(media.get("items"), "alt")
+        images = media.get("images")
+        return join_field(images if isinstance(images, list) else [media], "alt")
+
+    @staticmethod
+    def _quote(embed: Any) -> tuple[str, str]:
+        """Return the author and text of a quoted post."""
+        if not isinstance(embed, dict):
+            return "", ""
         record = embed.get("record")
         if not isinstance(record, dict):
-            return None
+            return "", ""
         view = record.get("record") if isinstance(record.get("record"), dict) else record
         value = view.get("value")
         if not isinstance(value, dict):
             value = view.get("record")
-        if isinstance(value, dict):
-            text = BlueskyScraper._append_missing_links(
-                str(value.get("text") or "").strip(), value.get("facets")
-            )
-            return text or None
-        return None
+        if not isinstance(value, dict):
+            return "", ""
+        author = view.get("author") if isinstance(view.get("author"), dict) else {}
+        text = BlueskyScraper._append_missing_links(
+            str(value.get("text") or "").strip(), value.get("facets")
+        )
+        return str(author.get("handle") or "").strip(), text
 
     @staticmethod
     def _append_missing_links(text: str, facets: Any, card_url: str = "") -> str:
@@ -288,7 +295,10 @@ class BlueskyScraper(BaseScraper):
                 uri = http_link(feature.get("uri"))
                 if not uri or any(char.isspace() for char in uri):
                     continue
-                if uri in seen or uri in text:
+                # Only treat the URI as a prefix when URL characters continue after punctuation.
+                if uri in seen or re.search(
+                    re.escape(uri) + r"""(?![.,!?;:'")\]}]*[A-Za-z0-9_~%/#@$&+=-])""", text
+                ):
                     continue
                 seen.add(uri)
                 missing.append(uri)

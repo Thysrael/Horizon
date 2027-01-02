@@ -12,6 +12,8 @@ from src.common.html import feed_field, html_to_text
     ("<p>Example<br>next line</p><pre>def f():\n    return 1</pre>", "Example\nnext line\n\ndef f():\n    return 1"),
     ("<b>News</b> from AT&T", "News from AT&T"),
     ("/search?a=1&lang", "/search?a=1&lang"),
+    ("<p>News</p><style>.x { color: red; }</style><p>More</p>", "News\n\nMore"),
+    ("<p>News</p><script>var tracker = 1;</script><p>More</p>", "News\n\nMore"),
 ])
 def test_html_to_text(html, expected):
     assert html_to_text(html) == expected

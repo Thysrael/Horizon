@@ -155,8 +155,9 @@ unavailable. `--describe` reads the current method signature; `--params` or
 for examples and result interpretation.
 
 If Horizon MCP is connected, discover the host's actual `hz_*` tool names and use
-the equivalent calls. Pass consistent `horizon_path` and `config_path` values
-on each stage; helper-specific config recovery is not an MCP feature.
+the equivalent calls. Omit `horizon_path` and `config_path`: the server binds
+both at startup. For another workspace, ask the user to select the matching
+server. The local helper's path options do not change the MCP server's settings.
 
 Use the staged service for interactive generation and tuning. Use the existing
 `horizon` CLI for normal scheduled runs with configured email, Webhook, WeChat,

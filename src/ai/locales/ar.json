@@ -1,5 +1,6 @@
 {
   "direction": "rtl",
+  "inherit_regions": true,
   "labels": {
     "header": "نشرة Horizon اليومية",
     "source": "المصدر",

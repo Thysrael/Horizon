@@ -9,17 +9,16 @@ from __future__ import annotations
 
 import asyncio
 import io
+import threading
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
+import feedparser
 import httpx
 import pytest
 
-from src.models import GoogleNewsConfig, RedditConfig, RedditSubredditConfig, RSSSourceConfig
-from src.scrapers import google_news as google_news_module
-from src.scrapers import rss as rss_module
+from src.models import GoogleNewsConfig, RSSSourceConfig
 from src.scrapers.google_news import GoogleNewsScraper
-from src.scrapers.reddit import RedditScraper
 from src.scrapers.rss import RSSScraper
 
 _SINCE = datetime(2026, 4, 24, tzinfo=timezone.utc)
@@ -32,6 +31,13 @@ _FEED = """<?xml version="1.0" encoding="UTF-8" ?>
 """
 
 
+def _feed_transport(body, content_type):
+    def handler(request):
+        return httpx.Response(200, text=body, headers={"Content-Type": content_type})
+
+    return httpx.MockTransport(handler)
+
+
 @pytest.mark.parametrize("body, content_type, status", [
     ("", "text/html", "failure"),
     ("", "application/xml", "failure"),
@@ -41,22 +47,13 @@ _FEED = """<?xml version="1.0" encoding="UTF-8" ?>
     ('<feed xmlns="http://www.w3.org/2005/Atom"><title>News</title></feed>', "text/html", "empty"),
 ], ids=["empty-html", "empty-xml", "block-page", "empty-rss", "mislabeled-atom"])
 def test_empty_feeds_vs_invalid_responses(body, content_type, status):
-    def handler(request):
-        if request.url.host == "old.reddit.com":
-            return httpx.Response(500)
-        if request.url.path.endswith("/hot.json"):
-            return httpx.Response(403)
-        return httpx.Response(200, text=body, headers={"Content-Type": content_type})
-
     async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            reddit = RedditConfig(enabled=True, subreddits=[RedditSubredditConfig(subreddit="news")])
+        async with httpx.AsyncClient(transport=_feed_transport(body, content_type)) as client:
             cases = [
                 (RSSScraper([RSSSourceConfig(name="Test", url="https://example.com/feed")], client),
                  "Test", "Invalid RSS/Atom feed"),
                 (GoogleNewsScraper(GoogleNewsConfig(enabled=True, query="ai"), client),
                  "search", "Invalid Google News RSS feed"),
-                (RedditScraper(reddit, client), "r/news", "HTML: HTTP 500; JSON: HTTP 403; RSS: invalid feed"),
             ]
             for scraper, target, diagnostic in cases:
                 result = await scraper.fetch(_SINCE)
@@ -110,28 +107,28 @@ def test_google_news_short_body_is_not_opened_as_file(tmp_path) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "module", [rss_module, google_news_module]
-)
-def test_scrapers_pass_bytesio_to_feedparser(module, monkeypatch) -> None:
-    seen: list = []
-    real_parse = module.feedparser.parse
+@pytest.mark.parametrize("scraper, config", [
+    (RSSScraper, [RSSSourceConfig(name="Test", url="https://example.com/feed.xml")]),
+    (GoogleNewsScraper, GoogleNewsConfig(enabled=True, query="ai")),
+], ids=["rss", "google-news"])
+def test_scrapers_parse_bytesio_off_event_loop(scraper, config, monkeypatch) -> None:
+    seen = []
+    real_parse = feedparser.parse
 
     def capture(data, **kwargs):
-        seen.append(data)
+        seen.append((data, threading.get_ident()))
         return real_parse(data, **kwargs)
 
-    monkeypatch.setattr(module.feedparser, "parse", capture)
-    if module is rss_module:
-        scraper = RSSScraper(
-            [RSSSourceConfig(name="Test", url="https://example.com/feed.xml")],
-            _client(_FEED.encode()),
-        )
-        asyncio.run(scraper.fetch(_SINCE))
-    elif module is google_news_module:
-        scraper = GoogleNewsScraper(
-            GoogleNewsConfig(enabled=True, query="ai"), _client(_FEED.encode())
-        )
-        asyncio.run(scraper.fetch(_SINCE))
+    monkeypatch.setattr(feedparser, "parse", capture)
+
+    async def run():
+        # Exercise the extra RSS parse for relative document bases, too.
+        body = _FEED.replace("<item>", '<item xml:base="../news/">')
+        async with httpx.AsyncClient(transport=_feed_transport(body, "application/rss+xml")) as client:
+            return await scraper(config, client).fetch(_SINCE)
+
+    result = asyncio.run(run())
+    assert result.status == "success", result.failures
     assert seen
-    assert all(isinstance(arg, io.BytesIO) for arg in seen)
+    assert all(isinstance(data, io.BytesIO) for data, _ in seen)
+    assert all(thread != threading.get_ident() for _, thread in seen)

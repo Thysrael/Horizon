@@ -31,7 +31,7 @@
 
 [📖 在线演示](https://thysrael.github.io/Horizon/) · [✨ 版本亮点](#版本亮点) · [📋 配置指南](https://thysrael.github.io/Horizon/configuration) · [💬 QQ 群](#交流群)
 
-[English](../../README.md) · **简体中文** · [日本語](README.ja.md) · [Français](README.fr.md)
+[English](../../README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [한국어](README.ko.md) · [Türkçe](README.tr.md)
 
 </div>
 
@@ -60,8 +60,8 @@
 <img src="../assets/terminal_log.png" alt="终端输出" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>飞书通知</strong></p>
-<img src="../assets/feishu_zh.png" alt="飞书通知" />
+<p align="center"><strong>微信推送</strong></p>
+<img src="../assets/wechat.jpg" alt="微信中的日报头部、总览和正文" />
 </td>
 </tr>
 <tr>
@@ -70,8 +70,8 @@
 <img src="../assets/email.png" alt="邮件推送" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>微信推送</strong></p>
-<img src="../assets/wechat.jpg" alt="微信中的日报头部、总览和正文" />
+<p align="center"><strong>飞书通知</strong></p>
+<img src="../assets/feishu_zh.png" alt="飞书通知" />
 </td>
 </tr>
 </table>
@@ -80,6 +80,7 @@
 ## 版本亮点
 
 <!-- whats-new:start -->
+- **[v2.2.0: Zhihu, Reddit, Mastodon & Smarter Content Filtering](https://github.com/Thysrael/Horizon/releases/tag/v2.2.0)**
 - **[v2.1.0: 新增 Bluesky 和 GitHub Trending 信息源，支持企业微信推送](https://github.com/Thysrael/Horizon/releases/tag/v2.1.0)**
 - **[v2.0.0: Custom Profiles](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->
@@ -97,7 +98,7 @@
 - **🧩 新闻看背景，长文看方法** — 用纯 Markdown 提示词和 JSON 定义摘要、背景、方案、启示等内容区块。
 - **💬 多看一层，再下判断** — 按需检索过往日报（`history_search`）、网络背景与社区讨论，读到标题之外的脉络。
 - **⚖️ 留下刚好够读的量** — 限制日报总条数以及各类别或各 Profile 的份额，不让热门话题挤占慢节奏好文。
-- **📬 在你习惯的地方读** — 生成多语言 Markdown 日报，发布到 GitHub Pages，或通过邮件、微信与 Webhook 投递。
+- **📬 在你习惯的地方读** — 生成多语言 Markdown 日报，发布到 GitHub Pages，或通过邮件、微信、企业微信等渠道投递。
 
 ### 同一份日报，不同的读法
 
@@ -115,7 +116,7 @@
 
 ## 工作原理
 
-![Horizon 架构：十类信息源汇入 Profile 驱动的处理流程，按区块启用历史与网络搜索，再通过 Markdown、Pages、邮件、微信和 Webhook 分发。](../assets/architecture.svg)
+![Horizon 架构：知乎等信息源汇入 Profile 驱动的处理流程，按区块启用历史与网络搜索，再通过 Markdown、Pages、邮件、微信、企业微信等渠道分发。](../assets/architecture.svg)
 
 **Profile 定义处理规则，`config.json` 掌握个人偏好。** 每条采集到的内容先路由到一个 Profile，完成打分、阈值筛选、主题去重和配额均衡后，再为入选内容生成多语言区块，按 Profile 分组渲染成日报。既可通过 CLI 运行完整流程，也可通过 [MCP](../../src/mcp/README.md)（[客户端接入](../../src/mcp/integration.md)）让 AI 助手按阶段调用。
 
@@ -125,13 +126,18 @@
 |--------|---------|---------|
 | **Hacker News** | 按分数排序的热门文章 | 支持（前 N 条评论） |
 | **RSS / Atom** | 任意 RSS 或 Atom 订阅源（支持全文提取） | — |
-| **Reddit** | Subreddit 帖子 + 用户动态 | 支持（前 N 条评论） |
+| **[Reddit](#reddit-配置)** | 社区帖子、用户动态、关键词搜索（需 Redlisten） | 支持（前 N 条顶层评论） |
+| **[知乎](#知乎配置)** | 通过官方接口获取热榜、按关键词搜索文章和回答 | 搜索结果自带的精选评论 |
 | **Telegram** | 公开频道消息 | — |
 | **Twitter / X** | 用户推文（Apify 或 [Playwright](../twitter-cookies.md)）；关键词搜索（仅 Apify） | 前 N 条回复（仅 Apify） |
-| **GitHub** | 用户动态 & 仓库 Release | — |
+| **Bluesky** | 公开用户动态与关键词搜索 | — |
+| **Mastodon** | 公开账号动态与话题标签 | — |
+| **GitHub** | 用户动态、仓库 Release 和 Trending 榜单 | — |
 | **OpenBB** | 按观察列表 / Provider 抓取金融公司新闻 | — |
 | **GDELT** | 按查询词搜索新闻 | — |
 | **Google News** | 通过 RSS 搜索新闻 | — |
+
+> OSS Insight 已于 2026 年 12 月 4 日下线。旧配置中的 `sources.ossinsight` 会被忽略，可直接删除。要关注热门开源仓库，可改用 [GitHub Trending](../configuration.md#github)。
 
 ### 投递与发布渠道
 
@@ -140,7 +146,7 @@
 | **本地 Markdown 归档** | 将生成的多语言日报保存在 `data/summaries/` |
 | **GitHub Pages 日报站点** | 将 Markdown 同步至 `docs/`，由 GitHub Pages 发布为每日更新的静态站点 |
 | **邮件订阅** | 通过 SMTP/IMAP 向订阅者发送日报，并自动处理订阅/退订邮件 |
-| **Webhook 通知** | 将运行结果推送到飞书、钉钉、Slack、Discord 或任意自定义 Webhook |
+| **Webhook 通知** | 支持飞书、钉钉、[企业微信群机器人](../configuration.md#wecom-group-robot)（`platform: "wecom"`）、Slack、Discord 和自定义 Webhook |
 | **微信通知** | 通过 iLink Bot 推送日报；扫码登录并向机器人发一条消息即可绑定（受微信回复额度限制） |
 
 ## 快速开始
@@ -189,6 +195,47 @@ uv run horizon [OPTIONS]
 | `-l`, `--log-level LEVEL` | `WARNING` | 日志级别（`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`） |
 
 生成的日报默认保存在 `data/summaries/`（或 `<data-dir>/summaries/`），路径组合说明见[配置路径](../configuration.md#configuration-paths)。如需通过 **GitHub Actions** 定时运行，配置并将 [`.github/workflows/daily-summary.yml.disabled`](../../.github/workflows/daily-summary.yml.disabled) 重命名为 `daily-summary.yml` 即可启用。
+
+### Reddit 配置
+
+在 [Redlisten 控制台](https://app.redlisten.com/) 获取 API Key，在项目根目录的 `.env` 中添加 `REDLISTEN_KEY=你的密钥`，或在服务器上设置同名环境变量。下次采集会自动优先使用 Redlisten，不用安装浏览器，也不用改已有订阅。Redlisten 是第三方公开数据服务，不提供私人社区或个人首页。
+
+在 `data/config.json` 的 `sources` 下配置 `reddit`，例如：
+
+```json
+{
+  "reddit": {
+    "enabled": true,
+    "provider": "auto",
+    "subreddits": [{"subreddit": "LocalLLaMA", "sort": "hot", "fetch_limit": 5, "min_score": 10}],
+    "keywords": [{"query": "AI Agent", "fetch_limit": 5, "min_score": 0}],
+    "fetch_comments": 3
+  }
+}
+```
+
+- `auto`（默认）：有 `REDLISTEN_KEY` 时优先使用 Redlisten，系统环境变量优先于 `.env`。没有密钥或网络、服务端错误重试后仍失败时，社区和用户订阅尝试匿名访问。关键词搜索必须有 Redlisten 密钥。
+- `redlisten`：只用 Redlisten。`anonymous`：只用匿名访问。授权失败、限流、额度耗尽或筛选后没有新帖都不会触发切换。
+- `fetch_comments` 表示每帖最多保留几条高分顶层评论，默认 `5`。设为 `0` 可关闭评论。每个订阅通常请求一次列表，通过筛选且可能有评论的帖子各多请求一次。上例每天运行一次，最多 10 帖，每月按 30 天约 360 次请求（不含重试）。[套餐额度](https://redlisten.com/docs)同时限制请求数和返回条数。
+
+### 知乎配置
+
+在[知乎数据开放平台](https://developer.zhihu.com/profile)创建 Access Secret，将 `ZHIHU_ACCESS_SECRET=你的密钥` 写入项目根目录的 `.env`，或设置同名环境变量。不需要浏览器或 Cookie。
+
+在 `data/config.json` 的 `sources` 下加入 `zhihu` 数组。也可以将 `data/config.example.json` 里需要的知乎条目改为 `"enabled": true`。例如：
+
+```json
+{
+  "zhihu": [
+    {"type": "hot_list", "fetch_limit": 10},
+    {"type": "search", "query": "AI Agent", "min_votes": 0, "fetch_comments": 3, "profile": "tech-news"}
+  ]
+}
+```
+
+- `hot_list`：热榜最多 30 条，接口没有原文发布时间，按采集当天的 UTC 榜单快照处理。
+- `search`：每个关键词最多 10 条，按赞同数和采集时间窗口过滤。知乎按相关性返回结果，最近 24 小时可能没有新文章。`fetch_comments` 默认保留最多 3 条随结果返回的精选评论，设为 `0` 可关闭，不额外调用评论接口。
+- 每轮先检查剩余额度，额度不足或无法确认时跳过对应请求并报告原因。同一轮只请求一次热榜，每个不同关键词请求一次。额度统计可能延迟，共用密钥的任务请避免并发运行。
 
 <details>
 <summary><strong>Docker 部署与可选依赖（OpenBB、pip、开发测试）</strong></summary>

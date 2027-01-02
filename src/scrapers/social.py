@@ -42,12 +42,13 @@ def repost_metadata(original: datetime | None, reposted: datetime | None) -> dic
 
 def post_title(text: str, fallback: str = "", *, cjk_only: bool = False) -> str:
     """Shorten long first lines without splitting version numbers or handles."""
-    line = text.strip().partition("\n")[0].strip()
-    if not line:
-        return fallback.strip().partition("\n")[0].strip()
+    line = (text.strip() or fallback.strip()).partition("\n")[0].strip()
     if len(line) <= 80:
         return line
-    pattern = r"[。！？]" if cjk_only else r"[.!?](?![\w.!?])|[。！？]"
+    # A period does not end the title in an ellipsis, in dotted initials such as
+    # "U.S.", or after a first fragment as short as "Dr.".
+    end = r"(?:[!?]|(?<=.{5})(?<!\.)(?<!\.\w)\.)(?![\w.!?])"
+    pattern = r"[。！？]" if cjk_only else rf"{end}|[。！？]"
     match = re.search(pattern, line)
     return line[:match.end()] if match and match.end() <= 80 else line[:80]
 
@@ -60,6 +61,28 @@ def tweet_title(username: str, text: str) -> str:
 def card_text(card: dict, url: str) -> str:
     parts = (str(card.get("title") or "").strip(), str(card.get("description") or "").strip(), url)
     return "\n".join(filter(None, parts))
+
+
+def join_field(entries: Any, key: str) -> str:
+    """Join one text field of an API list, such as poll options or image descriptions."""
+    if not isinstance(entries, list):
+        return ""
+    values = (str(entry.get(key) or "").strip() for entry in entries if isinstance(entry, dict))
+    return "\n".join(filter(None, values))
+
+
+def quoted_post(author: str, text: str) -> str:
+    """Label the text of a quoted post, so that it does not read as the author's own words."""
+    if not text:
+        return ""
+    return f"Quoted post by @{author}:\n{text}" if author else f"Quoted post:\n{text}"
+
+
+def add_media_description(content: str, description: str) -> str:
+    """Append image or video descriptions, labeled when the post has other text."""
+    if content and description:
+        return f"{content}\n\nMedia description:\n{description}"
+    return content or description
 
 
 def count_or_zero(value: Any) -> int:

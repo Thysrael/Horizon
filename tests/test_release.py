@@ -74,6 +74,15 @@ def test_reject_incompatible_or_empty_release(history, bump):
         release.changes(history, bump)
 
 
+def test_reviewed_breaking_changes_keep_the_warning_and_never_allow_patch():
+    history = "fix(docker)!: require an env file\0refactor: update config\n\nBREAKING CHANGE: rename keys"
+    notes = release.changes(history, "minor", allow_breaking_minor=True)
+    assert notes == release.changes(history, "major")
+    assert notes == "### Breaking Changes\n\n- fix(docker)!: require an env file\n- refactor: update config"
+    with pytest.raises(SystemExit, match="Breaking changes"):
+        release.changes(history, "patch", allow_breaking_minor=True)
+
+
 @pytest.mark.skipif(not shutil.which("uv"), reason="uv is required for release preparation")
 def test_prepare_updates_project_lock_changelog_and_whats_new(project, monkeypatch):
     monkeypatch.setenv("UV_OFFLINE", "1")

@@ -1,7 +1,7 @@
 <div align="center">
 <h1>🌅 Horizon</h1>
 
-<p><strong>Enjoy the News itself. Leave others to Horizon</strong></p>
+<p><strong>Enjoy the news. Leave the rest to Horizon.</strong></p>
 
 <a href="https://trendshift.io/repositories/22864?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-22864" target="_blank" rel="noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/repositories/22864?theme=dark"/><img src="https://trendshift.io/api/badge/repositories/22864" alt="Thysrael/Horizon | Trendshift" width="250" height="55"/></picture></a>
 <a href="https://trendoday.com/github/trending/weekly/2026/12/28?entry=%2FThysrael%2FHorizon#entry-%2FThysrael%2FHorizon" target="_blank" rel="noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://trendoday.com/badge/github/repo/thysrael/horizon.svg?v=rank-history-4&amp;source=github-trending-weekly&amp;date=2026-12-28&amp;theme=dark"/><img src="https://trendoday.com/badge/github/repo/thysrael/horizon.svg?v=rank-history-4&amp;source=github-trending-weekly&amp;date=2026-12-28" alt="GitHub Trending Weekly #1 · Dec 28, 2026" width="264" height="54"/></picture></a>
@@ -30,7 +30,7 @@
 
 [📖 Live Demo](https://thysrael.github.io/Horizon/) · [✨ What's New](#whats-new) · [📋 Configuration Guide](https://thysrael.github.io/Horizon/configuration) · [💬 QQ Groups](#community)
 
-**English** · [简体中文](docs/i18n/README.zh.md) · [日本語](docs/i18n/README.ja.md) · [Français](docs/i18n/README.fr.md)
+**English** · [简体中文](docs/i18n/README.zh.md) · [繁體中文](docs/i18n/README.zh-TW.md) · [日本語](docs/i18n/README.ja.md) · [Français](docs/i18n/README.fr.md) · [한국어](docs/i18n/README.ko.md) · [Türkçe](docs/i18n/README.tr.md)
 
 </div>
 
@@ -59,8 +59,8 @@
 <img src="docs/assets/terminal_log.png" alt="Terminal Output" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>Feishu Notification</strong></p>
-<img src="docs/assets/feishu_en.png" alt="Feishu Notification" />
+<p align="center"><strong>WeChat Delivery</strong></p>
+<img src="docs/assets/wechat.jpg" alt="Horizon briefing header, overview, and details in WeChat" />
 </td>
 </tr>
 <tr>
@@ -69,8 +69,8 @@
 <img src="docs/assets/email.png" alt="Email Delivery" />
 </td>
 <td width="50%" valign="top">
-<p align="center"><strong>WeChat Delivery</strong></p>
-<img src="docs/assets/wechat.jpg" alt="Horizon briefing header, overview, and details in WeChat" />
+<p align="center"><strong>Feishu Notification</strong></p>
+<img src="docs/assets/feishu_en.png" alt="Feishu Notification" />
 </td>
 </tr>
 </table>
@@ -79,6 +79,7 @@
 ## What's New
 
 <!-- whats-new:start -->
+- **[v2.2.0: Zhihu, Reddit, Mastodon & Smarter Content Filtering](https://github.com/Thysrael/Horizon/releases/tag/v2.2.0)**
 - **[v2.1.0: Bluesky, GitHub Trending & WeCom Delivery](https://github.com/Thysrael/Horizon/releases/tag/v2.1.0)**
 - **[v2.0.0: Custom Profiles](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->
@@ -96,7 +97,7 @@ Your taste shapes both what you read and what you want out of it. Breaking news 
 - **🧩 Give Every Read the Right Treatment** — Customize summaries, background, solutions, or takeaways with plain Markdown prompts and JSON block definitions.
 - **💬 Go Beyond the Headline** — Pull in past-briefing context (`history_search`), web background, and community discussion where they add clarity.
 - **⚖️ Make Room for All Your Interests** — Cap total digest length and per-category or per-profile quotas so one noisy topic doesn't crowd out the rest.
-- **📬 Read Where You Already Are** — Generate multilingual Markdown briefings, publish to GitHub Pages, or push to email, WeChat, and webhooks.
+- **📬 Read Where You Already Are** — Generate multilingual Markdown briefings, publish to GitHub Pages, or push to email, WeChat, WeCom, and other webhooks.
 
 ### One Briefing, Different Ways to Read
 
@@ -115,7 +116,7 @@ Pin a profile to a source, pass a candidate list, or let AI choose automatically
 
 ## How It Works
 
-![Horizon architecture: ten sources feed a profile-driven pipeline with history and web search tools, delivering to Markdown, Pages, email, WeChat, and webhooks.](docs/assets/architecture.svg)
+![Horizon architecture: sources including Zhihu feed a profile-driven pipeline with history and web search tools, delivering to Markdown, Pages, email, WeChat, WeCom, and other webhooks.](docs/assets/architecture.svg)
 
 **Profiles define editorial treatment; `config.json` holds your personal preferences.** Each collected item routes to one profile, goes through scoring, threshold filtering, topic deduplication, and quota balancing, and is then enriched into localized blocks grouped by profile. Run the full pipeline via the CLI, or invoke individual stages from an AI assistant via [MCP](src/mcp/README.md) ([client setup](src/mcp/integration.md)).
 
@@ -125,7 +126,8 @@ Pin a profile to a source, pass a candidate list, or let AI choose automatically
 |--------|----------------|----------|
 | **Hacker News** | Top stories by score | Yes (top N comments) |
 | **RSS / Atom** | Any RSS or Atom feed (with optional full-text extraction) | — |
-| **Reddit** | Subreddits + user posts | Yes (top N comments) |
+| **[Reddit](docs/configuration.md#reddit)** | Subreddits, users and Redlisten keyword searches | Yes (top N comments) |
+| **[Zhihu](docs/configuration.md#zhihu)** | Hot list and keyword searches via the official API | Featured comments on search results |
 | **Telegram** | Public channel messages | — |
 | **Twitter / X** | User timelines (Apify or [Playwright](docs/twitter-cookies.md)); keyword searches (Apify only) | Top N replies (Apify only) |
 | **Bluesky** | Public user feeds and keyword search (no login) | — |
@@ -142,7 +144,7 @@ Pin a profile to a source, pass a candidate list, or let AI choose automatically
 | **Markdown Archive** | Writes localized daily briefings to `data/summaries/` |
 | **GitHub Pages Daily Site** | Copies generated Markdown into `docs/` so GitHub Pages publishes a daily-updated briefing site |
 | **Email Subscription** | Sends briefings to subscribers and handles subscribe/unsubscribe mail via SMTP/IMAP |
-| **Webhook Notification** | Pushes success or failure cards to Feishu/Lark, DingTalk, Slack, Discord, or custom endpoints |
+| **Webhook Notification** | Delivers to Feishu/Lark, DingTalk, [WeCom group robots](docs/configuration.md#wecom-group-robot), Slack, Discord, or custom endpoints |
 | **WeChat Notification** | Delivers briefings through iLink Bot after QR login and an initial message from you (WeChat reply limits apply) |
 
 ## Quick Start
@@ -186,11 +188,17 @@ uv run horizon [OPTIONS]
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--hours N` | `24` | Fetch from last N hours |
+| `-p`, `--profile ID` | All profiles | Fetch only matching sources and save a [separate local briefing](docs/configuration.md#run-one-profile) |
+| `--include-unrouted` | Off | With `--profile`, also fetch sources that use automatic routing |
 | `-d`, `--data-dir PATH` | `data` | State directory (summaries, subscribers, and default `<data-dir>/config.json`) |
 | `-c`, `--config PATH` | `<data-dir>/config.json` | Config file path (without changing the state directory) |
 | `-l`, `--log-level LEVEL` | `WARNING` | Logging level (`DEBUG`/`INFO`/`WARNING`/`ERROR`/`CRITICAL`) |
 
 Generated briefings are saved to `data/summaries/` (or `<data-dir>/summaries/`). See [Configuration Paths](docs/configuration.md#configuration-paths) for custom path setups. To schedule automated runs with GitHub Actions, configure and rename [`.github/workflows/daily-summary.yml.disabled`](.github/workflows/daily-summary.yml.disabled) to `daily-summary.yml`.
+
+**Reddit:** Set `REDLISTEN_KEY` in `.env` or the environment to prefer Redlisten for enabled Reddit targets. Set `sources.reddit.fetch_comments` to `0` to save requests. See [Reddit setup and quotas](docs/configuration.md#reddit).
+
+**Zhihu:** Set `ZHIHU_ACCESS_SECRET` in `.env` and enable the desired entries in `sources.zhihu`. Horizon checks the remaining quota before fetching. See [Zhihu setup and time windows](docs/configuration.md#zhihu).
 
 <details>
 <summary><strong>Docker & Optional Extras (OpenBB, pip, Dev)</strong></summary>
@@ -216,6 +224,18 @@ docker compose build --build-arg EXTRAS=openbb horizon
 # Run
 docker compose run --rm horizon
 ```
+
+On native Linux with direct UID/GID mapping, the default container user
+(`10001:10001`) may be unable to read a private `.env` or `data/config.json`
+or write to `data/`. Before running Horizon, rebuild as the non-root user
+who owns these files and the data directory. This preserves host permissions.
+
+```bash
+docker compose build --build-arg HORIZON_UID="$(id -u)" --build-arg HORIZON_GID="$(id -g)" horizon
+```
+
+Both IDs must be positive and unused in the base image. Include any optional
+`--build-arg EXTRAS=...` in the same build command.
 
 Full-text extraction with `trafilatura` is included in the base install. The `twitter` extra requires a Playwright browser and system packages not installed in the default `Dockerfile`.
 

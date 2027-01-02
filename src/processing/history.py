@@ -11,7 +11,6 @@ from pathlib import Path
 import re
 from typing import Any
 import unicodedata
-from urllib.parse import urldefrag
 
 from ..ai.localization import LABELS
 from ..common.links import encode_digest_url
@@ -33,6 +32,7 @@ _SOURCE_LINE = re.compile(r"^(?:[a-z]|\\?_)+ · ")
 # Search-only normalization. NFKC would also conflate technical terms like X² and X2.
 _FULLWIDTH_ASCII = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
 _ARABIC_VOWEL_SIGNS = re.compile("[\u064b-\u065f\u0670]")
+_HEBREW_POINTS = re.compile("[\u05b0-\u05bd\u05bf\u05c1\u05c2\u05c7]")
 _STOP_WORDS = set("a an and are as at be by for from in is it of on or the to was with".split())
 
 # A word ends where the script changes: Arabic writes "and" or "to" together with the next
@@ -43,10 +43,16 @@ _LATIN = "0-9a-z\u00e0-\u00f6\u00f8-\u02af\u1e00-\u1eff"
 _HAN = "\u3005-\u3007\u3400-\u9fff"
 _KANA = "\u3041-\u30fa\u30fc-\u30ff"  # without the middle dot
 _HANGUL = "\uac00-\ud7a3"
+# In Devanagari and Bengali, vowel signs and viramas are part of the word.
+# Python's \w excludes them. Keep punctuation such as the danda as a separator.
+_INDIC_MARKS = "".join(
+    chr(code) for code in range(0x0900, 0x0A00) if unicodedata.category(chr(code)).startswith("M")
+)
+_OTHER_WORD_CHAR = rf"[^\W_{_LATIN}{_HAN}{_KANA}{_HANGUL}]"
 _WORDS = re.compile(
     rf"([{_HAN}]+|[{_KANA}]+|[{_HANGUL}]+)"
     rf"|[{_LATIN}]+(?:\.[{_LATIN}]+)*[+#]*"
-    rf"|[^\W_{_LATIN}{_HAN}{_KANA}{_HANGUL}]+"
+    rf"|{_OTHER_WORD_CHAR}(?:{_OTHER_WORD_CHAR}|[{_INDIC_MARKS}])*"
 )
 
 
@@ -60,7 +66,10 @@ def _tokenize(text: str) -> list[str]:
     # Strip optional marks before splitting words. Fold width last: it preserves
     # character offsets, so we can still distinguish fullwidth ＩＴ from English it.
     text = unicodedata.normalize("NFC", text).casefold()
+    # İ casefolds to i plus a combining dot, which would split İstanbul into i and stanbul.
+    text = text.replace("i\u0307", "i")
     text = _ARABIC_VOWEL_SIGNS.sub("", text)
+    text = _HEBREW_POINTS.sub("", text)
     normalized = text if text.isascii() else text.translate(_FULLWIDTH_ASCII)
 
     terms = []
@@ -79,7 +88,7 @@ def _url_key(url: str) -> object:
     try:
         return deduplication_url_key(encoded)
     except ValueError:  # An archived link can be malformed.
-        return urldefrag(encoded)[0].rstrip("/")
+        return encoded.partition("#")[0].rstrip("/")
 
 
 @dataclass(frozen=True)

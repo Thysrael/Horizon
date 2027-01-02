@@ -26,21 +26,18 @@ Design notes:
 
 from __future__ import annotations
 
-import calendar
 import hashlib
-import io
 import logging
 import math
 from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 from typing import Any, List, Optional
 
-import feedparser
 import httpx
 
 from .base import BaseScraper, FetchResult
-from .feed import validate_feed
+from .feed import parse_feed, parse_feed_date, validate_feed
 from ..common.html import feed_field, feed_text
+from ..common.datetime import ensure_utc
 from ..models import ContentItem, GoogleNewsConfig, SourceType
 
 logger = logging.getLogger(__name__)
@@ -96,16 +93,17 @@ class GoogleNewsScraper(BaseScraper):
             self.BASE_URL, params=params, follow_redirects=True
         )
         response.raise_for_status()
-        feed = feedparser.parse(io.BytesIO(response.content))
+        feed = await parse_feed(response.content)
         if not validate_feed(feed):
             raise ValueError("Invalid Google News RSS feed")
 
         items: List[ContentItem] = []
+        since = ensure_utc(since)
         for entry in feed.entries:
             if len(items) >= self.gn_config.max_results:
                 break
             item = self._entry_to_item(entry)
-            if item is not None and item.published_at >= self._ensure_utc(since):
+            if item is not None and item.published_at >= since:
                 items.append(item)
         return items
 
@@ -117,7 +115,7 @@ class GoogleNewsScraper(BaseScraper):
         windows Google News' relative operator is unreliable, so we fall back
         to ``after:YYYY-MM-DD`` using the ``since`` date.
         """
-        since_utc = self._ensure_utc(since)
+        since_utc = ensure_utc(since)
         now_utc = datetime.now(timezone.utc)
         seconds = (now_utc - since_utc).total_seconds()
         hours = max(1, math.ceil(seconds / 3600))
@@ -141,7 +139,7 @@ class GoogleNewsScraper(BaseScraper):
             if not link:
                 return None
 
-            published = self._parse_date(entry)
+            published = parse_feed_date(entry)
             if published is None:
                 return None
 
@@ -163,7 +161,7 @@ class GoogleNewsScraper(BaseScraper):
                 url=link,
                 content=self._extract_content(entry),
                 author=source_name,
-                published_at=published,
+                published_at=ensure_utc(published),
                 profile=self.gn_config.profile,
                 metadata={k: v for k, v in meta.items() if v is not None},
             )
@@ -184,23 +182,6 @@ class GoogleNewsScraper(BaseScraper):
         return None
 
     @staticmethod
-    def _parse_date(entry: Any) -> Optional[datetime]:
-        """Parse the publication date of an entry into aware UTC."""
-        for field in ["published", "updated", "created"]:
-            if field in entry:
-                try:
-                    parsed = entry.get(f"{field}_parsed")
-                    if parsed:
-                        return datetime.fromtimestamp(
-                            calendar.timegm(parsed), tz=timezone.utc
-                        )
-                    moment = parsedate_to_datetime(entry[field])
-                    return GoogleNewsScraper._ensure_utc(moment)
-                except Exception:
-                    continue
-        return None
-
-    @staticmethod
     def _extract_content(entry: Any) -> Optional[str]:
         """Extract text content from a Google News entry, if any."""
         for field in ("summary", "description"):
@@ -211,9 +192,3 @@ class GoogleNewsScraper(BaseScraper):
             part = content[0]
             return feed_text(part.get("value"), part.get("type")) or None
         return None
-
-    @staticmethod
-    def _ensure_utc(moment: datetime) -> datetime:
-        if moment.tzinfo is None:
-            return moment.replace(tzinfo=timezone.utc)
-        return moment.astimezone(timezone.utc)

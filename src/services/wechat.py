@@ -21,7 +21,7 @@ from ..ai.markdown_utils import clean_app_summary_markdown
 from ..cli.icons import get_icons
 from ..common.files import atomic_write_text
 from ..common.url_security import UnsafeURLError, safe_request
-from ..models import WeChatConfig
+from ..models import WeChatConfig, language_allowed
 from ..storage.manager import StorageManager
 
 logger = logging.getLogger(__name__)
@@ -214,6 +214,7 @@ class ILinkClient:
 
 _IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _TOC_LINK_RE = re.compile(r"\[([^\]]+)\]\(#[^)]*\)")
+_LINK_DESTINATION_RE = re.compile(r"(?<=\]\()(?:[^()\s\\]|\\[^\n]|\([^()\s]*\))+(?=\))")
 _H5_H6_RE = re.compile(r"^#{5,6}[ \t]+", re.MULTILINE)
 _CJK_RE = re.compile(r"[⺀-鿿가-힯豈-﫿]")
 _STAR_ITALIC_RE = re.compile(r"(?<![*\w\\])\*(?!\*)([^*\n]+?)(?<!\\)\*(?![*\w])")
@@ -226,10 +227,16 @@ def format_markdown_for_wechat(value: str) -> str:
     value = _IMAGE_RE.sub("", value)
     value = _TOC_LINK_RE.sub(r"\1", value)
     value = _H5_H6_RE.sub("", value)
+    # Match emphasis on a same-length copy so URL punctuation is never a
+    # delimiter. Remove only matched markers from the original text.
+    visible = _LINK_DESTINATION_RE.sub(lambda m: "x" * len(m[0]), value)
+    markers = set()
     for pattern in (_STAR_ITALIC_RE, _UNDERSCORE_ITALIC_RE):
-        value = pattern.sub(
-            lambda m: m.group(1) if _CJK_RE.search(m.group(1)) else m.group(0), value,
-        )
+        for match in pattern.finditer(visible):
+            if _CJK_RE.search(match[1]):
+                markers.update((match.start(), match.end() - 1))
+    if markers:
+        value = "".join(char for i, char in enumerate(value) if i not in markers)
     return re.sub(r"\n{3,}", "\n\n", value).strip()
 
 
@@ -268,9 +275,14 @@ def plan_chunks(text: str, limit: int, lang: str, remaining: int = CONTEXT_MESSA
     if chunks and remaining - len(chunks) <= 2:
         footer = "\n\n> " + get_labels(lang)["wechat_budget_footer"]
         if len(footer) < limit:
-            chunks = split_text_chunks(text, limit - len(footer))
             # Remind the reader before the estimated budget runs out, even on a partial delivery.
-            chunks[min(len(chunks), max(remaining, 1)) - 1] += footer
+            last_reply = max(remaining, 1)
+            index = min(len(chunks), last_reply) - 1
+            # Reserving space in every chunk can push the end of a digest past the budget.
+            if len(chunks[index]) + len(footer) > limit:
+                chunks = split_text_chunks(text, limit - len(footer))
+                index = min(len(chunks), last_reply) - 1
+            chunks[index] += footer
     return chunks
 
 
@@ -391,7 +403,7 @@ class WeChatNotifier:
         return WeChatDeliveryResult(status, detail, sent)
 
     async def send_daily_summary(self, summary: str, lang: str) -> WeChatDeliveryResult:
-        if self.config.languages and lang not in self.config.languages:
+        if not language_allowed(lang, self.config.languages):
             return WeChatDeliveryResult(WeChatDeliveryStatus.SKIPPED, "language filtered", language_filtered=True)
         self.console.print(f"{self.icons['wechat']} Sending {lang.upper()} WeChat notification...", markup=False)
         result = await self.send_text(summary, lang)

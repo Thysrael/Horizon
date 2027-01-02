@@ -7,13 +7,14 @@ and transformed internally to the preset format that match_domains() expects.
 
 import json
 import os
-import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import httpx
 
+from .sources import source_key, unique_sources
 from .tag_aliases import get_tag_aliases, resolve_tag_alias
+from ..common.keywords import keyword_pattern
 
 
 API_BASE_URL = os.environ.get(
@@ -23,17 +24,8 @@ PRESETS_ENDPOINT = f"{API_BASE_URL}/api/presets"
 REQUEST_TIMEOUT = 10  # seconds
 
 
-def _matches_input_term(term: str, tokens: set, input_lower: str) -> bool:
-    """Match a preset term without treating short ASCII tags as substrings."""
-    normalized = term.lower()
-    if normalized in tokens:
-        return True
-    if normalized.isascii() and normalized.isalpha() and len(normalized) <= 2:
-        return re.search(
-            rf"(?<![a-z0-9]){re.escape(normalized)}(?![a-z0-9])",
-            input_lower,
-        ) is not None
-    return normalized in input_lower
+def _matches_input_term(term: str, text: str) -> bool:
+    return bool(term and keyword_pattern(term, allow_suffixes=True).search(text))
 
 
 def fetch_presets() -> Optional[Dict]:
@@ -124,7 +116,8 @@ def load_presets(
             or when HORIZON_OFFLINE environment variable is set.
 
     Returns:
-        Dict with "domains" key containing preset data.
+        Dict with "domains" key containing preset data, and "origin": "api"
+        when it came from the API.
 
     Raises:
         FileNotFoundError: If both API and local file are unavailable.
@@ -134,7 +127,7 @@ def load_presets(
     if prefer_api and not offline:
         api_presets = fetch_presets()
         if api_presets is not None:
-            return api_presets
+            return {**api_presets, "origin": "api"}
 
     path = Path(presets_path)
     if not path.exists():
@@ -166,22 +159,21 @@ def match_domains(
     Returns:
         List of (domain_dict, score) tuples sorted by descending score.
     """
-    tokens = set(user_input.lower().split())
-    input_lower = user_input.lower()
+    text = user_input.casefold()
 
     results = []
     for domain in presets.get("domains", []):
         score = 0.0
-        domain_keywords = [k.lower() for k in domain.get("keywords", [])]
+        domain_keywords = domain.get("keywords", [])
         total_keywords = len(domain_keywords) or 1
 
         for kw in domain_keywords:
-            if _matches_input_term(kw, tokens, input_lower):
+            if _matches_input_term(kw, text):
                 score += 1.0
 
         for source in domain.get("sources", []):
             for tag in source.get("tags", []):
-                if _matches_input_term(tag, tokens, input_lower):
+                if _matches_input_term(tag, text):
                     score += 0.3
 
         normalized = min(score / total_keywords, 1.0)
@@ -203,30 +195,17 @@ def collect_sources_from_domains(
     Returns:
         List of source dicts (each with type, description, config, origin="preset").
     """
-    seen = set()
-    sources = []
-
-    for domain, _score in matched_domains:
-        for src in domain.get("sources", []):
-            key = _source_unique_key(src)
-            if key not in seen:
-                seen.add(key)
-                sources.append({**src, "origin": "preset"})
-
-    return sources
+    return unique_sources(
+        {**src, "origin": "preset"}
+        for domain, _score in matched_domains
+        for src in domain.get("sources", [])
+    )
 
 
-def _tag_matches_input(tag: str, tokens: set, input_lower: str) -> bool:
+def _tag_matches_input(tag: str, text: str) -> bool:
     """Check if a tag (or any of its aliases) matches the user input."""
-    if _matches_input_term(tag, tokens, input_lower):
-        return True
     canonical = resolve_tag_alias(tag)
-    if canonical != tag.lower() and _matches_input_term(canonical, tokens, input_lower):
-        return True
-    for alias in get_tag_aliases(canonical):
-        if _matches_input_term(alias, tokens, input_lower):
-            return True
-    return False
+    return any(_matches_input_term(term, text) for term in (tag, canonical, *get_tag_aliases(canonical)))
 
 
 def match_sources(
@@ -250,33 +229,24 @@ def match_sources(
         List of (source_dict, score) tuples sorted by descending score.
         Each source_dict has origin="preset" added.
     """
-    tokens = set(user_input.lower().split())
-    input_lower = user_input.lower()
+    text = user_input.casefold()
+    tokens = set(text.split())
     total_tokens = len(tokens) or 1
 
-    seen = set()
-    results = []
+    matches = {}
 
     for domain in presets.get("domains", []):
-        domain_keywords = [k.lower() for k in domain.get("keywords", [])]
-
         category_score = sum(
-            1.0 for kw in domain_keywords
-            if _matches_input_term(kw, tokens, input_lower)
+            1.0 for kw in domain.get("keywords", []) if _matches_input_term(kw, text)
         )
 
         for src in domain.get("sources", []):
-            key = _source_unique_key(src)
-            if key in seen:
-                continue
-            seen.add(key)
-
             tag_score = sum(
                 0.5 for tag in src.get("tags", [])
-                if _tag_matches_input(tag, tokens, input_lower)
+                if _tag_matches_input(tag, text)
             )
 
-            description = src.get("description", "").lower()
+            description = src.get("description", "").casefold()
             desc_tokens = set(description.split())
             desc_score = sum(
                 0.3 for token in tokens
@@ -287,28 +257,6 @@ def match_sources(
             normalized = min(raw_score / total_tokens, 1.0)
 
             if normalized >= threshold:
-                results.append(({**src, "origin": "preset"}, normalized))
+                matches.setdefault(source_key(src), ({**src, "origin": "preset"}, normalized))
 
-    results.sort(key=lambda x: x[1], reverse=True)
-    return results
-
-
-def _source_unique_key(source: Dict) -> str:
-    """Generate a unique key for a source to enable deduplication."""
-    src_type = source.get("type", "")
-    cfg = source.get("config", {})
-
-    if src_type == "rss":
-        return f"rss:{cfg.get('url', '')}"
-    elif src_type == "reddit_subreddit":
-        return f"reddit:{cfg.get('subreddit', '')}"
-    elif src_type == "reddit_user":
-        return f"reddit_user:{cfg.get('username', '')}"
-    elif src_type == "github_user":
-        return f"github_user:{cfg.get('username', '')}"
-    elif src_type == "github_repo":
-        return f"github_repo:{cfg.get('owner', '')}/{cfg.get('repo', '')}"
-    elif src_type == "telegram":
-        return f"telegram:{cfg.get('channel', '')}"
-    else:
-        return f"{src_type}:{json.dumps(cfg, sort_keys=True)}"
+    return sorted(matches.values(), key=lambda x: x[1], reverse=True)

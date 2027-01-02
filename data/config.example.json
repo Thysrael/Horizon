@@ -125,6 +125,7 @@
     ],
     "reddit": {
       "enabled": true,
+      "provider": "auto",
       "subreddits": [
         {
           "subreddit": "MachineLearning",
@@ -145,8 +146,36 @@
           "profile": "tech-news"
         }
       ],
+      "keywords": [
+        {
+          "query": "AI Agent",
+          "enabled": false,
+          "fetch_limit": 5,
+          "min_score": 0,
+          "profile": "tech-news"
+        }
+      ],
       "fetch_comments": 5
     },
+    "zhihu": [
+      {
+        "type": "hot_list",
+        "enabled": false,
+        "fetch_limit": 10,
+        "category": "trending",
+        "profile": "auto"
+      },
+      {
+        "type": "search",
+        "enabled": false,
+        "query": "AI Agent",
+        "fetch_limit": 10,
+        "min_votes": 0,
+        "fetch_comments": 3,
+        "category": "ai",
+        "profile": "tech-news"
+      }
+    ],
     "twitter": {
       "enabled": false,
       "users": ["karpathy", "ylecun"],
@@ -196,6 +225,7 @@
           "min_likes": 0,
           "exclude_replies": true,
           "exclude_reposts": true,
+          "category": "social",
           "profile": "tech-news"
         }
       ],
@@ -207,6 +237,7 @@
           "min_likes": 0,
           "lang": "en",
           "sort": "latest",
+          "category": "social",
           "profile": "tech-news"
         }
       ]
@@ -264,7 +295,12 @@
     }
   },
   "collection": {
-    "time_window_hours": 24
+    "time_window_hours": 24,
+    "filters": {
+      "exclude_keywords": [],
+      "exclude_domains": [],
+      "exclude_authors": []
+    }
   },
   "digest": {
     "max_items": null,

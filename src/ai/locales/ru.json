@@ -1,5 +1,6 @@
 {
   "direction": "ltr",
+  "inherit_regions": true,
   "labels": {
     "header": "Ежедневный дайджест Horizon",
     "source": "Источник",

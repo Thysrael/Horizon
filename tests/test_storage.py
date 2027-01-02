@@ -187,6 +187,19 @@ def test_ai_config_rejects_unsafe_language_codes(language):
         AIConfig(provider="openai", model="gpt-4o", api_key_env="OPENAI_API_KEY", languages=[language])
 
 
+@pytest.mark.parametrize("sources", [{}, {"ossinsight": {"enabled": True, "keywords": ["python"]}}])
+def test_save_config_does_not_introduce_retired_sources(tmp_path, sources):
+    storage = StorageManager(data_dir=str(tmp_path))
+    config = Config.model_validate({
+        "ai": {"provider": "openai", "model": "test", "api_key_env": "OPENAI_API_KEY"},
+        "sources": sources,
+    })
+    path = storage.save_config(config)
+    saved = json.loads(path.read_text(encoding="utf-8"))["sources"]
+    assert ("ossinsight" in saved) == ("ossinsight" in sources)
+    assert storage.load_config() == config
+
+
 def test_save_config_keeps_env_var_references(tmp_path, monkeypatch):
     """The setup wizard loads the config, merges sources into it and saves it."""
     monkeypatch.setenv("AI_HOST", "https://ai.example.com")
