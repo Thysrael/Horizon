@@ -4,6 +4,7 @@ import asyncio
 import gzip
 import ssl
 import subprocess
+from contextlib import asynccontextmanager
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -67,9 +68,8 @@ def test_rejects_hostname_when_any_resolved_ip_is_private():
     with patch(
         _RESOLVER,
         new=AsyncMock(return_value={"93.184.216.34", "10.0.0.2"}),
-    ):
-        with pytest.raises(UnsafeURLError, match="10.0.0.2"):
-            _run(validate_public_http_url("https://example.com/hook"))
+    ), pytest.raises(UnsafeURLError, match="10.0.0.2"):
+        _run(validate_public_http_url("https://example.com/hook"))
 
 
 def test_accepts_public_ipv4_and_ipv6_dns_answers():
@@ -579,9 +579,11 @@ def test_safe_request_evicts_unvalidated_keepalive_connection_on_shared_client()
                 assert prime.status_code == 200
 
                 # 2. safe_request must not reuse that idle 127.0.0.1 socket.
-                with patch(_RESOLVER, new=AsyncMock(return_value={"93.184.216.34"})):
-                    with pytest.raises(httpx.ConnectError, match="dialed pinned public IP"):
-                        await safe_request(client, "GET", f"http://rebind.example:{port}/article")
+                with (
+                    patch(_RESOLVER, new=AsyncMock(return_value={"93.184.216.34"})),
+                    pytest.raises(httpx.ConnectError, match="dialed pinned public IP"),
+                ):
+                    await safe_request(client, "GET", f"http://rebind.example:{port}/article")
 
                 # 3. Ordinary non-safe_request calls on the shared client still work.
                 after = await client.get(f"http://127.0.0.1:{port}/regular")
@@ -655,20 +657,9 @@ def _generate_self_signed_cert(tmp_path: Path, dns_name: str) -> tuple[Path, Pat
     )
     subprocess.run(
         [
-            "openssl",
-            "req",
-            "-x509",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-keyout",
-            str(key_path),
-            "-out",
-            str(cert_path),
-            "-days",
-            "1",
-            "-config",
-            str(cfg_path),
+            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+            "-keyout", str(key_path), "-out", str(cert_path),
+            "-days", "1", "-config", str(cfg_path),
         ],
         check=True,
         capture_output=True,
@@ -676,236 +667,121 @@ def _generate_self_signed_cert(tmp_path: Path, dns_name: str) -> tuple[Path, Pat
     return cert_path, key_path
 
 
-def test_safe_request_https_with_cert_verification_and_tls_connection_reuse(tmp_path):
-    cert_path, key_path = _generate_self_signed_cert(tmp_path, "verified.example")
-    server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    server_ctx.load_cert_chain(certfile=str(cert_path), keyfile=str(key_path))
-
-    seen_sni: list[str | None] = []
-
-    def sni_callback(_ssl_sock, server_name, _ctx):
-        seen_sni.append(server_name)
-
-    server_ctx.sni_callback = sni_callback
-
-    accepted_connections = 0
-    seen_requests: list[tuple[str, str]] = []
+@asynccontextmanager
+async def _echo_server(*, tls=None, barrier=None):
+    """Echo the Host and path, recording requests grouped by TCP connection."""
+    connections = []
 
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        nonlocal accepted_connections
-        accepted_connections += 1
+        requests = []
+        connections.append(requests)
         try:
-            while True:
-                req_line = await reader.readline()
-                if not req_line:
-                    break
-                host_hdr = ""
-                while True:
-                    line = await reader.readline()
-                    if line in (b"\r\n", b""):
-                        break
-                    if line.lower().startswith(b"host:"):
-                        host_hdr = line.decode("ascii", errors="replace").split(":", 1)[1].strip()
-                path = req_line.decode("ascii", errors="replace").split(" ")[1]
-                seen_requests.append((host_hdr, path))
-                body = f"tls:{path}".encode("ascii")
-                writer.write(
-                    f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n"
-                    f"Connection: keep-alive\r\n\r\n".encode("ascii")
-                    + body
-                )
+            while line := await reader.readline():
+                path = line.split()[1]
+                headers = await reader.readuntil(b"\r\n\r\n")
+                host = next(h for h in headers.splitlines() if h.lower().startswith(b"host:"))
+                body = host.partition(b":")[2].strip() + path
+                requests.append(path.decode("ascii"))
+                if barrier is not None:
+                    await barrier.wait()
+                writer.write(f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n\r\n".encode() + body)
                 await writer.drain()
-        except (ConnectionResetError, BrokenPipeError):
+        except (ConnectionError, asyncio.IncompleteReadError):
             pass
         finally:
             writer.close()
 
+    async with await asyncio.start_server(handle, "127.0.0.1", 0, ssl=tls) as server:
+        yield server.sockets[0].getsockname()[1], connections
+
+
+@asynccontextmanager
+async def _local_client(**kwargs):
+    with (
+        patch(_RESOLVER, new=AsyncMock(return_value={"127.0.0.1"})),
+        patch("src.common.url_security._is_public_ip", return_value=True),
+    ):
+        async with httpx.AsyncClient(trust_env=False, **kwargs) as client:
+            yield client
+
+
+def test_safe_request_https_with_cert_verification_and_tls_connection_reuse(tmp_path):
+    cert_path, key_path = _generate_self_signed_cert(tmp_path, "verified.example")
+    server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_ctx.load_cert_chain(cert_path, key_path)
+    seen_sni = []
+    server_ctx.sni_callback = lambda sock, name, ctx: seen_sni.append(name)
+    client_ctx = ssl.create_default_context(cafile=str(cert_path))
+    assert client_ctx.check_hostname and client_ctx.verify_mode == ssl.CERT_REQUIRED
+
     async def run():
-        server = await asyncio.start_server(handle, "127.0.0.1", 0, ssl=server_ctx)
-        port = server.sockets[0].getsockname()[1]
+        async with (
+            _echo_server(tls=server_ctx) as (port, connections),
+            _local_client(verify=client_ctx) as client,
+        ):
+            host = f"verified.example:{port}"
+            first = await safe_request(client, "GET", f"https://{host}/one")
+            second = await safe_request(client, "GET", f"https://{host}/two", max_bytes=64)
+            assert first.status_code == second.status_code == 200
+            assert (first.text, second.text) == (f"{host}/one", f"{host}/two")
+            # httpcore 1.0.0 raises the certificate error directly.
+            with pytest.raises((httpx.ConnectError, ssl.SSLCertVerificationError)):
+                await safe_request(client, "GET", f"https://wrong.example:{port}/denied")
 
-        client_ctx = ssl.create_default_context(cafile=str(cert_path))
-        assert client_ctx.check_hostname is True
-        assert client_ctx.verify_mode == ssl.CERT_REQUIRED
-
-        async with server:
-            with (
-                patch(_RESOLVER, new=AsyncMock(return_value={"127.0.0.1"})),
-                patch("src.common.url_security._is_public_ip", return_value=True),
-            ):
-                async with httpx.AsyncClient(verify=client_ctx) as client:
-                    first = await safe_request(
-                        client, "GET", f"https://verified.example:{port}/one"
-                    )
-                    assert first.status_code == 200
-                    assert first.text == "tls:/one"
-
-                    second = await safe_request(
-                        client, "GET", f"https://verified.example:{port}/two", max_bytes=64
-                    )
-                    assert second.status_code == 200
-                    assert second.text == "tls:/two"
-
-                    # Certificate hostname verification must still fail for a wrong hostname
-                    # pinned to the same server IP (httpcore 1.0.0 surfaces
-                    # ssl.SSLCertVerificationError directly; newer httpcore wraps it in
-                    # httpx.ConnectError).
-                    with pytest.raises((httpx.ConnectError, ssl.SSLCertVerificationError)):
-                        await safe_request(
-                            client, "GET", f"https://wrong.example:{port}/denied"
-                        )
-
-        assert seen_requests == [
-            (f"verified.example:{port}", "/one"),
-            (f"verified.example:{port}", "/two"),
-        ]
         assert seen_sni[0] == "verified.example"
-        # Two sequential verified HTTPS requests reused a single TLS connection;
-        # the mismatched-hostname request failed during TLS handshake before HTTP.
-        assert accepted_connections == 1
+        assert connections == [["/one", "/two"]]
 
     _run(run())
 
 
 def test_safe_request_concurrent_requests_on_shared_client_isolate_pinned_ips():
-    connected_targets: list[tuple[str, int]] = []
+    addresses = {"alpha.example": "93.184.216.34", "beta.example": "93.184.216.35"}
 
-    async def make_server(tag: str):
-        async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-            try:
-                while True:
-                    req_line = await reader.readline()
-                    if not req_line:
-                        break
-                    host_hdr = ""
-                    while True:
-                        line = await reader.readline()
-                        if line in (b"\r\n", b""):
-                            break
-                        if line.lower().startswith(b"host:"):
-                            host_hdr = line.decode("ascii", errors="replace").split(":", 1)[1].strip()
-                    path = req_line.decode("ascii", errors="replace").split(" ")[1]
-                    await asyncio.sleep(0.02)
-                    body = f"{tag}|{host_hdr}|{path}".encode("ascii")
-                    writer.write(
-                        f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n"
-                        f"Connection: keep-alive\r\n\r\n".encode("ascii")
-                        + body
-                    )
-                    await writer.drain()
-            except (ConnectionResetError, BrokenPipeError):
-                pass
-            finally:
-                writer.close()
-
-        server = await asyncio.start_server(handle, "127.0.0.1", 0)
-        return server, server.sockets[0].getsockname()[1]
+    async def resolve(hostname, port):
+        return {addresses[hostname]}
 
     async def run():
-        server_a, port_a = await make_server("alpha")
-        server_b, port_b = await make_server("beta")
-
-        ip_to_port = {
-            "93.184.216.34": port_a,
-            "93.184.216.35": port_b,
-        }
-
-        async def fake_resolve(hostname: str, _port: int) -> set[str]:
-            if hostname == "alpha.example":
-                return {"93.184.216.34"}
-            if hostname == "beta.example":
-                return {"93.184.216.35"}
-            raise AssertionError(f"Unexpected hostname {hostname!r}")
-
+        barrier = asyncio.Barrier(2)  # Neither server replies until both requests arrive.
         transport = httpx.AsyncHTTPTransport()
-        real_backend = transport._pool._network_backend
+        backend = transport._pool._network_backend
+        connect_tcp = backend.connect_tcp
+        targets = []
 
-        class RoutingBackend(httpcore.AsyncNetworkBackend):
-            async def connect_tcp(self, host, port, **kw):
-                connected_targets.append((host, port))
-                assert host in ip_to_port, f"Expected pinned IP, got {host!r}"
-                assert port == ip_to_port[host]
-                return await real_backend.connect_tcp(host="127.0.0.1", port=port, **kw)
+        async def route(host, port, **kwargs):
+            targets.append((host, port))
+            return await connect_tcp(host="127.0.0.1", port=port, **kwargs)
 
-            async def connect_unix_socket(self, path, **kw):
-                return await real_backend.connect_unix_socket(path=path, **kw)
-
-            async def sleep(self, seconds):
-                await real_backend.sleep(seconds)
-
-        transport._pool._network_backend = RoutingBackend()
-
-        async with server_a, server_b:
-            with patch(_RESOLVER, side_effect=fake_resolve):
-                async with httpx.AsyncClient(transport=transport) as client:
-                    resp_a, resp_b = await asyncio.gather(
-                        safe_request(client, "GET", f"http://alpha.example:{port_a}/a"),
-                        safe_request(client, "GET", f"http://beta.example:{port_b}/b", max_bytes=128),
-                    )
-                    assert resp_a.status_code == 200
-                    assert resp_b.status_code == 200
-                    assert resp_a.text == f"alpha|alpha.example:{port_a}|/a"
-                    assert resp_b.text == f"beta|beta.example:{port_b}|/b"
-
-        assert sorted(connected_targets) == sorted(
-            [("93.184.216.34", port_a), ("93.184.216.35", port_b)]
-        )
+        with patch(_RESOLVER, new=resolve), patch.object(backend, "connect_tcp", route):
+            async with (
+                _echo_server(barrier=barrier) as (port_a, requests_a),
+                _echo_server(barrier=barrier) as (port_b, requests_b),
+                httpx.AsyncClient(transport=transport) as client,
+                asyncio.timeout(5),
+            ):
+                a, b = await asyncio.gather(
+                    safe_request(client, "GET", f"http://alpha.example:{port_a}/a"),
+                    safe_request(client, "GET", f"http://beta.example:{port_b}/b", max_bytes=128),
+                )
+        assert a.status_code == b.status_code == 200
+        assert a.text == f"alpha.example:{port_a}/a"
+        assert b.text == f"beta.example:{port_b}/b"
+        assert (requests_a, requests_b) == ([["/a"]], [["/b"]])
+        assert sorted(targets) == [("93.184.216.34", port_a), ("93.184.216.35", port_b)]
 
     _run(run())
 
 
 def test_safe_request_reuses_validated_keepalive_connection_after_completion():
-    accepted_connections = 0
-    seen_paths: list[str] = []
-
-    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
-        nonlocal accepted_connections
-        accepted_connections += 1
-        try:
-            while True:
-                req_line = await reader.readline()
-                if not req_line:
-                    break
-                while (await reader.readline()) not in (b"\r\n", b""):
-                    pass
-                path = req_line.decode("ascii", errors="replace").split(" ")[1]
-                seen_paths.append(path)
-                body = f"ok:{path}".encode("ascii")
-                writer.write(
-                    f"HTTP/1.1 200 OK\r\nContent-Length: {len(body)}\r\n"
-                    f"Connection: keep-alive\r\n\r\n".encode("ascii")
-                    + body
-                )
-                await writer.drain()
-        except (ConnectionResetError, BrokenPipeError):
-            pass
-        finally:
-            writer.close()
-
     async def run():
-        server = await asyncio.start_server(handle, "127.0.0.1", 0)
-        port = server.sockets[0].getsockname()[1]
+        async with _echo_server() as (port, connections), _local_client() as client:
+            host = f"reuse.example:{port}"
+            for path, limit in [("/first", None), ("/second", 64), ("/third", None)]:
+                response = await safe_request(client, "GET", f"http://{host}{path}", max_bytes=limit)
+                assert response.text == host + path
 
-        async with server:
-            with (
-                patch(_RESOLVER, new=AsyncMock(return_value={"127.0.0.1"})),
-                patch("src.common.url_security._is_public_ip", return_value=True),
-            ):
-                async with httpx.AsyncClient() as client:
-                    r1 = await safe_request(client, "GET", f"http://reuse.example:{port}/first")
-                    r2 = await safe_request(
-                        client, "GET", f"http://reuse.example:{port}/second", max_bytes=64
-                    )
-                    r3 = await safe_request(client, "GET", f"http://reuse.example:{port}/third")
-                    assert (r1.text, r2.text, r3.text) == ("ok:/first", "ok:/second", "ok:/third")
-
-                    # Shared client also remains usable for normal requests afterwards.
-                    normal = await client.get(f"http://127.0.0.1:{port}/direct")
-                    assert normal.text == "ok:/direct"
-
-        assert seen_paths == ["/first", "/second", "/third", "/direct"]
-        # One pooled connection for reuse.example (shared across all 3 safe_request calls),
-        # plus one connection for the distinct origin 127.0.0.1.
-        assert accepted_connections == 2
+            # Ordinary requests still work on the same client, using a separate origin.
+            normal = await client.get(f"http://127.0.0.1:{port}/direct")
+            assert normal.text == f"127.0.0.1:{port}/direct"
+        assert connections == [["/first", "/second", "/third"], ["/direct"]]
 
     _run(run())
