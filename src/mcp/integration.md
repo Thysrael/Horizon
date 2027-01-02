@@ -47,6 +47,31 @@ uv run horizon-mcp
 
 This is the cleanest way to avoid path values in client configuration.
 
+## Workspace and config
+
+By default the server uses `data/config.json` under its startup working directory.
+To use another location, set the following in the MCP server's launch environment,
+not in a tool call or the workspace `.env`:
+
+```json
+{
+  "env": {
+    "HORIZON_PATH": "/absolute/path/to/workspace",
+    "HORIZON_MCP_CONFIG_PATH": "data/custom.json"
+  }
+}
+```
+
+The config path may also be absolute. Use the real file path, not a symlink.
+Restart after changing either path. Separate server entries let you switch
+between workspaces. Only use workspaces and configuration files you control.
+The server reads run artifacts from `<workspace>/data/mcp-runs/`.
+
+These restrictions apply to the built-in MCP server. Trusted Python applications
+can still pass different paths to `HorizonPipelineService` directly. Applications
+exposing it to external callers should bind a `ServerWorkspace` at startup
+instead of forwarding arbitrary paths.
+
 ## Secret Files
 
 Horizon reads settings separately for each MCP call, including concurrent calls.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,37 @@ from .errors import HorizonMcpError
 
 VALID_SOURCES = frozenset(SOURCE_REGISTRY)
 ENV_KEY_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+
+
+@dataclass(frozen=True)
+class ServerWorkspace:
+    """Paths chosen by the operator, never by MCP requests or stored run metadata."""
+
+    root: Path
+    config: Path
+
+    @classmethod
+    def from_environment(cls) -> ServerWorkspace:
+        root = Path(os.environ.get("HORIZON_PATH") or Path.cwd()).expanduser().resolve()
+        configured = os.environ.get("HORIZON_MCP_CONFIG_PATH") or "data/config.json"
+        # Require the operator to name the actual file, not a mutable symlink.
+        config = Path(os.path.abspath(root / Path(configured).expanduser()))
+        return cls(root, config)
+
+    def check(self, horizon_path: str | None, config_path: str | None) -> None:
+        """Accept matching legacy arguments, but always open the server-selected file."""
+        try:
+            workspace = Path(os.path.abspath(horizon_path)) if horizon_path is not None else self.root
+            config = Path(os.path.abspath(self.root / config_path)) if config_path is not None else self.config
+            matches = workspace == self.root and config == self.config
+            if matches and self.root.resolve() == self.root and self.config.resolve() == self.config:
+                return
+        except (OSError, RuntimeError, TypeError, ValueError):
+            pass
+        raise HorizonMcpError(
+            code="HZ_PATH_NOT_ALLOWED",
+            message="Use the workspace and config selected at MCP server startup. Omit path arguments.",
+        )
 
 
 def resolve_horizon_path(explicit: str | None = None) -> Path:
@@ -92,17 +124,19 @@ def load_environment(horizon_path: Path) -> dict[str, str]:
 
 def load_config(config_path: Path) -> Config:
     """Load Horizon config using native pydantic model."""
+    return load_config_with_template(config_path)[0]
 
+
+def load_config_with_template(config_path: Path) -> tuple[Config, dict[str, Any]]:
+    """Keep the same file snapshot for validation and the redacted MCP resource."""
     try:
-        payload = _expand_env_vars(
-            json.loads(config_path.read_text(encoding="utf-8"))
-        )
-        return Config.model_validate(payload)
+        template = json.loads(config_path.read_text(encoding="utf-8"))
+        return Config.model_validate(_expand_env_vars(template)), template
     except Exception as exc:
         raise HorizonMcpError(
             code="HZ_CONFIG_INVALID",
             message="Failed to parse config file.",
-            details={"config_path": str(config_path), "error": str(exc)},
+            details={"config_path": str(config_path)},
         ) from exc
 
 

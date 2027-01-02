@@ -13,12 +13,13 @@ from rich.console import Console
 from ..cli.arguments import add_log_level_argument
 from ..cli.logging import configure_logging
 from .errors import HorizonMcpError
+from .horizon_adapter import ServerWorkspace
 from .service import HorizonPipelineService
 
 
 console = Console(stderr=True)
 mcp = FastMCP(name="horizon-mcp")
-service = HorizonPipelineService(console=console)
+service = HorizonPipelineService(console=console, server_workspace=ServerWorkspace.from_environment())
 
 SERVER_STARTED_AT = datetime.now(timezone.utc).isoformat()
 METRICS: dict[str, Any] = {
@@ -51,10 +52,11 @@ def _err(tool: str, error: Exception, duration_ms: float | None = None) -> dict[
     if isinstance(error, HorizonMcpError):
         code = error.code
         message = error.message
-        details = error.details
+        # Validation diagnostics can contain the expanded input. Keep them local.
+        details = None if code in {"HZ_CONFIG_INVALID", "HZ_SECRETS_INVALID"} else error.details
     else:
         code = "HZ_INTERNAL_ERROR"
-        message = str(error)
+        message = "Operation failed. Check the local MCP server diagnostics."
         details = None
 
     payload = {

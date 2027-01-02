@@ -24,12 +24,14 @@ from ..services.publisher import localized_items
 from ..storage.manager import StorageManager
 from .errors import HorizonMcpError
 from .horizon_adapter import (
+    ServerWorkspace,
     apply_source_filter,
     dicts_to_items,
     get_enabled_sources,
     get_source_counts,
     items_to_dicts,
     load_config,
+    load_config_with_template,
     load_environment,
     make_storage,
     resolve_config_path,
@@ -46,16 +48,23 @@ _SENSITIVE_NAME = re.compile(
 )
 
 
-def _redact_config(value: Any, key: str = "") -> Any:
+def _redact_config(value: Any, key: str = "", template: Any = None) -> Any:
     """Redact secrets from expanded config while preserving its structure."""
+    if isinstance(template, str) and "${" in template:
+        return _REDACTED
     if key.lower().endswith("_env"):
         return value
     if _SENSITIVE_NAME.search(key):
         return _REDACTED
     if isinstance(value, dict):
-        return {item_key: _redact_config(item, str(item_key)) for item_key, item in value.items()}
+        raw = template if isinstance(template, dict) else {}
+        return {k: _redact_config(v, str(k), raw.get(k)) for k, v in value.items()}
     if isinstance(value, list):
-        return [_redact_config(item) for item in value]
+        entries = template if isinstance(template, list) else []
+        return [
+            _redact_config(item, template=entries[i] if i < len(entries) else None)
+            for i, item in enumerate(value)
+        ]
     if not isinstance(value, str):
         return value
 
@@ -112,6 +121,7 @@ class PipelineContext:
     config_path: Path
     config: Config
     environment: dict[str, str] = field(repr=False)
+    template: dict[str, Any] | None = field(default=None, repr=False)
 
 
 class HorizonPipelineService:
@@ -121,7 +131,12 @@ class HorizonPipelineService:
         self,
         runs_root: Path | None = None,
         console: Console | None = None,
+        *,
+        server_workspace: ServerWorkspace | None = None,
     ):
+        self.server_workspace = server_workspace
+        if server_workspace is not None and runs_root is None:
+            runs_root = server_workspace.root / "data" / "mcp-runs"
         self.runs_root = Path(runs_root).resolve() if runs_root else _default_runs_root().resolve()
         self.console = console or Console(stderr=True)
 
@@ -221,7 +236,7 @@ class HorizonPipelineService:
             "config_path": str(ctx.config_path),
             "selected_sources": selected_sources,
             "unknown_sources": unknown_sources,
-            "config": _redact_config(ctx.config.model_dump(mode="json")),
+            "config": _redact_config(ctx.config.model_dump(mode="json"), template=ctx.template),
         }
 
     async def validate_config(
@@ -238,7 +253,15 @@ class HorizonPipelineService:
         )
 
         with workspace_environment(ctx.environment):
-            return self._validate_context(ctx, selected_sources, unknown_sources, check_env)
+            result = self._validate_context(ctx, selected_sources, unknown_sources, check_env)
+        if ctx.template is not None:
+            # The validation summary flattens the primary model in a model chain.
+            template = ctx.template
+            ai = template["ai"]
+            if "models" in ai:
+                template = {**template, "ai": {**ai, **ai["models"][0]}}
+            return _redact_config(result, template=template)
+        return result
 
     def _validate_context(
         self, ctx: PipelineContext, selected_sources: list[str], unknown_sources: list[str], check_env: bool
@@ -752,11 +775,23 @@ class HorizonPipelineService:
         config_path: str | None,
         sources: list[str] | None,
     ) -> tuple[PipelineContext, list[str], list[str]]:
-        resolved_horizon = resolve_horizon_path(horizon_path)
+        if self.server_workspace is not None:
+            self.server_workspace.check(horizon_path, config_path)
+            resolved_horizon = self.server_workspace.root
+            resolved_config = self.server_workspace.config
+            if not resolved_config.is_file():
+                raise HorizonMcpError(code="HZ_CONFIG_NOT_FOUND", message="Server config file does not exist.")
+        else:
+            # Local Python callers explicitly control the workspaces they load.
+            resolved_horizon = resolve_horizon_path(horizon_path)
+            resolved_config = resolve_config_path(resolved_horizon, config_path)
         environment = load_environment(resolved_horizon)
-        resolved_config = resolve_config_path(resolved_horizon, config_path)
+        template = None
         with workspace_environment(environment):
-            config = load_config(resolved_config)
+            if self.server_workspace is not None:
+                config, template = load_config_with_template(resolved_config)
+            else:
+                config = load_config(resolved_config)
         effective_config, selected_sources, unknown_sources = apply_source_filter(config, sources)
 
         return (
@@ -765,6 +800,7 @@ class HorizonPipelineService:
                 config_path=resolved_config,
                 config=effective_config,
                 environment=environment,
+                template=template,
             ),
             selected_sources,
             unknown_sources,
@@ -778,7 +814,10 @@ class HorizonPipelineService:
         config_path: str | None,
     ) -> tuple[list[ContentItem], PipelineContext]:
         payload = self._read_stage_payload(run_id, stage)
-        if horizon_path is None or config_path is None:
+        if self.server_workspace is not None:
+            meta = self.run_store.load_meta(run_id)
+            self.server_workspace.check(meta.get("horizon_path"), meta.get("config_path"))
+        elif horizon_path is None or config_path is None:
             meta = self.run_store.load_meta(run_id)
             workspace = meta.get("horizon_path")
             # A different workspace must not inherit the old workspace's config.
