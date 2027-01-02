@@ -324,6 +324,17 @@ def test_history_excludes_an_arxiv_paper_linked_in_another_format(tmp_path, path
     assert len(search(tool, "Atlas", exclude_url="https://arxiv.org/abs/2409.06203v1")) == 1
 
 
+def test_history_excludes_a_youtube_video_linked_in_another_form(tmp_path):
+    (tmp_path / "horizon-2026-04-01.md").write_text(
+        story("Atlas talk", "Atlas results.", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+        encoding="utf-8",
+    )
+    tool = HistorySearchTool(tmp_path)
+
+    assert search(tool, "Atlas", exclude_url="https://youtu.be/dQw4w9WgXcQ?si=abcDEF123") == []
+    assert len(search(tool, "Atlas", exclude_url="https://youtu.be/9bZkp7q19f0")) == 1
+
+
 def test_bounds_returned_summary_and_handles_missing_archive(tmp_path):
     tool = HistorySearchTool(tmp_path / "missing")
     assert search(tool, "Atlas") == []

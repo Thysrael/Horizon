@@ -20,6 +20,25 @@ _ARXIV_ID = r"(?:[0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(?:v[1-9][0-9]*)?"
 _ARXIV_PDF = re.compile(rf"/pdf/({_ARXIV_ID})(?:\.pdf)?")
 _ARXIV_HTML = re.compile(rf"/html/({_ARXIV_ID})")
 _TWITTER_STATUS = re.compile(r"/[A-Za-z0-9_]{1,15}/status/[0-9]+")
+_YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com"}
+_YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+
+
+def _youtube_watch_query(host: str, path: str, query: str) -> str | None:
+    """The query of the watch page for a link to one YouTube video, or None for other links."""
+    parts = query.split("&")
+    ids = [part[2:] for part in parts if part.startswith("v=")]
+    if host == "youtu.be":
+        ids.append(path[1:])
+    elif host in _YOUTUBE_HOSTS and path.startswith(("/shorts/", "/live/")):
+        # Not /embed/: "videoseries" and "live_stream" there look like IDs.
+        ids.append(path.split("/", 2)[2])
+    elif host not in _YOUTUBE_HOSTS or path != "/watch":
+        return None
+    if len(ids) != 1 or not _YOUTUBE_ID.fullmatch(ids[0]):
+        return None
+    # A start time is ignored like a fragment. A playlist is kept, since the link can be about all of it.
+    return "&".join([f"v={ids[0]}", *(part for part in parts if part and not part.startswith(("v=", "t=")))])
 
 
 def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str, str]:
@@ -32,6 +51,7 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
         port = None
 
     path = parsed.path.rstrip("/") or "/"
+    query = query_without_tracking(parsed)
     # The Apify and Playwright scrapers can link the same post on different hosts.
     if host == "twitter.com" and port is None and _TWITTER_STATUS.fullmatch(path):
         host = "x.com"
@@ -40,6 +60,8 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
         if paper:
             # Preserve explicit versions: an unversioned link follows the latest revision.
             path = f"/abs/{paper[1]}"
+    elif port is None and (watch_query := _youtube_watch_query(host, path, query)):
+        host, path, query = "youtube.com", "/watch", watch_query
 
     return (
         scheme,
@@ -48,7 +70,7 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
         host,
         port,
         path,
-        query_without_tracking(parsed),
+        query,
     )
 
 

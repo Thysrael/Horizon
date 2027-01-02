@@ -28,6 +28,8 @@ _PUBLISHER_TRACKING_PARAMETERS = {
     "dw.com": {"maca"},
     "heise.de": {"wt_mc"},
     "nytimes.com": {"smid", "unlocked_article_code"},
+    "youtu.be": {"feature", "si"},
+    "youtube.com": {"feature", "si"},
 }
 
 
