@@ -1,0 +1,25 @@
+---
+layout: null
+permalink: /feed-ko.xml
+---
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>{{ site.title }} - 한국어 브리핑</title>
+  <link href="{{ '/feed-ko.xml' | absolute_url }}" rel="self"/>
+  <link href="{{ '/' | absolute_url }}"/>
+  <updated>{{ site.time | date_to_xmlschema }}</updated>
+  <id>{{ '/' | absolute_url }}</id>
+  <author>
+    <name>{{ site.title | xml_escape }}</name>
+  </author>
+  {% assign ko_posts = site.posts | where: "lang", "ko" %}
+  {% for post in ko_posts limit:7 %}
+  <entry>
+    <title>{{ post.title | escape }}</title>
+    <link href="{{ post.url | absolute_url }}"/>
+    <updated>{{ post.date | date_to_xmlschema }}</updated>
+    <id>{{ post.url | absolute_url }}</id>
+    <content type="html" xml:base="{{ post.url | absolute_url | xml_escape }}"><![CDATA[ {{ post.content }} ]]></content>
+  </entry>
+  {% endfor %}
+</feed>

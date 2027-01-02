@@ -73,3 +73,24 @@
       - title: نظام التقييم
         url: scoring
         note: "تحليل المحتوى بالذكاء الاصطناعي ومقياس التقييم من 0 إلى 10"
+- code: ko
+  name: 한국어
+  dir: ltr
+  switcher: 언어 선택
+  feed: feed-ko.xml
+  home:
+    intro: "[Horizon](https://github.com/thysrael/Horizon)에 오신 걸 환영해요. AI로 정보를 모아 정리하는 시스템이에요."
+    docs: 문서 (영어)
+    digest: 데일리 브리핑
+    subscribe: 한국어 구독
+    empty: 아직 브리핑이 없어요
+    links:
+      - title: 설정 안내
+        url: configuration
+        note: "AI 제공자, 정보 소스, 필터, 환경 변수 치환"
+      - title: 소스 수집기
+        url: scrapers
+        note: "Horizon이 GitHub, Hacker News, RSS, Reddit에서 글을 모으는 방법"
+      - title: 점수 체계
+        url: scoring
+        note: "AI 기반 콘텐츠 분석과 0~10점 척도"
