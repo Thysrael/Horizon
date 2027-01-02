@@ -79,6 +79,7 @@
 ## 새 소식
 
 <!-- whats-new:start -->
+- **[v2.2.0: Zhihu, Reddit, Mastodon & Smarter Content Filtering](https://github.com/Thysrael/Horizon/releases/tag/v2.2.0)**
 - **[v2.1.0 — Bluesky와 GitHub Trending에서 소식 수집, WeCom으로 브리핑 전송](https://github.com/Thysrael/Horizon/releases/tag/v2.1.0)**
 - **[v2.0.0 — 사용자 지정 프로필](https://github.com/Thysrael/Horizon/releases/tag/v2.0.0)**
 <!-- whats-new:end -->
