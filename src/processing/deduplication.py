@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from copy import deepcopy
 import re
-from urllib.parse import urlsplit
+from urllib.parse import unquote_plus, urlsplit
 
 from rich.markup import escape
 
@@ -19,9 +19,29 @@ from .filtering import score_of
 _ARXIV_ID = r"(?:[0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(?:v[1-9][0-9]*)?"
 _ARXIV_PDF = re.compile(rf"/pdf/({_ARXIV_ID})(?:\.pdf)?")
 _ARXIV_HTML = re.compile(rf"/html/({_ARXIV_ID})")
+_TWITTER_HOSTS = {
+    "twitter.com",
+    "www.twitter.com",
+    "mobile.twitter.com",
+    "x.com",
+    "www.x.com",
+    "mobile.x.com",
+}
 _TWITTER_STATUS = re.compile(r"/[A-Za-z0-9_]{1,15}/status/[0-9]+")
+_TWITTER_STATUS_TRACKING = {"s", "t"}
 _YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com"}
 _YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+
+
+def _twitter_status_query(query: str) -> str:
+    """Drop X/Twitter share tracking parameters on status links, keeping others in order."""
+    if not query:
+        return ""
+    return "&".join(
+        part
+        for part in query.split("&")
+        if unquote_plus(part.partition("=")[0]).lower() not in _TWITTER_STATUS_TRACKING
+    )
 
 
 def _youtube_watch_query(host: str, path: str, query: str) -> str | None:
@@ -52,9 +72,11 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
 
     path = parsed.path.rstrip("/") or "/"
     query = query_without_tracking(parsed)
-    # The Apify and Playwright scrapers can link the same post on different hosts.
-    if host == "twitter.com" and port is None and _TWITTER_STATUS.fullmatch(path):
+    # The Apify and Playwright scrapers, mobile shares, and feeds can link the same post differently.
+    if host in _TWITTER_HOSTS and port is None and _TWITTER_STATUS.fullmatch(path):
         host = "x.com"
+        path = path.lower()
+        query = _twitter_status_query(query)
     elif host == "arxiv.org" and port is None:
         paper = _ARXIV_PDF.fullmatch(path) or _ARXIV_HTML.fullmatch(path)
         if paper:

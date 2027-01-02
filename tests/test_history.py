@@ -335,6 +335,18 @@ def test_history_excludes_a_youtube_video_linked_in_another_form(tmp_path):
     assert len(search(tool, "Atlas", exclude_url="https://youtu.be/9bZkp7q19f0")) == 1
 
 
+def test_history_excludes_a_twitter_or_x_post_linked_in_another_form(tmp_path):
+    (tmp_path / "horizon-2026-04-01.md").write_text(
+        story("Atlas launch", "Atlas results.", "https://twitter.com/Dev_1/status/42"),
+        encoding="utf-8",
+    )
+    tool = HistorySearchTool(tmp_path)
+
+    assert search(tool, "Atlas", exclude_url="https://mobile.x.com/dev_1/status/42?s=46&t=abc123") == []
+    assert len(search(tool, "Atlas", exclude_url="https://x.com/dev_1/status/43")) == 1
+    assert len(search(tool, "Atlas", exclude_url="https://x.com/dev_2/status/42")) == 1
+
+
 def test_bounds_returned_summary_and_handles_missing_archive(tmp_path):
     tool = HistorySearchTool(tmp_path / "missing")
     assert search(tool, "Atlas") == []

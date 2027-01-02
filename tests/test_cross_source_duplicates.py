@@ -49,12 +49,22 @@ def test_normalizes_host_case_default_ports_path_trailing_slash_and_fragment() -
     assert result[0].metadata["merged_sources"] == ["rss", "reddit"]
 
 
-def test_twitter_and_x_status_links_merge_without_rewriting_the_link():
+@pytest.mark.parametrize("link", [
+    "https://x.com/dev_1/status/42/?utm_source=rss#post",
+    "https://x.com/Dev_1/status/42",
+    "https://twitter.com/DEV_1/status/42",
+    "https://www.twitter.com/Dev_1/status/42",
+    "https://mobile.twitter.com/dev_1/status/42",
+    "https://www.x.com/dev_1/status/42?s=20",
+    "https://mobile.x.com/Dev_1/status/42?s=46&t=abc123_XYZ",
+    "https://x.com/dev_1/status/42?S=20&T=abc123#post",
+])
+def test_twitter_and_x_status_links_merge_without_rewriting_the_link(link):
     tweet = item(
-        "tweet", "https://twitter.com/dev_1/status/42",
+        "tweet", "https://twitter.com/Dev_1/status/42",
         source_type=SourceType.TWITTER, content="Release announcement",
     )
-    feed = item("feed", "https://x.com/dev_1/status/42/?utm_source=rss#post")
+    feed = item("feed", link)
 
     merged, = merge([tweet, feed])
 
@@ -62,11 +72,37 @@ def test_twitter_and_x_status_links_merge_without_rewriting_the_link():
     assert merged.metadata["merged_sources"] == ["twitter", "rss"]
 
 
+def test_twitter_and_x_status_links_strip_share_tracking_but_keep_other_params():
+    base = item("base", "https://x.com/Dev_1/status/42")
+    with_lang = item("lang", "https://twitter.com/dev_1/status/42?lang=en", content="Localized post")
+    tracked_lang = item(
+        "tracked-lang",
+        "https://mobile.x.com/DEV_1/status/42?s=46&lang=en&t=abc123",
+        source_type=SourceType.HACKERNEWS,
+    )
+
+    result = merge([base, with_lang, tracked_lang])
+
+    assert len(result) == 2
+    assert result[0].id == "base"
+    assert result[1].url == with_lang.url
+    assert result[1].metadata["merged_sources"] == ["rss", "hackernews"]
+
+
 def test_other_twitter_and_x_urls_stay_separate():
     urls = [
         "https://twitter.com/dev_1/status/42",
+        "http://x.com/dev_1/status/42",
         "https://x.com/dev_1/status/43",
+        "https://x.com/dev_2/status/42",
         "https://x.com/dev_1/status/42?lang=en",
+        "https://x.com/dev_1/status/42?search=1&topic=ai",
+        "https://api.x.com/dev_1/status/42",
+        "https://x.com/dev_1?s=20",
+        "https://mobile.twitter.com/dev_1",
+        "https://mobile.twitter.com:8443/dev_1/status/42",
+        "https://www.x.com:8443/dev_1/status/42",
+        "https://x.com/dev_1/status/42/photo/1?s=20",
     ]
     for host in ("twitter.com", "x.com"):
         for path in ("/dev_1", "/dev_1/status/draft", "/dev_1/status/42/photo/1", ":8443/dev_1/status/42"):
