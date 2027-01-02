@@ -438,3 +438,26 @@ def test_rss_entries_linking_to_the_homepage_stay_separate(homepage, titles) -> 
             return await RSSScraper([source], client).fetch(datetime(2026, 4, 24, tzinfo=timezone.utc))
 
     assert [entry.title for entry in merge(asyncio.run(fetch()).items)] == titles
+
+
+@pytest.mark.parametrize("base,headers", [
+    (' xml:base="../archive/"', {}),
+    ("", {"Content-Location": "../archive/feed.xml"}),
+])
+def test_relative_feed_homepage_does_not_merge_distinct_releases(base, headers) -> None:
+    entries = "".join(
+        f"<item><title>{version}</title><link>releases</link><guid isPermaLink='false'>{version}</guid>"
+        "<pubDate>Fri, 24 Apr 2026 12:00:00 GMT</pubDate></item>"
+        for version in ("6.12", "6.6")
+    )
+    feed = f"<rss version='2.0'><channel{base}><title>Kernel</title><link>releases</link>{entries}</channel></rss>"
+    source = RSSSourceConfig(name="Kernel", url="https://example.org/daily/feed.xml")
+
+    async def fetch():
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, text=feed, headers=headers))
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await RSSScraper([source], client).fetch(NOW)
+
+    items = asyncio.run(fetch()).items
+    assert [str(entry.url) for entry in items] == ["https://example.org/archive/releases"] * 2
+    assert [entry.title for entry in merge(items)] == ["6.12", "6.6"]
