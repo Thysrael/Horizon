@@ -94,7 +94,9 @@ class DigestPublisher:
             digest.deliveries[channel] = None
             self._warn(f"{channel} delivery ({digest.language.upper()})", exc)
 
-    async def publish(self, items: list[ContentItem], *, total_fetched: int, date: str) -> list[PublishedDigest]:
+    async def publish(
+        self, items: list[ContentItem], *, total_fetched: int, date: str, generation_info: str = "",
+    ) -> list[PublishedDigest]:
         published = []
         for lang in self.languages:
             localized = localized_items(items, lang)
@@ -102,7 +104,7 @@ class DigestPublisher:
                 # Failed translations must not overwrite a previous digest with "no news".
                 self.console.print(f"Skipping {lang.upper()}: no usable translations.", style="yellow", markup=False)
                 continue
-            view = self.summarizer.build_view(localized, lang)
+            view = self.summarizer.build_view(localized, lang, generation_info=generation_info)
             summary = self.summarizer.render_view(view, date, total_fetched)
             path = self.storage.save_daily_summary(date, summary, language=lang, profile=self.local_profile)
             self.console.print(f"{self.icons['save']} Saved {lang.upper()} summary to: {path}\n", markup=False)

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from pathlib import Path
+from time import monotonic
 from typing import Any, AsyncIterator
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -15,6 +16,7 @@ from rich.console import Console
 
 from ..common.environment import getenv, workspace_environment
 from ..ai.summarizer import DailySummarizer
+from ..ai.tokens import generation_info, reset_usage
 from ..ai.errors import AIProviderUnavailableError
 from ..models import AIProvider, AISettings, Config, ContentItem, configured_models
 from ..orchestrator import HorizonOrchestrator
@@ -670,6 +672,7 @@ class HorizonPipelineService:
         total_fetched: int,
         summarizer: DailySummarizer,
         storage: StorageManager | None,
+        run_info: str = "",
     ) -> dict[str, Any]:
         if stage == "enriched":
             items = localized_items(items, language)
@@ -679,6 +682,7 @@ class HorizonPipelineService:
             date_str,
             total_fetched,
             language=language,
+            generation_info=run_info,
         )
 
         run_summary_path = self.run_store.save_summary(run_id, language, summary)
@@ -722,14 +726,16 @@ class HorizonPipelineService:
         save_to_horizon_data: bool = False,
     ) -> dict[str, Any]:
         """Use one orchestrator per call, saving checkpoints for later standalone stages."""
+        reset_usage()
+        started = monotonic()
         async with self._fetch(
             hours, None, horizon_path, config_path, sources, languages=languages
         ) as result:
-            return await self._finish_pipeline(*result, threshold, enrich, topic_dedup, save_to_horizon_data)
+            return await self._finish_pipeline(*result, threshold, enrich, topic_dedup, save_to_horizon_data, started)
 
     async def _finish_pipeline(
         self, fetch_result: dict[str, Any], items: list[ContentItem], orchestrator: HorizonOrchestrator,
-        threshold: float | None, enrich: bool, topic_dedup: bool, save_to_horizon_data: bool,
+        threshold: float | None, enrich: bool, topic_dedup: bool, save_to_horizon_data: bool, started: float,
     ) -> dict[str, Any]:
         run_id = fetch_result["run_id"]
         if fetch_result["fetch_status"] == "failure":
@@ -762,12 +768,14 @@ class HorizonPipelineService:
             result["enrich"] = await self._enrich(run_id, items, orchestrator)
             stage = "enriched"
 
+        run_info = generation_info(started)
         result["summaries"] = [
             await self._render_summary(
                 run_id, stage, items, lang,
                 total_fetched=fetch_result["raw_before_merge"],
                 summarizer=orchestrator.publisher.summarizer,
                 storage=orchestrator.storage if save_to_horizon_data else None,
+                run_info=run_info,
             )
             for lang in orchestrator.config.ai.languages
             if stage != "enriched" or localized_items(items, lang)

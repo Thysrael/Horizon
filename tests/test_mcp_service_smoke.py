@@ -563,6 +563,7 @@ def test_pipeline_reuses_setup_only_within_one_run(tmp_path, monkeypatch, pipeli
 
     monkeypatch.setattr(SourceCollector, "fetch", fetch)
     monkeypatch.setattr(HorizonOrchestrator, "analyze_items", AsyncMock(side_effect=lambda items: items))
+
     async def enrich(orchestrator, items):
         for lang in orchestrator.config.ai.languages:
             if partial and lang == "zh":
@@ -582,6 +583,9 @@ def test_pipeline_reuses_setup_only_within_one_run(tmp_path, monkeypatch, pipeli
     assert result["enrich"]["partial"] == int(partial)
     assert [s["language"] for s in result["summaries"]] == (["en"] if partial else ["en", "zh"])
     assert all(Path(s["published_path"]).is_file() for s in result["summaries"])
+    for summary in result["summaries"]:
+        assert "  \n> ⏱ " in summary["preview"]
+        assert " tokens · " not in summary["preview"]
     run_id = result["run_id"]
     assert service.run_store.latest_stage(run_id) == "enriched"
 

@@ -116,6 +116,15 @@ class DailySummaryView:
     groups: List[SummaryGroupView]
     item_count: int
     language: str
+    generation_info: str = ""
+
+    def intro(self, selection: str, *, markdown: bool = True) -> str:
+        """Keep the selection and optional run stats on separate lines in one quote."""
+        text = f"> {selection}" if markdown else selection
+        if self.generation_info:
+            separator = "  \n> " if markdown else "\n"
+            text += separator + isolate_ltr(self.generation_info, self.language)
+        return text
 
 
 class DailySummarizer:
@@ -149,6 +158,8 @@ class DailySummarizer:
         self,
         items: List[ContentItem],
         language: str,
+        *,
+        generation_info: str = "",
     ) -> DailySummaryView:
         grouped_items: Dict[str, List[ContentItem]] = {}
         for item in items:
@@ -203,7 +214,7 @@ class DailySummarizer:
                     items=view_items,
                 )
             )
-        return DailySummaryView(groups=groups, item_count=len(items), language=language)
+        return DailySummaryView(groups=groups, item_count=len(items), language=language, generation_info=generation_info)
 
     @staticmethod
     def _item_anchor(profile_id: str, index: int) -> str:
@@ -216,9 +227,12 @@ class DailySummarizer:
         date: str,
         total_fetched: int,
         language: str = "en",
+        *,
+        generation_info: str = "",
     ) -> str:
         """Generate a Markdown digest from items already sorted by the orchestrator."""
-        return self.render_view(self.build_view(items, language), date, total_fetched)
+        view = self.build_view(items, language, generation_info=generation_info)
+        return self.render_view(view, date, total_fetched)
 
     def generate_webhook_overview(
         self,
@@ -237,14 +251,13 @@ class DailySummarizer:
         """Render the same grouped index with article links or local digest anchors."""
         language = view.language
         labels = get_labels(language)
+        header = f"# {labels['header']} - {date}\n\n"
         if not view.item_count:
-            return self._generate_empty_summary(date, total_fetched, labels)
+            intro = view.intro(labels["empty_analyzed"].format(total=total_fetched))
+            return header + intro + "\n\n" + labels["empty_body"]
 
         selection = labels["overview_selected" if overview else "selected_items"]
-        header = (
-            f"# {labels['header']} - {date}\n\n"
-            f"> {selection.format(selected=view.item_count, total=total_fetched)}\n\n"
-        )
+        header += view.intro(selection.format(selected=view.item_count, total=total_fetched)) + "\n\n"
         header += labels["overview_details"] + "\n\n" if overview else "---\n\n"
 
         sections = []
@@ -418,11 +431,3 @@ class DailySummarizer:
         lines.append("---")
 
         return "\n".join(lines) + "\n\n"
-
-    def _generate_empty_summary(self, date: str, total_fetched: int, labels: dict) -> str:
-        """Generate summary when no high-scoring items were found."""
-        return (
-            f"# {labels['header']} - {date}\n\n"
-            f"> {labels['empty_analyzed'].format(total=total_fetched)}\n\n"
-            + labels["empty_body"]
-        )

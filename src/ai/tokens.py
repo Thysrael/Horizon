@@ -6,7 +6,9 @@ Horizon run, so the orchestrator can print a summary at the end.
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from time import monotonic
 from typing import Dict
 
 
@@ -31,7 +33,16 @@ class TokenUsageSnapshot:
         return self.total_input_tokens + self.total_output_tokens
 
 
-_provider_usage: Dict[str, ProviderUsage] = {}
+# Child tasks share their run's counters; concurrent pipelines start with separate ones.
+_provider_usage: ContextVar[dict[str, ProviderUsage]] = ContextVar("provider_usage")
+
+
+def _counters() -> dict[str, ProviderUsage]:
+    counters = _provider_usage.get(None)
+    if counters is None:
+        counters = {}
+        _provider_usage.set(counters)
+    return counters
 
 
 def record_usage(provider: str, input_tokens: int = 0, output_tokens: int = 0) -> None:
@@ -45,22 +56,34 @@ def record_usage(provider: str, input_tokens: int = 0, output_tokens: int = 0) -
     if input_tokens <= 0 and output_tokens <= 0:
         return
 
-    usage = _provider_usage.setdefault(provider, ProviderUsage())
+    usage = _counters().setdefault(provider, ProviderUsage())
     usage.input_tokens += max(0, input_tokens)
     usage.output_tokens += max(0, output_tokens)
 
 
 def get_usage_snapshot() -> TokenUsageSnapshot:
     """Return a snapshot of accumulated token usage."""
-    total_in = sum(u.input_tokens for u in _provider_usage.values())
-    total_out = sum(u.output_tokens for u in _provider_usage.values())
+    counters = _counters()
+    total_in = sum(u.input_tokens for u in counters.values())
+    total_out = sum(u.output_tokens for u in counters.values())
     return TokenUsageSnapshot(
         total_input_tokens=total_in,
         total_output_tokens=total_out,
-        per_provider={provider: replace(usage) for provider, usage in _provider_usage.items()},
+        per_provider={provider: replace(usage) for provider, usage in counters.items()},
     )
 
 
 def reset_usage() -> None:
-    """Reset all accumulated usage (useful for tests)."""
-    _provider_usage.clear()
+    """Start a new run before spawning any concurrent AI tasks."""
+    _provider_usage.set({})
+
+
+def generation_info(started: float) -> str:
+    """Capture one line for all languages before delivery starts."""
+    minutes, seconds = divmod(round(monotonic() - started), 60)
+    duration = f"⏱ {minutes}m {seconds}s" if minutes else f"⏱ {seconds}s"
+    tokens = get_usage_snapshot().total_tokens
+    if not tokens:
+        return duration
+    count = f"{tokens / 1000:.1f}k" if tokens >= 1000 else str(tokens)
+    return f"⚡ {count} tokens · {duration}"

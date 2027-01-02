@@ -48,16 +48,16 @@ TEXT_CARD_TEMPLATE: dict[str, Any] = {
 
 
 def _overview(
-    labels: dict[str, str], date: str, item_count: int, all_items_count: int
+    labels: dict[str, str], date: str, view: DailySummaryView, all_items_count: int
 ) -> str:
     """Summarize the selection without repeating the items listed in panels."""
     header = f"# {labels['header']} - {date}\n\n"
-    if item_count == 0:
-        return header + f"> {labels['collapsible_empty'].format(total=all_items_count)}"
+    if not view.item_count:
+        return header + view.intro(labels["collapsible_empty"].format(total=all_items_count))
     selected = labels["overview_selected"].format(
-        selected=item_count, total=all_items_count
+        selected=view.item_count, total=all_items_count
     )
-    return header + f"> {selected}\n\n{labels['collapsible_details']}"
+    return header + view.intro(selected) + f"\n\n{labels['collapsible_details']}"
 
 
 def build_collapsible_message(
@@ -70,7 +70,7 @@ def build_collapsible_message(
     lang = view.language
     labels = get_labels(lang)
     title = labels["title_collapsible"].format(date=date)
-    overview = _overview(labels, date, view.item_count, all_items_count)
+    overview = _overview(labels, date, view, all_items_count)
     elements: list[dict[str, Any]] = [_markdown(overview)]
 
     for group in view.groups:

@@ -82,11 +82,12 @@ def build_digest_card(
         for entry in group.items
         if (url := http_link(entry.item.url))
     ]
+    selected = labels["overview_selected"].format(
+        selected=variables["important_items"], total=variables["all_items"],
+    )
     return DigestCard(
         title=variables["message_title"],
-        desc=labels["overview_selected"].format(
-            selected=variables["important_items"], total=variables["all_items"],
-        ),
+        desc=view.intro(selected, markdown=False),
         headlines=headlines[:WECOM_CARD_MAX_HEADLINES],
         digest_label=labels["card_digest_label"],
         read_digest_text=labels["card_read_text"],

@@ -117,6 +117,8 @@ def test_run_counts_current_tokens_and_skips_filtered_languages(pipeline, reques
     assert "Delivery ZH Webhook skipped, WeChat skipped" in output
     assert "Tokens 1,230 (in: 1,200, out: 30) via openai" in output
     assert "previous-run" not in output
+    summary = publisher.webhook.send_daily_summary.await_args.kwargs["summary"]
+    assert "  \n> ⚡ 1.2k tokens · ⏱ " in summary
 
 
 @pytest.mark.parametrize("channel, raises, expected", [
@@ -364,7 +366,8 @@ def test_publisher_reuses_one_view_per_language_for_multipart_delivery(pipeline,
             blocks=[ContentBlock(id="summary", title="Summary", content="Text", primary=True)],
         )
 
-    asyncio.run(publisher.publish(items, total_fetched=5, date="2026-04-01"))
+    info = "⚡ 126.8k tokens · ⏱ 2m 36s"
+    asyncio.run(publisher.publish(items, total_fetched=5, date="2026-04-01", generation_info=info))
 
     assert [call.args for call in build.call_args_list] == [([items[0]], "zh"), ([items[1]], "en")]
     messages = [call.args[0] for call in publisher.webhook.notify.await_args_list]
@@ -374,6 +377,14 @@ def test_publisher_reuses_one_view_per_language_for_multipart_delivery(pipeline,
     for message in messages:
         assert message["all_items"] == 5 and message["important_items"] == 1
         assert f"Title {message['language']}" in message["summary"]
+        assert message["summary"].count(info) == int(message["message_kind"] == "overview")
+    for lang in publisher.languages:
+        saved = orchestrator.storage.summaries_dir / f"horizon-2026-04-01-{lang}.md"
+        post = publisher.storage.data_dir.parent / "docs" / "_posts" / f"2026-04-01-summary-{lang}.md"
+        for path in (saved, post):
+            text = path.read_text(encoding="utf-8")
+            assert text.count(info) == 1
+            assert f"  \n> {info}\n\n---" in text
 
 
 @pytest.mark.parametrize("enabled,imap_enabled", [(False, True), (True, False), (True, True)])

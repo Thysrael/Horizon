@@ -17,7 +17,7 @@ from .scrapers.collector import FetchReport, SourceCollector, sub_source_label
 from .ai.client import AIClient, create_ai_client
 from .ai.analyzer import ContentAnalyzer
 from .ai.enricher import ContentEnricher, EnrichmentBatchResult
-from .ai.tokens import reset_usage
+from .ai.tokens import generation_info, reset_usage
 from .processing import ProfileRegistry, deduplication, filtering
 from .processing.content_filters import Exclusions
 from .processing.filtering import BalancedDigestResult
@@ -144,6 +144,7 @@ class HorizonOrchestrator:
                 selected.items,
                 total_fetched=report.total_fetched,
                 date=started_at.date().isoformat(),
+                generation_info=generation_info(summary.started),
             )
             summary.publication(published)
         except Exception as exc:
