@@ -124,6 +124,7 @@ Bir kaynağı bir profile sabitleyin, bir aday listesi geçin veya yapay zekanı
 | **Hacker News** | Puana göre en iyi hikayeler | Evet (ilk N yorum) |
 | **RSS / Atom** | Herhangi bir RSS veya Atom akışı (isteğe bağlı tam metin çıkarımıyla) | — |
 | **Reddit** | Subreddit'ler + kullanıcı gönderileri | Evet (ilk N yorum) |
+| **[Zhihu](../configuration.md#zhihu)** | Popüler içerikler ve anahtar kelimeyle makale ve yanıt araması | Arama sonuçlarındaki öne çıkan yorumlar |
 | **Telegram** | Herkese açık kanal mesajları | — |
 | **Twitter / X** | Kullanıcı zaman tünelleri (Apify veya [Playwright](../twitter-cookies.md)); anahtar kelime aramaları (yalnızca Apify) | İlk N yanıt (yalnızca Apify) |
 | **Bluesky** | Herkese açık kullanıcı akışları ve anahtar kelime araması (giriş gerekmez) | — |

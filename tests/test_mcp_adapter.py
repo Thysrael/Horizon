@@ -201,6 +201,7 @@ def test_mcp_filter_and_reporting_support_every_registered_source() -> None:
                 "hackernews": {"enabled": True},
                 "rss": [{"name": "Feed", "url": "https://example.com/feed"}],
                 "reddit": {"enabled": True, "subreddits": [{"subreddit": "python"}]},
+                "zhihu": [{"type": "search", "query": "AI Agent"}],
                 "telegram": {"enabled": True, "channels": [{"channel": "updates"}]},
                 "twitter": {"enabled": True, "users": ["openai"]},
                 "bluesky": {"enabled": True, "users": [{"handle": "bsky.app"}]},

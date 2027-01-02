@@ -126,6 +126,7 @@ Pin a profile to a source, pass a candidate list, or let AI choose automatically
 | **Hacker News** | Top stories by score | Yes (top N comments) |
 | **RSS / Atom** | Any RSS or Atom feed (with optional full-text extraction) | — |
 | **[Reddit](docs/configuration.md#reddit)** | Subreddits, users and Redlisten keyword searches | Yes (top N comments) |
+| **[Zhihu](docs/configuration.md#zhihu)** | Hot list and keyword searches via the official API | Featured comments on search results |
 | **Telegram** | Public channel messages | — |
 | **Twitter / X** | User timelines (Apify or [Playwright](docs/twitter-cookies.md)); keyword searches (Apify only) | Top N replies (Apify only) |
 | **Bluesky** | Public user feeds and keyword search (no login) | — |
@@ -195,6 +196,8 @@ uv run horizon [OPTIONS]
 Generated briefings are saved to `data/summaries/` (or `<data-dir>/summaries/`). See [Configuration Paths](docs/configuration.md#configuration-paths) for custom path setups. To schedule automated runs with GitHub Actions, configure and rename [`.github/workflows/daily-summary.yml.disabled`](.github/workflows/daily-summary.yml.disabled) to `daily-summary.yml`.
 
 **Reddit:** Set `REDLISTEN_KEY` in `.env` or the environment to prefer Redlisten for enabled Reddit targets. Set `sources.reddit.fetch_comments` to `0` to save requests. See [Reddit setup and quotas](docs/configuration.md#reddit).
+
+**Zhihu:** Set `ZHIHU_ACCESS_SECRET` in `.env` and enable the desired entries in `sources.zhihu`. Horizon checks the remaining quota before fetching. See [Zhihu setup and time windows](docs/configuration.md#zhihu).
 
 <details>
 <summary><strong>Docker & Optional Extras (OpenBB, pip, Dev)</strong></summary>

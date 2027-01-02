@@ -157,6 +157,25 @@
       ],
       "fetch_comments": 5
     },
+    "zhihu": [
+      {
+        "type": "hot_list",
+        "enabled": false,
+        "fetch_limit": 10,
+        "category": "trending",
+        "profile": "auto"
+      },
+      {
+        "type": "search",
+        "enabled": false,
+        "query": "AI Agent",
+        "fetch_limit": 10,
+        "min_votes": 0,
+        "fetch_comments": 3,
+        "category": "ai",
+        "profile": "tech-news"
+      }
+    ],
     "twitter": {
       "enabled": false,
       "users": ["karpathy", "ylecun"],

@@ -214,6 +214,33 @@ separately with author, text (up to 500 characters), score and `source_type=redd
 
 **Extracted data**: title, URL, author, score, upvote ratio, comment count, subreddit, flair, self-text in `content`, typed top comments in `comments`, and category.
 
+## Zhihu
+
+**File**: `src/scrapers/zhihu.py` · [Configuration](configuration.md#zhihu)
+
+The scraper reads `ZHIHU_ACCESS_SECRET` from the environment and sends it
+as a Bearer token with a fresh `X-Request-Timestamp` to `developer.zhihu.com`.
+Requests never follow redirects. One `GET /api/v1/quota` checks remaining
+allowances for the enabled endpoints. Each distinct request reserves one call
+locally, even on failure. Content requests are not retried.
+
+- `GET /api/v1/content/hot_list` returns ranked titles, URLs and optional
+  summaries. Items carry `snapshot: true` and `rank`. IDs use the UTC day
+  and URL path, ignoring tracking parameters. `published_at` is the time
+  the chart was observed, not the original publication time.
+- `GET /api/v1/content/zhihu_search` returns articles and answers. Horizon
+  uses `CreateTime`, falling back to `EditTime` when creation time is absent.
+  It filters by `since` and `min_votes`, strips search highlighting, preserves
+  the author and source URL, and stores featured comments separately from
+  the excerpt. Metadata includes `query`, `content_type`, `score` (votes)
+  and `num_comments` (total, not just the included comments).
+
+Entries targeting the same chart or trimmed query share one response at
+the largest requested limit. Each entry still applies its own limit, filters
+and profile. The first match per content ID and profile route wins. An empty
+window is a successful request; a failed or exhausted target does not discard
+items from other targets.
+
 ## OpenBB
 
 **File**: `src/scrapers/openbb.py`

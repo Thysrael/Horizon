@@ -25,6 +25,7 @@ from .rss import RSSScraper
 from .telegram import TelegramScraper
 from .twitter import TwitterScraper
 from .twitter_playwright import TwitterPlaywrightScraper
+from .zhihu import ZhihuScraper
 
 
 @dataclass
@@ -157,6 +158,8 @@ class SourceCollector:
                     yield "RSS Feeds", RSSScraper(source, client, ExtractorRegistry(self.config.extractors))
                 case SourceType.REDDIT:
                     yield "Reddit", RedditScraper(source, client)
+                case SourceType.ZHIHU:
+                    yield "Zhihu", ZhihuScraper(source, client)
                 case SourceType.TELEGRAM:
                     yield "Telegram", TelegramScraper(source, client)
                 case SourceType.TWITTER:

@@ -16,6 +16,7 @@ class SourceType(str, Enum):
     HACKERNEWS = "hackernews"
     RSS = "rss"
     REDDIT = "reddit"
+    ZHIHU = "zhihu"
     TELEGRAM = "telegram"
     TWITTER = "twitter"
     BLUESKY = "bluesky"
@@ -41,6 +42,7 @@ SOURCE_REGISTRY = {
     SourceType.HACKERNEWS.value: SourceDefinition("hackernews"),
     SourceType.RSS.value: SourceDefinition("rss", config_is_list=True),
     SourceType.REDDIT.value: SourceDefinition("reddit", item_fields=("subreddits", "users", "keywords")),
+    SourceType.ZHIHU.value: SourceDefinition("zhihu", config_is_list=True),
     SourceType.TELEGRAM.value: SourceDefinition("telegram", item_fields=("channels",)),
     SourceType.TWITTER.value: SourceDefinition("twitter", item_fields=("users", "keywords")),
     SourceType.BLUESKY.value: SourceDefinition("bluesky", item_fields=("users", "keywords")),
@@ -478,6 +480,34 @@ class RedditConfig(BaseModel):
     fetch_comments: int = Field(default=5, ge=0)  # top comments per post, 0 to disable
 
 
+class ZhihuHotListConfig(BaseModel):
+    """A snapshot of the current Zhihu hot list."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["hot_list"] = "hot_list"
+    enabled: bool = True
+    fetch_limit: int = Field(default=10, ge=1, le=30)
+    category: Optional[str] = None
+    profile: ProfileRoute = None
+
+
+class ZhihuSearchConfig(BaseModel):
+    """One Zhihu keyword search for articles and answers."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["search"] = "search"
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    enabled: bool = True
+    fetch_limit: int = Field(default=10, ge=1, le=10)
+    min_votes: int = Field(default=0, ge=0)
+    fetch_comments: int = Field(default=3, ge=0)
+    category: Optional[str] = None
+    profile: ProfileRoute = None
+
+
+ZhihuSourceConfig = Annotated[ZhihuHotListConfig | ZhihuSearchConfig, Field(discriminator="type")]
+
+
 class TelegramChannelConfig(BaseModel):
     """Configuration for monitoring a specific Telegram channel."""
 
@@ -773,6 +803,7 @@ class SourcesConfig(BaseModel):
     hackernews: HackerNewsConfig = Field(default_factory=HackerNewsConfig)
     rss: List[RSSSourceConfig] = Field(default_factory=list)
     reddit: RedditConfig = Field(default_factory=RedditConfig)
+    zhihu: List[ZhihuSourceConfig] = Field(default_factory=list)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     twitter: Optional[TwitterConfig] = None
     bluesky: BlueskyConfig = Field(default_factory=BlueskyConfig)

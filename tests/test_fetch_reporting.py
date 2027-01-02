@@ -32,6 +32,7 @@ from src.scrapers.google_news import GoogleNewsScraper
 from src.scrapers.openbb import OpenBBScraper
 from src.scrapers.twitter import TwitterScraper
 from src.scrapers.twitter_playwright import TwitterPlaywrightScraper
+from src.scrapers.zhihu import ZhihuScraper
 from src.services.publisher import DigestPublisher
 from src.storage.manager import StorageManager
 
@@ -85,6 +86,7 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
         hackernews={"enabled": True},
         rss=[{"name": "feed", "url": "https://example.com/feed"}],
         reddit={"subreddits": [{"subreddit": "python"}]},
+        zhihu=[{"type": "hot_list"}],
         telegram={"channels": [{"channel": "updates"}]},
         twitter={"mode": mode, "users": ["example"]},
         bluesky={"enabled": True, "users": [{"handle": "bsky.app"}]},
@@ -98,7 +100,7 @@ def test_collector_wires_registered_sources(monkeypatch, mode, twitter) -> None:
 
     assert len(scrapers) == len(SOURCE_REGISTRY)
     assert [type(scraper) for scraper in scrapers.values()] == [
-        GitHubScraper, HackerNewsScraper, RSSScraper, RedditScraper, TelegramScraper,
+        GitHubScraper, HackerNewsScraper, RSSScraper, RedditScraper, ZhihuScraper, TelegramScraper,
         twitter, BlueskyScraper, MastodonScraper, OpenBBScraper, GDELTScraper,
         GoogleNewsScraper,
     ]

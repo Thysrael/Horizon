@@ -299,6 +299,9 @@ class HorizonPipelineService:
             if "github" in enabled_sources and not getenv("GITHUB_TOKEN"):
                 warnings.append("GITHUB_TOKEN is not set; GitHub fetching may hit strict rate limits.")
 
+            if "zhihu" in enabled_sources and not getenv("ZHIHU_ACCESS_SECRET", "").strip():
+                missing_env.append("ZHIHU_ACCESS_SECRET")
+
             if ctx.config.email and ctx.config.email.enabled:
                 pwd_key = ctx.config.email.password_env
                 if not getenv(pwd_key):

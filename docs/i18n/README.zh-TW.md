@@ -124,6 +124,7 @@ Profile 是一組可重複使用的編輯規則：**什麼內容屬於它、什�
 | **Hacker News** | 依分數排序的熱門文章 | 支援（前 N 則留言） |
 | **RSS / Atom** | 任何 RSS 或 Atom 訂閱源（可選擇擷取全文） | — |
 | **Reddit** | Subreddit 與使用者貼文 | 支援（前 N 則留言） |
+| **[知乎](../configuration.md#zhihu)** | 熱榜、關鍵字搜尋文章與回答 | 搜尋結果中的精選留言 |
 | **Telegram** | 公開頻道訊息 | — |
 | **Twitter / X** | 使用者時間軸（Apify 或 [Playwright](../twitter-cookies.md)）；關鍵字搜尋（僅限 Apify） | 前 N 則回覆（僅限 Apify） |
 | **Bluesky** | 公開的使用者動態與關鍵字搜尋（免登入） | — |

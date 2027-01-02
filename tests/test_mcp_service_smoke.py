@@ -112,6 +112,28 @@ def test_validate_config_checks_model_list_keys(tmp_path: Path, monkeypatch) -> 
     assert result["missing_env"] == ["HZ_TEST_BACKUP"]
 
 
+def test_zhihu_key_only_required_for_selected_targets(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("HZ_TEST_KEY", "configured")
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "")
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({
+        "ai": {"provider": "openai", "model": "test", "api_key_env": "HZ_TEST_KEY"},
+        "sources": {"zhihu": [{"type": "hot_list"}]},
+    }))
+    service = HorizonPipelineService(runs_root=tmp_path / "mcp-runs")
+
+    def missing(source):
+        result = asyncio.run(service.validate_config(
+            horizon_path=str(Path(__file__).resolve().parents[1]), config_path=str(path), sources=[source],
+        ))
+        return result["missing_env"]
+
+    assert missing("zhihu") == ["ZHIHU_ACCESS_SECRET"]
+    assert missing("hackernews") == []
+    monkeypatch.setenv("ZHIHU_ACCESS_SECRET", "configured")
+    assert missing("zhihu") == []
+
+
 @pytest.mark.parametrize("as_fallback", [False, True])
 def test_validate_config_checks_azure_endpoint(tmp_path: Path, monkeypatch, as_fallback) -> None:
     monkeypatch.setenv("HZ_TEST_KEY", "configured")

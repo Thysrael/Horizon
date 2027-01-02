@@ -127,6 +127,7 @@ Lancez le traitement complet en ligne de commande ou exécutez chaque étape sé
 | **Hacker News** | Articles les mieux notés | Les N meilleurs commentaires |
 | **RSS / Atom** | Tout flux RSS ou Atom, avec extraction facultative du texte intégral | — |
 | **Reddit** | Publications de subreddits ou de comptes individuels | Les N meilleurs commentaires |
+| **[Zhihu](../configuration.md#zhihu)** | Tendances et recherche d’articles et de réponses par mot-clé | Commentaires mis en avant dans les résultats |
 | **Telegram** | Messages de canaux publics | — |
 | **Twitter / X** | Publications de comptes (Apify ou [Playwright](../twitter-cookies.md)) et recherche par mots-clés (Apify uniquement) | Les N meilleures réponses (Apify uniquement) |
 | **Bluesky** | Publications de comptes publics et recherche par mots-clés, sans connexion | — |

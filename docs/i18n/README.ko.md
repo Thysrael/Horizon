@@ -130,6 +130,7 @@ CLI로 전체 과정을 한 번에 실행하거나 AI 도우미에 [MCP](../../s
 | **Hacker News** | 점수가 높은 글 | 상위 N개 |
 | **RSS / Atom** | 모든 RSS·Atom 피드(본문 전체 추출 옵션 제공) | — |
 | **Reddit** | 서브레딧과 개별 사용자의 게시물 | 상위 N개 |
+| **[Zhihu](../configuration.md#zhihu)** | 인기 순위와 키워드로 검색한 글 및 답변 | 검색 결과에 포함된 추천 댓글 |
 | **Telegram** | 공개 채널 메시지 | — |
 | **Twitter / X** | 사용자 타임라인(Apify 또는 [Playwright](../twitter-cookies.md)), 키워드 검색 결과(Apify 전용) | 상위 답글 N개(Apify 전용) |
 | **Bluesky** | 공개 사용자 피드와 키워드 검색 결과(로그인 불필요) | — |

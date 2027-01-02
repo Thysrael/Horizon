@@ -514,9 +514,9 @@ Source entries also accept `profile`:
 | `["tech-news", "finance-news"]` | Let AI choose one profile from this candidate list |
 
 An unknown profile ID is an error. For nested sources, set the field on the
-item-producing entry, such as an RSS feed, Reddit subreddit or user, Telegram
-channel, Bluesky user or keyword query, Mastodon account or hashtag, or OpenBB
-watchlist. See
+item-producing entry, such as an RSS feed, Reddit subreddit or user, Zhihu
+hot list or search, Telegram channel, Bluesky user or keyword query, Mastodon
+account or hashtag, or OpenBB watchlist. See
 [Source Routing](profiles.md#source-routing) for validation and fallback rules.
 
 ### GitHub
@@ -661,6 +661,44 @@ run before retries, or 540 over 30 daily runs. The provider also meters posts
 and comments returned, including those later filtered locally. Lower
 `fetch_limit` or turn off comments to conserve quota. The scraper takes one
 page per target; plan limits may shorten it.
+
+### Zhihu
+
+Create an Access Secret on the [Zhihu Open Platform](https://developer.zhihu.com/profile).
+Set `ZHIHU_ACCESS_SECRET` in `.env` or the process environment. For the sample
+GitHub Actions workflow, use a repository secret with the same name. No browser
+or login cookies are required.
+
+`sources.zhihu` is a list, empty by default. The example configuration disables
+both entries. Enable the ones you need or add entries like these:
+
+```json
+{
+  "sources": {
+    "zhihu": [
+      {"type": "hot_list", "fetch_limit": 10, "category": "trending"},
+      {"type": "search", "query": "AI Agent", "fetch_limit": 10, "min_votes": 0, "fetch_comments": 3, "profile": "tech-news"}
+    ]
+  }
+}
+```
+
+Each entry accepts `enabled` (default `true`), `category` and `profile`.
+
+- `hot_list` takes 1–30 entries (default 10). The API supplies no publication
+  dates. Horizon treats the chart as a snapshot, not as articles published
+  within `--hours`. A topic can appear again the next UTC day.
+- `search` requires a nonblank `query`. `fetch_limit` is 1–10 (default 10),
+  **before** filtering by the collection window and `min_votes` (default 0).
+  Results are relevance-ranked, so older results can leave an empty window.
+  `fetch_comments` keeps up to 3 featured comments by default; `0` disables
+  comments. These come with the search results, without extra requests.
+
+Horizon checks the account's remaining allowances once per run and skips
+requests without confirmed quota. The hot list and each distinct query use
+one call each, even if repeated across profiles. Different queries consume
+the search allowance in configuration order. Quota reporting can lag; avoid
+overlapping runs with the same key and check your account's billing settings.
 
 ### Telegram
 
@@ -1023,7 +1061,7 @@ items that can appear in the final digest.
 Group matching uses the source category stored in `ContentItem.metadata.category`.
 All source types support a `category` field: `sources.rss[].category`,
 `sources.github[].category`, `sources.hackernews.category`,
-`sources.reddit.subreddits[].category`, `sources.reddit.users[].category`,
+`sources.reddit.subreddits[].category`, `sources.reddit.users[].category`, `sources.zhihu[].category`,
 `sources.telegram.channels[].category`, `sources.twitter.category`,
 `sources.bluesky.users[].category`, `sources.bluesky.keywords[].category`,
 `sources.mastodon.accounts[].category`, `sources.mastodon.hashtags[].category`,

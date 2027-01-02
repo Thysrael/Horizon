@@ -126,6 +126,7 @@
 | **Hacker News** | スコア順のトップ記事 | あり（上位N件のコメント） |
 | **RSS / Atom** | 任意のRSSまたはAtomフィード（全文抽出に対応） | — |
 | **Reddit** | サブレディット + ユーザー投稿 | あり（上位N件のコメント） |
+| **[知乎（Zhihu）](../configuration.md#zhihu)** | 人気ランキング、記事・回答のキーワード検索 | 検索結果の注目コメント |
 | **Telegram** | 公開チャンネルのメッセージ | — |
 | **Twitter / X** | ユーザーの投稿（Apify または [Playwright](../twitter-cookies.md)）、キーワード検索（Apify のみ） | 上位 N 件の返信（Apify のみ） |
 | **GitHub** | ユーザーイベント & リポジトリのリリース | — |
