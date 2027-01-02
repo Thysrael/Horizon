@@ -1,0 +1,40 @@
+{
+  "id": "early-career-opportunities",
+  "name": "Early-Career Opportunities",
+  "display_names": {
+    "zh": "学生与初入职场发展机会",
+    "ru": "Возможности для начала карьеры",
+    "ar": "فرص بداية المسار المهني",
+    "fr": "Opportunités de début de carrière",
+    "pa": "ਕਰੀਅਰ ਦੀ ਸ਼ੁਰੂਆਤ ਦੇ ਮੌਕੇ",
+    "si": "වෘත්තීය ආරම්භක අවස්ථා"
+  },
+  "match": "match.md",
+  "analysis": "analysis.md",
+  "content": {
+    "analysis_max_chars": 8000,
+    "enrichment_max_chars": 16000,
+    "sampling": "head-middle-tail"
+  },
+  "enrichment": {
+    "prompt": "enrichment.md",
+    "blocks": [
+      {
+        "id": "summary",
+        "type": "section",
+        "tools": [],
+        "primary": true
+      },
+      {
+        "id": "eligibility",
+        "type": "section",
+        "tools": []
+      },
+      {
+        "id": "application",
+        "type": "section",
+        "tools": []
+      }
+    ]
+  }
+}

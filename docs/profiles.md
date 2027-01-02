@@ -24,8 +24,9 @@ rather than process the item with all of them.
 | `ai-creator` | AI developments with potential for content creation | Summary; timely hooks, content angles, and community discussion when useful |
 | `flightsim-news` | Consumer flight simulation: simulators, add-ons, hardware, online networks, and their communities | Concrete changes and necessary background, with what it means for simmers and community discussion when useful |
 | `science-news` | Studies, preprints, clinical trials, space missions, research integrity, and science policy | Findings in plain language and necessary background, with the strength and limits of the evidence and community discussion when useful |
+| `early-career-opportunities` | Actionable internships, graduate programmes, entry-level roles, and newcomer contribution opportunities | Opportunity, stated eligibility, and application details; publication/update dates and deadline kept separate |
 
-Start with a built-in profile, then adjust its prompts or blocks to match your reading needs.
+Start with a built-in profile, then adjust its prompts or blocks to match your reading needs. For an example of separating general career coverage from a regional audience, see [Tailor career opportunities to an audience](early-career.md).
 
 ## Directory Layout
 
