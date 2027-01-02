@@ -410,8 +410,10 @@ disable the orchestrator's earlier URL deduplication: items with the same
 normalized URL and requested profile or candidate list are still merged before
 analysis. For arXiv, abstract, HTML and PDF links with the same identifier count
 as one URL. A link to a specific version stays distinct from a link to the latest
-version. Different requested routes stay separate at that stage; individual
-scrapers may also deduplicate their results before routing.
+version. Links to the same `/<handle>/status/<id>` on `twitter.com` and `x.com`
+also count as one URL on standard ports. The merged item keeps the original
+link from the primary source. Different requested routes stay separate at
+that stage. Individual scrapers may also deduplicate their results before routing.
 
 ## Localized Output
 
