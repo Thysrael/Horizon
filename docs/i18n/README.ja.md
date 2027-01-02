@@ -115,7 +115,7 @@
 
 ## 仕組み
 
-![Horizonの構成：10種類の情報源をプロファイル駆動の処理に集約し、ブロック別に履歴・Web検索を利用。Markdown・Pages・メール・WeChat・Webhookで届けます。](../assets/architecture.svg)
+![Horizonの構成：知乎などの情報源をプロファイル駆動の処理に集約し、ブロック別に履歴・Web検索を利用。Markdown・Pages・メール・WeChat・WeCom・Webhookで届けます。](../assets/architecture.svg)
 
 **プロファイルが編集ルールを、`config.json`が個人の好みを担います。** 各記事はひとつのプロファイルに振り分けられ、スコアリング・しきい値選別・重複排除・枠調整を経た記事に多言語ブロックが生成され、プロファイル別に日報として出力されます。CLIから全体を実行できるほか、[MCP](../../src/mcp/README.md)（[クライアント設定](../../src/mcp/integration.md)）経由でAIアシスタントから各段階を呼び出せます。
 
@@ -129,7 +129,9 @@
 | **[知乎（Zhihu）](../configuration.md#zhihu)** | 人気ランキング、記事・回答のキーワード検索 | 検索結果の注目コメント |
 | **Telegram** | 公開チャンネルのメッセージ | — |
 | **Twitter / X** | ユーザーの投稿（Apify または [Playwright](../twitter-cookies.md)）、キーワード検索（Apify のみ） | 上位 N 件の返信（Apify のみ） |
-| **GitHub** | ユーザーイベント & リポジトリのリリース | — |
+| **Bluesky** | 公開ユーザーフィードとキーワード検索 | — |
+| **Mastodon** | 公開アカウントとハッシュタグのタイムライン | — |
+| **GitHub** | ユーザーイベント、リポジトリのリリース、Trending | — |
 | **OpenBB** | ウォッチリスト/プロバイダー別の企業金融ニュース | — |
 | **GDELT** | クエリに一致するニュース | — |
 | **Google News** | RSSによるニュース検索 | — |
@@ -141,7 +143,7 @@
 | **Markdownアーカイブ** | 生成された多言語ブリーフィングを`data/summaries/`に保存 |
 | **GitHub Pages 日次サイト** | 生成されたMarkdownを`docs/`にコピーし、毎日更新される静的サイトとして公開 |
 | **メール購読** | SMTP/IMAPを通じて購読者への配信および購読・解除リクエストを自動処理 |
-| **Webhook通知** | 成功・失敗の結果をFeishu/Lark、DingTalk、Slack、Discord、または任意のWebhookへプッシュ |
+| **Webhook通知** | Feishu/Lark、DingTalk、[WeCom](../configuration.md#wecom-group-robot)、Slack、Discord、または任意のWebhookへ配信 |
 | **WeChat通知** | QRログイン後にボットへメッセージを送り、iLink Bot経由で日報を受信（WeChatの返信制限あり） |
 
 ## クイックスタート

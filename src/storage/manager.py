@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from ..common.environment import getenv
 from ..common.files import atomic_write_text
-from ..models import Config
+from ..models import RETIRED_SOURCE_TYPES, Config
 
 
 # Matches ${VAR_NAME} in string config values. Names follow env-var rules
@@ -144,6 +144,11 @@ class StorageManager:
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
 
         data = config.model_dump(mode="json")
+        # Keep explicitly configured legacy sections, but don't add retired
+        # sources to new configurations or reintroduce ones the user removed.
+        for name in RETIRED_SOURCE_TYPES:
+            if name in data.get("sources", {}) and name not in config.sources.model_fields_set:
+                del data["sources"][name]
         if self.config_path.exists():
             loaded = self.load_config().model_dump(mode="json")
             raw = json.loads(self.config_path.read_text(encoding="utf-8"))

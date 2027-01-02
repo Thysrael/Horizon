@@ -97,7 +97,7 @@
 - **🧩 新闻看背景，长文看方法** — 用纯 Markdown 提示词和 JSON 定义摘要、背景、方案、启示等内容区块。
 - **💬 多看一层，再下判断** — 按需检索过往日报（`history_search`）、网络背景与社区讨论，读到标题之外的脉络。
 - **⚖️ 留下刚好够读的量** — 限制日报总条数以及各类别或各 Profile 的份额，不让热门话题挤占慢节奏好文。
-- **📬 在你习惯的地方读** — 生成多语言 Markdown 日报，发布到 GitHub Pages，或通过邮件、微信与 Webhook 投递。
+- **📬 在你习惯的地方读** — 生成多语言 Markdown 日报，发布到 GitHub Pages，或通过邮件、微信、企业微信等渠道投递。
 
 ### 同一份日报，不同的读法
 
@@ -115,7 +115,7 @@
 
 ## 工作原理
 
-![Horizon 架构：十类信息源汇入 Profile 驱动的处理流程，按区块启用历史与网络搜索，再通过 Markdown、Pages、邮件、微信和 Webhook 分发。](../assets/architecture.svg)
+![Horizon 架构：知乎等信息源汇入 Profile 驱动的处理流程，按区块启用历史与网络搜索，再通过 Markdown、Pages、邮件、微信、企业微信等渠道分发。](../assets/architecture.svg)
 
 **Profile 定义处理规则，`config.json` 掌握个人偏好。** 每条采集到的内容先路由到一个 Profile，完成打分、阈值筛选、主题去重和配额均衡后，再为入选内容生成多语言区块，按 Profile 分组渲染成日报。既可通过 CLI 运行完整流程，也可通过 [MCP](../../src/mcp/README.md)（[客户端接入](../../src/mcp/integration.md)）让 AI 助手按阶段调用。
 
@@ -129,10 +129,14 @@
 | **[知乎](#知乎配置)** | 通过官方接口获取热榜、按关键词搜索文章和回答 | 搜索结果自带的精选评论 |
 | **Telegram** | 公开频道消息 | — |
 | **Twitter / X** | 用户推文（Apify 或 [Playwright](../twitter-cookies.md)）；关键词搜索（仅 Apify） | 前 N 条回复（仅 Apify） |
-| **GitHub** | 用户动态 & 仓库 Release | — |
+| **Bluesky** | 公开用户动态与关键词搜索 | — |
+| **Mastodon** | 公开账号动态与话题标签 | — |
+| **GitHub** | 用户动态、仓库 Release 和 Trending 榜单 | — |
 | **OpenBB** | 按观察列表 / Provider 抓取金融公司新闻 | — |
 | **GDELT** | 按查询词搜索新闻 | — |
 | **Google News** | 通过 RSS 搜索新闻 | — |
+
+> OSS Insight 已于 2026 年 12 月 4 日下线。旧配置中的 `sources.ossinsight` 会被忽略，可直接删除。要关注热门开源仓库，可改用 [GitHub Trending](../configuration.md#github)。
 
 ### 投递与发布渠道
 
@@ -141,7 +145,7 @@
 | **本地 Markdown 归档** | 将生成的多语言日报保存在 `data/summaries/` |
 | **GitHub Pages 日报站点** | 将 Markdown 同步至 `docs/`，由 GitHub Pages 发布为每日更新的静态站点 |
 | **邮件订阅** | 通过 SMTP/IMAP 向订阅者发送日报，并自动处理订阅/退订邮件 |
-| **Webhook 通知** | 将运行结果推送到飞书、钉钉、Slack、Discord 或任意自定义 Webhook |
+| **Webhook 通知** | 支持飞书、钉钉、[企业微信群机器人](../configuration.md#wecom-group-robot)（`platform: "wecom"`）、Slack、Discord 和自定义 Webhook |
 | **微信通知** | 通过 iLink Bot 推送日报；扫码登录并向机器人发一条消息即可绑定（受微信回复额度限制） |
 
 ## 快速开始

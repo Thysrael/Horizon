@@ -504,6 +504,12 @@ For OpenAI-compatible gateways, Horizon sends `temperature` by default. If a new
 
 ## Information Sources
 
+> **OSS Insight has shut down.** The [service closed on December 4, 2026](https://ossinsight.io/blog/ossinsight-is-shutting-down)
+> and its API returns `410 Gone`. The setup wizard omits it from new configs.
+> Remove `sources.ossinsight` from older configs; Horizon ignores it and warns
+> if it is enabled. To follow trending repositories, add a `{"type": "trending"}`
+> entry to [`sources.github`](#github). The charts and filters differ from OSS Insight.
+
 All sources are configured under the top-level `sources` key in `config.json`.
 Source entries also accept `profile`:
 
@@ -930,10 +936,6 @@ uv pip install --only-binary=:all: openbb openbb-benzinga
 - `symbols` — ticker symbols to fetch together; group symbols by provider to keep requests efficient
 
 OpenBB provider credentials are handled by the OpenBB SDK itself, using its own environment variables or user settings. Horizon does not pass those secrets through the active config file.
-
-### OSS Insight (Removed)
-
-OSS Insight [shut down on December 4, 2026](https://ossinsight.io/blog/ossinsight-is-shutting-down), and `api.ossinsight.io` now returns `410 Gone`. The OSS Insight source has been removed. Existing configs that still contain a `sources.ossinsight` section continue to load, but the section is ignored; if it is enabled, Horizon prints a warning on each run. Remove the section from your config to silence it.
 
 ## Filtering
 

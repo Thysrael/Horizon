@@ -114,7 +114,7 @@ Associez un profil à une source ou laissez l’IA choisir parmi tous les profil
 
 ## Comment ça marche
 
-![Architecture d’Horizon : de la collecte des sources à la diffusion, en passant par la sélection par profil et la recherche dans les archives et sur le Web.](../assets/architecture.svg)
+![Architecture d’Horizon : collecte auprès de sources comme Zhihu, sélection par profil, recherche dans les archives et sur le Web, puis diffusion notamment sur WeChat et WeCom.](../assets/architecture.svg)
 
 **Les profils définissent les règles éditoriales ; `config.json` contient vos préférences.** Horizon attribue un profil à chaque article, le note et applique le seuil de sélection. Il regroupe ensuite les articles sur un même sujet et applique les quotas. Enfin, il enrichit les articles retenus dans les langues choisies et les classe par profil.
 
@@ -131,6 +131,7 @@ Lancez le traitement complet en ligne de commande ou exécutez chaque étape sé
 | **Telegram** | Messages de canaux publics | — |
 | **Twitter / X** | Publications de comptes (Apify ou [Playwright](../twitter-cookies.md)) et recherche par mots-clés (Apify uniquement) | Les N meilleures réponses (Apify uniquement) |
 | **Bluesky** | Publications de comptes publics et recherche par mots-clés, sans connexion | — |
+| **Mastodon** | Publications de comptes publics et fils par mot-dièse | — |
 | **GitHub** | Activité des utilisateurs, nouvelles versions des projets et dépôts populaires sur GitHub Trending | — |
 | **OpenBB** | Actualité des entreprises par liste de suivi et par fournisseur, avec publications réglementaires en option | — |
 | **GDELT** | Actualités correspondant à une requête de recherche | — |
@@ -143,7 +144,7 @@ Lancez le traitement complet en ligne de commande ou exécutez chaque étape sé
 | **Archives Markdown** | Enregistre chaque édition dans `data/summaries/`, dans les langues choisies |
 | **GitHub Pages** | Copie les fichiers Markdown dans `docs/` pour publier la revue de presse sur un site mis à jour quotidiennement |
 | **E-mail** | Envoie la revue de presse aux abonnés et gère les demandes d’abonnement et de désabonnement via SMTP et IMAP |
-| **Webhook** | Signale la réussite ou l’échec de l’exécution sur Feishu/Lark, DingTalk, Slack, Discord ou à une URL personnalisée |
+| **Webhook** | Envoie les notifications sur Feishu/Lark, DingTalk, [WeCom](../configuration.md#wecom-group-robot), Slack, Discord ou à une URL personnalisée |
 | **WeChat** | Envoie la revue de presse via le bot iLink une fois que vous avez scanné le code QR et envoyé un premier message au bot. Les limites de réponse de WeChat s’appliquent. |
 
 ## Démarrage rapide

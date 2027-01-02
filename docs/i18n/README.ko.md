@@ -115,7 +115,7 @@
 
 ## 작동 방식
 
-![Horizon 구성도. 10가지 출처에서 모은 글을 프로필에 따라 처리합니다. 이전 브리핑과 웹을 검색해 내용을 보완한 뒤 Markdown, GitHub Pages, 이메일, WeChat, 웹훅으로 전달합니다.](../assets/architecture.svg)
+![Horizon 구성도. Zhihu 등 여러 출처에서 모은 글을 프로필에 따라 처리합니다. 이전 브리핑과 웹을 검색해 내용을 보완한 뒤 Markdown, GitHub Pages, 이메일, WeChat, WeCom, 웹훅으로 전달합니다.](../assets/architecture.svg)
 
 **편집 기준은 프로필에, 개인 설정은 `config.json`에 저장합니다.**
 
@@ -147,7 +147,7 @@ CLI로 전체 과정을 한 번에 실행하거나 AI 도우미에 [MCP](../../s
 | **Markdown 보관** | 지정한 언어로 작성한 일일 브리핑을 `data/summaries/`에 저장합니다. |
 | **GitHub Pages** | 생성한 Markdown 파일을 `docs/`에 복사합니다. GitHub Pages에서 매일 새 브리핑을 볼 수 있습니다. |
 | **이메일 구독** | 구독자에게 브리핑을 보내고 SMTP/IMAP으로 구독 신청과 해지 메일을 처리합니다. |
-| **웹훅 알림** | 작업 성공 여부를 카드로 만들어 Feishu/Lark, DingTalk, Slack, Discord 또는 직접 지정한 엔드포인트로 보냅니다. |
+| **웹훅 알림** | Feishu/Lark, DingTalk, [WeCom](../configuration.md#wecom-group-robot), Slack, Discord 또는 직접 지정한 엔드포인트로 보냅니다. |
 | **WeChat 알림** | QR 코드로 로그인한 뒤 iLink Bot에 먼저 메시지를 보내면 브리핑을 받을 수 있습니다. WeChat의 답장 횟수 제한이 적용됩니다. |
 
 ## 빠른 시작

@@ -113,7 +113,7 @@ Profile 是一組可重複使用的編輯規則：**什麼內容屬於它、什�
 
 ## 運作方式
 
-![Horizon 架構：十種來源匯入由 Profile 驅動、具備歷史與網路搜尋工具的處理流程，再送到 Markdown、Pages、電子郵件、微信與 Webhook。](../assets/architecture.svg)
+![Horizon 架構：知乎等來源匯入由 Profile 驅動、具備歷史與網路搜尋工具的處理流程，再送到 Markdown、Pages、電子郵件、微信、企業微信等管道。](../assets/architecture.svg)
 
 **Profile 定義內容的編輯處理方式；`config.json` 則保存你的個人偏好。** 每個收集到的項目會分派到一個 Profile，經過評分、門檻篩選、主題去重與配額平衡，接著擴充成依 Profile 分組的在地化區塊。你可以透過 CLI 執行完整流程，或透過 [MCP](../../src/mcp/README.md)（[用戶端設定](../../src/mcp/integration.md)）讓 AI 助理呼叫個別階段。
 
@@ -128,6 +128,7 @@ Profile 是一組可重複使用的編輯規則：**什麼內容屬於它、什�
 | **Telegram** | 公開頻道訊息 | — |
 | **Twitter / X** | 使用者時間軸（Apify 或 [Playwright](../twitter-cookies.md)）；關鍵字搜尋（僅限 Apify） | 前 N 則回覆（僅限 Apify） |
 | **Bluesky** | 公開的使用者動態與關鍵字搜尋（免登入） | — |
+| **Mastodon** | 公開帳號動態與主題標籤 | — |
 | **GitHub** | 使用者事件、儲存庫 Release 與 Trending | — |
 | **OpenBB** | 依觀察清單／資料供應商取得公司財經新聞 | — |
 | **GDELT** | 符合搜尋查詢的新聞 | — |
@@ -140,7 +141,7 @@ Profile 是一組可重複使用的編輯規則：**什麼內容屬於它、什�
 | **Markdown 封存** | 將在地化的每日簡報寫入 `data/summaries/` |
 | **GitHub Pages 每日網站** | 將產生的 Markdown 複製到 `docs/`，由 GitHub Pages 發布每天更新的簡報網站 |
 | **電子郵件訂閱** | 透過 SMTP/IMAP 寄送簡報給訂閱者，並處理訂閱／取消訂閱郵件 |
-| **Webhook 通知** | 將成功或失敗的訊息卡片推播到飛書／Lark、釘釘、Slack、Discord 或自訂端點 |
+| **Webhook 通知** | 支援飛書／Lark、釘釘、[企業微信](../configuration.md#wecom-group-robot)、Slack、Discord 或自訂端點 |
 | **微信通知** | 掃描 QR Code 登入並由你先傳送一則訊息後，透過 iLink Bot 推播簡報（受微信回覆限制） |
 
 ## 快速開始

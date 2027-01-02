@@ -1,7 +1,7 @@
 <div align="center">
 <h1>🌅 Horizon</h1>
 
-<p><strong>Enjoy the News itself. Leave others to Horizon</strong></p>
+<p><strong>Enjoy the news. Leave the rest to Horizon.</strong></p>
 
 <a href="https://trendshift.io/repositories/22864?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-22864" target="_blank" rel="noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/repositories/22864?theme=dark"/><img src="https://trendshift.io/api/badge/repositories/22864" alt="Thysrael/Horizon | Trendshift" width="250" height="55"/></picture></a>
 <a href="https://trendoday.com/github/trending/weekly/2026/12/28?entry=%2FThysrael%2FHorizon#entry-%2FThysrael%2FHorizon" target="_blank" rel="noopener noreferrer"><picture><source media="(prefers-color-scheme: dark)" srcset="https://trendoday.com/badge/github/repo/thysrael/horizon.svg?v=rank-history-4&amp;source=github-trending-weekly&amp;date=2026-12-28&amp;theme=dark"/><img src="https://trendoday.com/badge/github/repo/thysrael/horizon.svg?v=rank-history-4&amp;source=github-trending-weekly&amp;date=2026-12-28" alt="GitHub Trending Weekly #1 · Dec 28, 2026" width="264" height="54"/></picture></a>
@@ -96,7 +96,7 @@ Your taste shapes both what you read and what you want out of it. Breaking news 
 - **🧩 Give Every Read the Right Treatment** — Customize summaries, background, solutions, or takeaways with plain Markdown prompts and JSON block definitions.
 - **💬 Go Beyond the Headline** — Pull in past-briefing context (`history_search`), web background, and community discussion where they add clarity.
 - **⚖️ Make Room for All Your Interests** — Cap total digest length and per-category or per-profile quotas so one noisy topic doesn't crowd out the rest.
-- **📬 Read Where You Already Are** — Generate multilingual Markdown briefings, publish to GitHub Pages, or push to email, WeChat, and webhooks.
+- **📬 Read Where You Already Are** — Generate multilingual Markdown briefings, publish to GitHub Pages, or push to email, WeChat, WeCom, and other webhooks.
 
 ### One Briefing, Different Ways to Read
 
@@ -115,7 +115,7 @@ Pin a profile to a source, pass a candidate list, or let AI choose automatically
 
 ## How It Works
 
-![Horizon architecture: ten sources feed a profile-driven pipeline with history and web search tools, delivering to Markdown, Pages, email, WeChat, and webhooks.](docs/assets/architecture.svg)
+![Horizon architecture: sources including Zhihu feed a profile-driven pipeline with history and web search tools, delivering to Markdown, Pages, email, WeChat, WeCom, and other webhooks.](docs/assets/architecture.svg)
 
 **Profiles define editorial treatment; `config.json` holds your personal preferences.** Each collected item routes to one profile, goes through scoring, threshold filtering, topic deduplication, and quota balancing, and is then enriched into localized blocks grouped by profile. Run the full pipeline via the CLI, or invoke individual stages from an AI assistant via [MCP](src/mcp/README.md) ([client setup](src/mcp/integration.md)).
 
@@ -143,7 +143,7 @@ Pin a profile to a source, pass a candidate list, or let AI choose automatically
 | **Markdown Archive** | Writes localized daily briefings to `data/summaries/` |
 | **GitHub Pages Daily Site** | Copies generated Markdown into `docs/` so GitHub Pages publishes a daily-updated briefing site |
 | **Email Subscription** | Sends briefings to subscribers and handles subscribe/unsubscribe mail via SMTP/IMAP |
-| **Webhook Notification** | Pushes success or failure cards to Feishu/Lark, DingTalk, Slack, Discord, or custom endpoints |
+| **Webhook Notification** | Delivers to Feishu/Lark, DingTalk, [WeCom group robots](docs/configuration.md#wecom-group-robot), Slack, Discord, or custom endpoints |
 | **WeChat Notification** | Delivers briefings through iLink Bot after QR login and an initial message from you (WeChat reply limits apply) |
 
 ## Quick Start
