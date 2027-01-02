@@ -104,6 +104,17 @@ def test_server_validation_error_does_not_echo_settings(workspace):
         assert "sample-value" not in json.dumps(result)
 
 
+def test_metrics_snapshot_counts_only_completed_calls():
+    first = server.hz_get_metrics()["data"]
+    assert sum(first["tool_calls_by_name"].values()) == first["tool_calls_total"]
+
+    second = server.hz_get_metrics()["data"]
+    assert second["tool_calls_total"] == first["tool_calls_total"] + 1
+    assert second["tool_calls_by_name"]["hz_get_metrics"] == (
+        first["tool_calls_by_name"].get("hz_get_metrics", 0) + 1
+    )
+
+
 def test_log_level_flag_is_forwarded_to_configure_logging(monkeypatch):
     logging_calls = []
 
