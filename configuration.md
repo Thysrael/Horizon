@@ -457,10 +457,12 @@ By default, AI scoring and enrichment run one item at a time. If your API endpoi
 }
 ```
 
-- `analysis_concurrency`: Number of items scored in parallel. Default is `1`.
+- `analysis_concurrency`: Number of items scored in parallel. Default is `1`. It also limits how many profiles are checked for duplicate topics in parallel.
 - `enrichment_concurrency`: Number of high-scoring items enriched in parallel. Default is `1`.
 - Both values are clamped to a minimum of `1`.
-- Preserve the existing retry behavior per item.
+- If the AI provider reports a fatal error such as exhausted quota, Horizon stops
+  starting queued requests and cancels outstanding tasks. Requests already sent
+  may still count toward your provider's usage.
 - Result ordering is preserved regardless of concurrency.
 - If you also use `throttle_sec`, each concurrent task sleeps independently after finishing an item.
 
