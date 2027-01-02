@@ -799,6 +799,43 @@ def test_post_link_uses_the_numeric_id():
     assert str(item.url) == "https://twitter.com/alice/status/1996300676012376299"
 
 
+@pytest.mark.parametrize(
+    ("raw_overrides", "expected_handle", "expected_url"),
+    [
+        (
+            {"handle": "@alice", "user": {"handle": "@alice"}},
+            "alice",
+            "https://twitter.com/alice/status/1996300676012376299",
+        ),
+        (
+            {"handle": " @alice ", "permalink": "/status/1996300676012376299", "user": {"handle": " @alice "}},
+            "alice",
+            "https://twitter.com/alice/status/1996300676012376299",
+        ),
+        (
+            {"handle": "@", "user": {"handle": "@"}},
+            "unknown",
+            "https://twitter.com/unknown/status/1996300676012376299",
+        ),
+    ],
+)
+def test_parse_item_strips_leading_at_from_scweet_handles(raw_overrides, expected_handle, expected_url):
+    raw = {
+        **_reply_row("1996300676012376299", handle="alice", text="Hello world"),
+        **raw_overrides,
+    }
+    item = TwitterScraper(_make_config(), None)._parse_item(
+        raw,
+        datetime.now(timezone.utc) - timedelta(days=1),
+    )
+
+    assert item is not None
+    assert item.metadata["screen_name"] == expected_handle
+    assert item.author == expected_handle
+    assert item.title == f"@{expected_handle}: Hello world"
+    assert str(item.url) == expected_url
+
+
 def test_self_replies_use_account_handle_not_display_name():
     scraper = TwitterScraper(_make_config(), None)
     raw = _tweet("original", screen_name="karpathy")

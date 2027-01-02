@@ -365,13 +365,16 @@ class TwitterScraper(BaseScraper):
             )
 
             user = item.get("user") or {}
-            screen_name = (
-                user.get("screen_name")
-                or user.get("username")
-                or user.get("handle")
-                or item.get("handle")
-                or item.get("username")
-                or "unknown"
+            candidates = (
+                user.get("screen_name"),
+                user.get("username"),
+                user.get("handle"),
+                item.get("handle"),
+                item.get("username"),
+            )
+            screen_name = next(
+                (cleaned for raw in candidates if raw and (cleaned := str(raw).strip().lstrip("@"))),
+                "unknown",
             )
             author = user.get("name") or screen_name
 
