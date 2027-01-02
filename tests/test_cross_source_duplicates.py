@@ -49,6 +49,37 @@ def test_normalizes_host_case_default_ports_path_trailing_slash_and_fragment() -
     assert result[0].metadata["merged_sources"] == ["rss", "reddit"]
 
 
+def test_twitter_and_x_status_links_merge_without_rewriting_the_link():
+    tweet = item(
+        "tweet", "https://twitter.com/dev_1/status/42",
+        source_type=SourceType.TWITTER, content="Release announcement",
+    )
+    feed = item("feed", "https://x.com/dev_1/status/42/?utm_source=rss#post")
+
+    merged, = merge([tweet, feed])
+
+    assert merged.url == tweet.url
+    assert merged.metadata["merged_sources"] == ["twitter", "rss"]
+
+
+@pytest.mark.parametrize(
+    ("twitter_path", "x_path"),
+    [
+        ("/dev_1/status/42", "/dev_1/status/43"),
+        ("/dev_1/status/42", "/dev_1/status/42?lang=en"),
+        ("/dev_1", "/dev_1"),
+        ("/dev_1/status/draft", "/dev_1/status/draft"),
+        ("/dev_1/status/42/photo/1", "/dev_1/status/42/photo/1"),
+        (":8443/dev_1/status/42", ":8443/dev_1/status/42"),
+    ],
+)
+def test_other_twitter_and_x_urls_stay_separate(twitter_path, x_path):
+    tweet = item("tweet", f"https://twitter.com{twitter_path}")
+    feed = item("feed", f"https://x.com{x_path}")
+
+    assert len(merge([tweet, feed])) == 2
+
+
 @pytest.mark.parametrize(
     ("identifier", "suffix"),
     [("2409.06203", ""), ("2008.02307", ".pdf"), ("0704.0001v2", ""), ("hep-ex/0307015v1", ".pdf")],

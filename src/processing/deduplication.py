@@ -18,6 +18,7 @@ from .filtering import score_of
 _ARXIV_ID = r"(?:[0-9]{4}\.[0-9]{4,5}|[a-z][a-z-]*/[0-9]{7})(?:v[1-9][0-9]*)?"
 _ARXIV_PDF = re.compile(rf"/pdf/({_ARXIV_ID})(?:\.pdf)?")
 _ARXIV_HTML = re.compile(rf"/html/({_ARXIV_ID})")
+_TWITTER_STATUS = re.compile(r"/[A-Za-z0-9_]{1,15}/status/[0-9]+")
 
 
 def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str, str]:
@@ -30,7 +31,10 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
         port = None
 
     path = parsed.path.rstrip("/") or "/"
-    if host == "arxiv.org" and port is None:
+    # The Apify and Playwright scrapers can link the same post on different hosts.
+    if host == "twitter.com" and port is None and _TWITTER_STATUS.fullmatch(path):
+        host = "x.com"
+    elif host == "arxiv.org" and port is None:
         paper = _ARXIV_PDF.fullmatch(path) or _ARXIV_HTML.fullmatch(path)
         if paper:
             # Preserve explicit versions: an unversioned link follows the latest revision.
