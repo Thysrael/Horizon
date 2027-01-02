@@ -10,6 +10,10 @@ on:
         type: choice
         options: [patch, minor, major]
         required: true
+      allow_breaking_minor:
+        description: Allow reviewed breaking changes in a minor release
+        type: boolean
+        default: false
       title:
         description: Optional headline for minor/major What's New (auto-drafted from feat commits if blank)
         type: string
@@ -66,7 +70,9 @@ jobs:
         env:
           BUMP: ${{ inputs.bump }}
           TITLE: ${{ inputs.title }}
-        run: python3 scripts/release.py prepare "$BUMP" --title "$TITLE"
+        run: >-
+          python3 scripts/release.py prepare "$BUMP" --title "$TITLE"
+          ${{ inputs.allow_breaking_minor && '--allow-breaking-minor' || '' }}
       - name: Open release PR
         env:
           GH_TOKEN: ${{ github.token }}
